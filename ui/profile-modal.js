@@ -100,9 +100,9 @@ function renderEducationSection(state) {
   const statusMap = {
     belum_sekolah: 'Belum bersekolah',
     aktif_sekolah: `Aktif di ${instName}`,
-    aktif_kuliah: `Mahasiswa ${instName}${edu.jurusan ? ` (${edu.jurusan})` : ''}`,
+    aktif_kuliah: `Mahasiswa ${instName}${(edu.peminatanAtauJurusan || edu.jurusan) ? ` (${edu.peminatanAtauJurusan || edu.jurusan})` : ''}`,
     lulus_sekolah: 'Lulus sekolah',
-    lulus_kuliah: `Lulusan ${edu.jenjangAktif || 'Perguruan Tinggi'}${edu.jurusan ? ` (${edu.jurusan})` : ''}`,
+    lulus_kuliah: `Lulusan ${edu.jenjangAktif || 'Perguruan Tinggi'}${(edu.peminatanAtauJurusan || edu.jurusan) ? ` (${edu.peminatanAtauJurusan || edu.jurusan})` : ''}`,
     gap_year: 'Sedang Gap Year',
     cuti_kuliah: 'Sedang Cuti Kuliah',
     drop_out: 'Drop Out'

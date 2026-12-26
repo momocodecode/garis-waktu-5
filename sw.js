@@ -1,4 +1,4 @@
-const CACHE_NAME = 'garis-hidup-assets-v35';
+const CACHE_NAME = 'garis-hidup-assets-v36';
 const ASSETS = [
   './assets/icon-192.png',
   './assets/backgrounds/rumah_pagi.jpg',
@@ -13,6 +13,7 @@ const ASSETS = [
   './assets/backgrounds/ibadah.jpg',
   './assets/backgrounds/penjara.jpg',
   './styles/phone.css',
+  './data/assets-shop-data.js',
   './data/phone-apps-data.js',
   './data/visa-rules-data.js',
   './data/abroad-jobs-data.js',
@@ -20,6 +21,8 @@ const ASSETS = [
   './data/schools-national-data.js',
   './data/admission-rules-data.js',
   './data/degree-career-rules.js',
+  './engine/assets-shop-engine.js',
+  './engine/activity-engine.js',
   './engine/finance-engine.js',
   './engine/funding.js',
   './engine/phone-engine.js',
@@ -29,6 +32,7 @@ const ASSETS = [
   './engine/partner-engine.js',
   './engine/student-housing-engine.js',
   './engine/admission-engine.js',
+  './ui/assets-modals.js',
   './ui/phone-modals.js',
   './ui/phone-social-views.js',
   './ui/partner-modals.js',
@@ -37,6 +41,7 @@ const ASSETS = [
   './ui/edu-school-picker.js',
   './ui/admission-form-modal.js',
   './ui/diploma-modal.js',
+  './ui/screens/assets-tab.js',
   './ui/screens/career-tab.js'
 ];
 

@@ -1,6 +1,6 @@
 import {
   SHOP_GROUPS, SHOP_STORES, AUCTION_CATALOG, PREMIUM_ASSETS_CATALOG,
-  VIP_PERKS_CATALOG, RECIPES_CATALOG, SOCIAL_PLATFORMS, LOAN_PRODUCTS, getSlikMeta,
+  VIP_PERKS_CATALOG, RECIPES_CATALOG, LOAN_PRODUCTS, getSlikMeta,
   ELECTRONICS_SUBCATEGORIES, PHONE_TIER_LABELS, PHONE_OS_LABELS,
   isElectronicsItemInEra, isPhonePossession, resolvePhoneMeta, formatPhoneShortSpec, isModernSmartphoneMeta
 } from '../data/assets-shop-data.js?v=v13';
@@ -20,9 +20,9 @@ import {
   usePossession, maintainPossession, toggleMuseumDisplay, giftPossessionToNpc,
   pawnPossession, sellPossession, bidAuctionItem,
   buyPremiumAsset, managePremiumAsset, buyVipPerk,
-  cookRecipe, createSocialAccount, postSocialContent, monetizeSocial
+  cookRecipe
 } from '../engine/assets-shop-engine.js?v=v13';
-import { setActivePhone } from '../engine/phone-engine.js?v=v18';
+import { setActivePhone, getPhoneAccessStatus } from '../engine/phone-engine.js?v=v18';
 import { tradeGold, investMoney } from '../engine/career-assets-engine.js?v=v13';
 import { pxIcon, vehicleIcon, propertyIcon } from './pixel-icons.js?v=v13';
 
@@ -44,6 +44,7 @@ function handleResult(res, ctx, nextModal = null) {
     ctx.tempModal = nextModal;
   } else {
     ctx.tempModal = null;
+    if (Array.isArray(ctx.modalStack)) ctx.modalStack = [];
   }
   ctx.showActionOutcome(res);
 }
@@ -411,7 +412,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     const { store, item } = found;
     const fullPrice = eraCost(item.price, year);
     const plan = getInstallmentPreview(item, year, store.itemType);
-    const creditCheck = plan ? canApproveOfficialCredit(state, 3) : { ok: false, reason: 'Hanya tersedia tunai.' };
+    const creditCheck = plan ? canApproveOfficialCredit(state, 3, { kind: plan.kind }) : { ok: false, reason: 'Hanya tersedia tunai.' };
     const hasParents = getParents(state).length > 0 && state.char.kkStatus !== 'dicoret';
     const isMinor = age >= 6 && age <= 16;
 
@@ -1153,7 +1154,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
       <div class="modal-backdrop">
         <div class="bl-card">
           <div class="bl-ribbon">
-            <span style="width:26px;"></span>
+            ${modal._backModal ? `<button class="modal-back-btn" id="am-back" style="background:rgba(255,255,255,0.2);color:inherit;border-color:rgba(255,255,255,0.45);">← Kembali</button>` : '<span style="width:26px;"></span>'}
             <span class="bl-ribbon-title">ASET PREMIUM</span>
             <button class="bl-close-x" id="am-close">×</button>
           </div>
@@ -1192,6 +1193,11 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
       </div>`;
 
     root.querySelector('#am-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#am-back')?.addEventListener('click', () => {
+      if (nav.goBack) nav.goBack();
+      else if (modal._backModal) ctx.openModal(modal._backModal, { replace: true });
+      else closeTemp();
+    });
     root.querySelector('#prem-buy')?.addEventListener('click', () => handleResult(buyPremiumAsset(state, key), ctx, { type: 'premium_asset_modal', assetKey: key }));
     root.querySelector('#prem-race')?.addEventListener('click', () => handleResult(managePremiumAsset(state, key, 'race_event'), ctx));
     root.querySelector('#prem-shop-race')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'dealer_balap' }));
@@ -1243,70 +1249,39 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     return true;
   }
 
-  // ===== 16. MEDIA SOSIAL =====
+  // ===== 16. MEDIA SOSIAL (KHUSUS LEWAT MENU HP) =====
   if (modal.type === 'social_media_modal') {
-    const accounts = fin.socialMedia.accounts || [];
-    const totalFol = accounts.reduce((s, a) => s + (a.followers || 0), 0);
+    const phoneAccess = getPhoneAccessStatus(state);
+    if (phoneAccess.allowed && phoneAccess.isSmartphone) {
+      ctx.openModal({ type: 'phone_twt' }, { replace: true });
+      return true;
+    }
+    const reasonText = phoneAccess.reason === 'prison'
+      ? 'HP sedang disita selama menjalani masa tahanan, sehingga media sosial tidak dapat diakses.'
+      : 'Semua aplikasi media sosial (Twt, Instagram, dan TikTok) hanya dapat diakses melalui Menu HP di perangkat smartphone.';
     root.innerHTML = `
       <div class="modal-backdrop">
-        <div class="modal-box">
-          <div class="modal-head">
-            <div class="modal-title">${pxIcon('people', 15)} MEDIA SOSIAL</div>
-            <button class="bl-close-x" id="am-close" style="color:var(--text-main);border-color:var(--border);background:var(--bg-card-2);">×</button>
+        <div class="bl-card">
+          <div class="bl-ribbon">
+            <span style="width:26px;"></span>
+            <span class="bl-ribbon-title">MEDIA SOSIAL</span>
+            <button class="bl-close-x" id="am-close">×</button>
           </div>
-          <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
-            Total Pengikut: <strong style="color:var(--accent);">${totalFol.toLocaleString('id-ID')}</strong> · Punya HP Flagship / Kamera Mirrorless mempercepat pertumbuhan konten!
-          </div>
-          <div class="modal-scroll">
-            ${accounts.length ? `
-              <div class="section-bar" style="margin-top:0;"><span class="section-title">Akun Aktifmu</span></div>
-              ${accounts.map((acc) => `
-                <div class="panel-card" style="margin:0 0 8px;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <strong>${acc.name} ${acc.verified ? '<span class="tag-pill cyan">Centang Biru</span>' : ''}</strong>
-                    <span style="font-family:var(--font-mono);font-size:12px;font-weight:800;">${acc.followers.toLocaleString('id-ID')} pengikut</span>
-                  </div>
-                  <div class="seg-row" style="margin-top:8px;">
-                    <button class="btn-sec" data-post-plat="${acc.id}" data-style="edukasi">Konten Edukasi</button>
-                    <button class="btn-sec" data-post-plat="${acc.id}" data-style="vlog">Vlog Harian</button>
-                    <button class="btn-sec" data-post-plat="${acc.id}" data-style="kontroversi">Kontroversi</button>
-                  </div>
-                </div>
-              `).join('')}
-              <button class="btn-primary" id="sm-endorse" style="width:100%;margin-bottom:10px;" ${totalFol < 1000 ? 'disabled' : ''}>
-                ${totalFol < 1000 ? 'Endorse Terbuka di 1.000+ Pengikut' : 'Terima Kontrak Endorse & Monetisasi'}
-              </button>
-            ` : ''}
-
-            <div class="section-bar"><span class="section-title">Buat Akun Baru</span></div>
-            <div class="menu-list">
-              ${SOCIAL_PLATFORMS.map((pl) => {
-                const hasAcc = accounts.some((a) => a.id === pl.id);
-                const locked = age < pl.minAge;
-                return `
-                  <button class="menu-row assets-row ${locked || hasAcc ? 'locked' : ''}" data-create-sm="${pl.id}" ${locked || hasAcc ? 'disabled' : ''}>
-                    <div class="menu-left">
-                      <span class="menu-ico">${pxIcon('globe', 16)}</span>
-                      <div class="assets-row-text">
-                        <div class="menu-label">${pl.name}</div>
-                        <div class="assets-row-sub">${age < pl.minAge ? `Minimal usia ${pl.minAge}+` : hasAcc ? 'Sudah aktif' : 'Daftar gratis'}</div>
-                      </div>
-                    </div>
-                    <span class="tag-pill ${hasAcc ? 'mint' : ''}">${hasAcc ? 'Aktif' : 'Buat'}</span>
-                  </button>`;
-              }).join('')}
+          <div class="bl-body" style="text-align:left;">
+            <div class="bl-item-head" style="justify-content:flex-start;">${pxIcon('chat', 20)}<span>Akses Khusus Melalui HP</span></div>
+            <div class="bl-prompt" style="text-align:left;margin-bottom:12px;">${reasonText}</div>
+            <div class="choice-stack">
+              ${phoneAccess.reason !== 'prison' ? `<button class="btn-primary" id="sm-go-shop">Beli Smartphone di Sentra Elektronik</button>` : ''}
+              <button class="btn-sec" id="sm-dismiss">Tutup</button>
             </div>
           </div>
         </div>
       </div>`;
     root.querySelector('#am-close')?.addEventListener('click', closeTemp);
-    root.querySelector('#sm-endorse')?.addEventListener('click', () => handleResult(monetizeSocial(state), ctx));
-    root.querySelectorAll('[data-create-sm]').forEach((b) => b.addEventListener('click', () => {
-      handleResult(createSocialAccount(state, b.dataset.createSm), ctx, { type: 'social_media_modal' });
-    }));
-    root.querySelectorAll('[data-post-plat]').forEach((b) => b.addEventListener('click', () => {
-      handleResult(postSocialContent(state, b.dataset.postPlat, b.dataset.style), ctx);
-    }));
+    root.querySelector('#sm-dismiss')?.addEventListener('click', closeTemp);
+    root.querySelector('#sm-go-shop')?.addEventListener('click', () => {
+      ctx.openModal({ type: 'shop_store', storeId: 'toko_elektronik', subCat: 'smartphone' }, { replace: true });
+    });
     return true;
   }
 

@@ -57,19 +57,15 @@ export function renderAssetsTabScreen(el, state, ctx) {
   const hasMotor = fin.vehicles.some((v) => v.type === 'motor');
   const totalLoanCount = fin.loans.length;
   const overdueCount = fin.loans.filter((l) => (l.missedCount || 0) > 0).length;
-  const socialAccounts = fin.socialMedia?.accounts || [];
-  const totalFollowers = socialAccounts.reduce((s, a) => s + (a.followers || 0), 0);
   const totalItemsCount = fin.vehicles.length + fin.properties.length + fin.possessions.length;
   const ownedPremiumCount = ['resort', 'museum', 'garage', 'zoo'].filter((k) => Boolean(fin.premiumAssets?.[k])).length;
-  const phoneStatus = syncPhoneOwnership(state);
-  const hasPhone = Boolean(phoneStatus?.owned || state.phone?.owned);
+  syncPhoneOwnership(state);
 
   const investTotal = (snap.investmentsTotal || 0) + (snap.goldValue || 0);
   const showInvest = age >= 17 || investTotal > 0;
   const showLoans = age >= 18 || totalLoanCount > 0 || fin.slikCol > 1;
   const showProperty = age >= 18 || fin.properties.length > 0;
   const showPremiumGroup = age >= 18 || ownedPremiumCount > 0;
-  const showSocialGroup = !hasPhone && (age >= 13 || socialAccounts.length > 0);
 
   const bankSub = fin.bankAccount?.opened
     ? fin.bankAccount.type === 'reguler'
@@ -237,18 +233,6 @@ export function renderAssetsTabScreen(el, state, ctx) {
           label: 'Aset Premium',
           sub: `${ownedPremiumCount}/4 dimiliki`,
           attrs: 'data-open-modal="premium_hub_modal"'
-        })}
-      </div>
-    ` : ''}
-
-    ${showSocialGroup ? `
-      <div class="section-bar"><span class="section-title">Sosial</span></div>
-      <div class="menu-list">
-        ${menuRowHtml({
-          icon: pxIcon('people', 18),
-          label: 'Media Sosial',
-          sub: socialAccounts.length ? `${socialAccounts.length} akun · ${totalFollowers.toLocaleString('id-ID')} pengikut` : '',
-          attrs: 'data-open-modal="social_media_modal"'
         })}
       </div>
     ` : ''}

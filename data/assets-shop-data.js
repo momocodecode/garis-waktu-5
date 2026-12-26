@@ -141,14 +141,24 @@ export function isModernSmartphoneMeta(meta) {
 export function isPhonePossession(itemOrPos) {
   if (!itemOrPos) return false;
   if (itemOrPos.subCategory === 'smartphone') return true;
+  if (itemOrPos.phoneTier && itemOrPos.phoneTier !== 'none') return true;
   const key = String(itemOrPos.itemId || itemOrPos.id || '');
-  return key.startsWith('hp_') || key.startsWith('gd_hp_') || Boolean(LEGACY_PHONE_ALIASES[key]);
+  if (key.startsWith('hp_') || key.startsWith('gd_hp_') || Boolean(LEGACY_PHONE_ALIASES[key])) return true;
+  const nameLow = String(itemOrPos.name || '').trim().toLowerCase();
+  if (!nameLow) return false;
+  return ELECTRONICS_PHONES.some((p) => p.name.toLowerCase() === nameLow)
+    || Object.values(LEGACY_PHONE_ALIASES).some((p) => p.name.toLowerCase() === nameLow);
 }
 
 export function resolvePhoneMeta(itemOrPos) {
   if (!itemOrPos) return null;
   const key = String(itemOrPos.itemId || itemOrPos.id || '');
-  const catalogMatch = ELECTRONICS_PHONES.find((p) => p.id === key) || LEGACY_PHONE_ALIASES[key] || null;
+  const nameLow = String(itemOrPos.name || '').trim().toLowerCase();
+  const catalogMatch = ELECTRONICS_PHONES.find((p) => p.id === key)
+    || LEGACY_PHONE_ALIASES[key]
+    || (nameLow ? (ELECTRONICS_PHONES.find((p) => p.name.toLowerCase() === nameLow)
+      || Object.values(LEGACY_PHONE_ALIASES).find((p) => p.name.toLowerCase() === nameLow)) : null)
+    || null;
   if (!catalogMatch && !isPhonePossession(itemOrPos)) return null;
   const base = catalogMatch || {};
   const tier = itemOrPos.phoneTier || itemOrPos.tier || base.phoneTier || 'midrange';

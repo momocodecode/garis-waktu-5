@@ -30,6 +30,7 @@ import {
 import { getBankTxLog } from '../engine/finance-engine.js?v=v13';
 import { ensureCreditState, takeLoanProduct, payLoanInstallment } from '../engine/credit-pinjol-engine.js?v=v13';
 import { getSlikMeta, isModernSmartphoneMeta } from '../data/assets-shop-data.js?v=v13';
+import { getAbroadVisaLabel } from '../data/abroad-jobs-data.js?v=v13';
 import { initiateJobApplication } from '../engine/career-assets-engine.js?v=v13';
 import { renderPhoneSocialOrUtilityView } from './phone-social-views.js?v=v31';
 
@@ -355,7 +356,10 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       deviceLabel: 'Offline'
     });
     bindCommon();
-    modalRoot.querySelector('#phone-go-shop')?.addEventListener('click', () => ctx.navigateTo({ tab: 'assets' }));
+    modalRoot.querySelector('#phone-go-shop')?.addEventListener('click', () => ctx.navigateTo({
+      tab: 'assets',
+      openModal: { type: 'shop_store', storeId: 'toko_elektronik', subCat: 'smartphone' }
+    }));
     return true;
   }
 
@@ -628,17 +632,13 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       </div>
     `;
 
-    modalRoot.innerHTML = shellHtml({
+    modalRoot.innerHTML = baseShell({
       title: brand.name,
       subtitle: brand.isAbroad ? `Food Delivery · ${brand.country}` : 'PesanMakan, Ojek & Mitra Driver',
       body,
       footer,
       backToHome: true,
-      year,
-      badge,
-      isJadul,
-      hdrClass,
-      deviceLabel
+      hdrClass
     });
     bindCommon();
     const getMethod = () => {
@@ -754,16 +754,12 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       `}
     `;
 
-    modalRoot.innerHTML = shellHtml({
+    modalRoot.innerHTML = baseShell({
       title: 'M-Banking',
       subtitle: isAdultReg ? 'Rekening Reguler Aktif' : 'Terkunci',
       body,
       backToHome: true,
-      year,
-      badge,
-      isJadul,
-      hdrClass: 'hdr-mbanking',
-      deviceLabel
+      hdrClass: 'hdr-mbanking'
     });
     bindCommon();
     modalRoot.querySelector('#phone-open-fin')?.addEventListener('click', () => ctx.navigateTo({ tab: 'assets', openModal: { type: 'bank_account_modal' } }));
@@ -843,17 +839,13 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       </div>
     `;
 
-    modalRoot.innerHTML = shellHtml({
+    modalRoot.innerHTML = baseShell({
       title: 'BelanjaAja',
       subtitle: 'Belanja Online & Promo Tanggal Kembar',
       body,
       footer,
       backToHome: true,
-      year,
-      badge,
-      isJadul,
-      hdrClass: 'hdr-belanjaaja',
-      deviceLabel
+      hdrClass: 'hdr-belanjaaja'
     });
     bindCommon();
     const getMethod = () => {
@@ -925,16 +917,12 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       `}
     `;
 
-    modalRoot.innerHTML = shellHtml({
+    modalRoot.innerHTML = baseShell({
       title: isJadul ? 'SMS & Telepon' : 'ChatAja',
       subtitle: 'Jaga komunikasi tetap hangat',
       body,
       backToHome: true,
-      year,
-      badge,
-      isJadul,
-      hdrClass: isJadul ? '' : 'hdr-chataja',
-      deviceLabel
+      hdrClass: isJadul ? '' : 'hdr-chataja'
     });
     bindCommon();
     modalRoot.querySelectorAll('[data-reply-id]').forEach((b) => {
@@ -956,15 +944,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     const anyNeedsAdapt = allJobs.some((j) => j.needsAdaptation);
     const doxxedNote = allJobs.find((j) => j.doxxedWarning)?.doxxedWarning || '';
     const abroadNow = Boolean(state.char?.country && state.char.country !== 'Indonesia');
-    const visaText = state.char?.visaStatus === 'pr'
-      ? 'Permanent Resident'
-      : state.char?.visaStatus === 'work'
-        ? 'Visa Kerja'
-        : state.char?.visaStatus === 'post_study'
-          ? `Post-Study (${state.char.visaYearsLeft || 0} th)`
-          : state.char?.visaStatus === 'student'
-            ? 'Visa Pelajar'
-            : 'Tanpa Visa';
+    const visaText = getAbroadVisaLabel(state.char?.visaStatus, state.char?.visaYearsLeft || 0, state.char?.visa || null);
     const body = `
       ${feedbackHtml(ctx)}
       ${abroadNow ? `
@@ -994,16 +974,12 @@ export function renderPhoneModal(modalRoot, state, ctx) {
         `).join('') : `<div class="phone-empty">Belum ada lowongan yang cocok dengan gelarmu saat ini.</div>`}
       </div>
     `;
-    modalRoot.innerHTML = shellHtml({
+    modalRoot.innerHTML = baseShell({
       title: 'LokerKu',
       subtitle: abroadNow ? `Lowongan global · ${state.char.country}` : 'Sesuai gelar, ijazah, SKCK & status kerja',
       body,
       backToHome: true,
-      year,
-      badge,
-      isJadul,
-      hdrClass: 'hdr-lokerku',
-      deviceLabel
+      hdrClass: 'hdr-lokerku'
     });
     bindCommon();
     modalRoot.querySelector('#loker-filter-match')?.addEventListener('click', () => {
@@ -1055,7 +1031,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
         </div>
       `}
     `;
-    modalRoot.innerHTML = shellHtml({ title: 'Pinjol & SLIK', subtitle: 'Pengawasan OJK & kewajiban kredit', body, backToHome: true, year, badge, isJadul, hdrClass: 'hdr-pinjol', deviceLabel });
+    modalRoot.innerHTML = baseShell({ title: 'Pinjol & SLIK', subtitle: 'Pengawasan OJK & kewajiban kredit', body, backToHome: true, hdrClass: 'hdr-pinjol' });
     bindCommon();
     modalRoot.querySelectorAll('[data-loan-prod]').forEach((b) => {
       b.addEventListener('click', () => finishAction(takeLoanProduct(state, b.dataset.loanProd)));

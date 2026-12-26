@@ -185,10 +185,7 @@ export function getActivitySubOptions(state, actId) {
       ];
     case 'social_media':
       return [
-        { id: 'buat_akun', label: state.char.socialMedia.active ? `Akun Aktif (${state.char.socialMedia.followers.toLocaleString('id-ID')} pengikut)` : 'Buat Akun Media Sosial', tag: 'TikTok/IG', cost: 0 },
-        { id: 'post_edukasi', label: 'Unggah Konten Edukasi / Keseharian', tag: 'Aman', cost: 0, locked: !state.char.socialMedia.active },
-        { id: 'post_kontroversi', label: 'Unggah Konten Viral / Kontroversi', tag: 'Risiko ITE', cost: 0, locked: !state.char.socialMedia.active },
-        { id: 'endorse', label: 'Ambil Tawaran Endorsement', tag: state.char.socialMedia.followers < 5000 ? 'Min 5.000' : 'Cuan', cost: 0, locked: !state.char.socialMedia.active || state.char.socialMedia.followers < 5000 }
+        { id: 'open_hp_medsos', label: 'Akses Media Sosial lewat Menu HP (Twt, Instagram, TikTok)', tag: 'Khusus HP', cost: 0, locked: true }
       ];
     case 'fame':
       return [
@@ -621,12 +618,23 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     }
   }
 
+  if (actId === 'social_media') {
+    return { ok: false, msg: 'Semua media sosial (Twt, Instagram, TikTok) diakses langsung melalui Menu HP.' };
+  }
+
   // Unified KTP payment check BEFORE consuming quota!
   const itemCost = metaOpt.cost || 0;
   let payRes = { ok: true, paidSelf: 0, paidParent: 0, label: 'Gratis' };
   if (itemCost > 0) {
     payRes = processPayment(state, itemCost, payment.mode, payment.selfAmount, metaOpt.label, null, payment.paymentMethod || null);
     if (!payRes.ok) {
+      if (payRes.parentRefusal) {
+        payRes.parentRefusal._onDefyConfirm = () => runActivityOption(state, actId, optId, {
+          ...payment,
+          mode: 'defy_self',
+          selfAmount: itemCost
+        });
+      }
       addLog(state, `Aku ingin melakukan ${metaOpt.label}, tetapi ${payRes.msg.toLowerCase()}`, { tone: 'warn' });
       return payRes;
     }
@@ -995,39 +1003,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   if (actId === 'social_media') {
-    markActivityDone(state, 'social');
-    markActivityDone(state, 'leisure');
-    setStage(state, 'rumah_pagi', 'happy', 'Media Sosial');
-    const sm = syncSocialMediaState(state);
-    if (optId === 'buat_akun') {
-      const plat = 'Instagram';
-      sm.active = true;
-      sm.platform = plat;
-      sm.followers = Math.max(sm.followers || 0, rng.int(40, 220));
-      if (!sm.accounts.some((a) => a.name === plat || a.platform === plat)) {
-        sm.accounts.push({ id: plat.toLowerCase().slice(0, 3), name: plat, platform: plat, followers: sm.followers, verified: false });
-      }
-      addLog(state, `Aku membuat akun ${sm.platform} pertamaku.`);
-      return { ok: true, msg: 'Akun dibuat!', resultCard: { title: `Akun ${sm.platform} Aktif`, body: `Pengikut awalmu: ${sm.followers} orang.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
-    }
-    if (optId === 'endorse') {
-      const rawPay = eraCost(Math.round((sm.followers || 0) * 120), year);
-      const pay = Math.min(eraCost(250000000, year), rawPay);
-      addIncome(state, 'Lainnya', `Endorsement ${sm.platform}`, pay);
-      addLog(state, `Aku menerima endorsement di ${sm.platform} dan dibayar ${rp(pay)}.`, { tone: 'good' });
-      return { ok: true, msg: `+${rp(pay)}!`, resultCard: { title: 'Cuan Endorsement!', body: `Kamu menerima bayaran ${rp(pay)} dari kerja sama merek.`, barLabel: 'Ketenaran', barValue: state.char.hidden.ketenaran } };
-    }
-    const viral = optId === 'post_kontroversi' ? rng.chance(0.45) : rng.chance(0.28);
-    const gain = viral ? rng.int(1800, 9500) : rng.int(40, 420);
-    sm.followers = (sm.followers || 0) + gain;
-    if (sm.followers >= 15000) state.char.hidden.ketenaran = clamp(state.char.hidden.ketenaran + 18);
-    const badViral = optId === 'post_kontroversi' && rng.chance(0.28);
-    if (badViral) applyStatDelta(state, { stres: 12, repKampung: -10 });
-    const msg = badViral
-      ? `Unggahan kontroversialku viral (+${gain} pengikut), tapi kolom komentar penuh hujatan dan ancaman UU ITE!`
-      : `Unggahanku di ${sm.platform} mendapat +${gain.toLocaleString('id-ID')} pengikut baru!`;
-    addLog(state, msg, { tone: badViral ? 'bad' : 'good' });
-    return { ok: true, msg, resultCard: { title: badViral ? 'Viral Negatif!' : 'Konten Diunggah!', body: msg, barLabel: 'Ketenaran', barValue: state.char.hidden.ketenaran } };
+    return { ok: false, msg: 'Semua media sosial (Twt, Instagram, TikTok) diakses langsung melalui Menu HP.' };
   }
 
   if (actId === 'fame') {
@@ -1085,6 +1061,13 @@ export function runActivityOption(state, actId, optId, payment = {}) {
       };
       state.finance.possessions.push(pos);
       if (!state.phone || typeof state.phone !== 'object') state.phone = {};
+      if (typeof state.phone.eWalletBalance !== 'number' || Number.isNaN(state.phone.eWalletBalance)) state.phone.eWalletBalance = 0;
+      if (!Array.isArray(state.phone.messages)) state.phone.messages = [];
+      if (!Array.isArray(state.phone.notifications)) state.phone.notifications = [];
+      if (!Array.isArray(state.phone.pendingOrders)) state.phone.pendingOrders = [];
+      if (!Array.isArray(state.phone.bankTxLog)) state.phone.bankTxLog = [];
+      if (!state.phone.wallpaper) state.phone.wallpaper = 'sky';
+      if (typeof state.phone.skipLockscreen !== 'boolean') state.phone.skipLockscreen = false;
       state.phone.owned = true;
       state.phone.activePhoneId = pos.id;
       state.phone.brand = basePhone.brand;

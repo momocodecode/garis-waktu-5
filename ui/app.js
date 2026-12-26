@@ -764,7 +764,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!refreshing) { refreshing = true; window.location.reload(); }
   });
-  navigator.serviceWorker.register('./sw.js?v=v29').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=v36').then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }

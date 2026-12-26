@@ -49,7 +49,6 @@ export const ACTIVITIES_32 = [
 
   { id: 'love', name: 'Asmara', cat: 'sosial', ico: '💘', minAge: 13, limit: 2 },
   { id: 'adoption', name: 'Adopsi Anak', cat: 'sosial', ico: '👶', minAge: 25, limit: 1 },
-  { id: 'social_media', name: 'Media Sosial', cat: 'sosial', ico: '📱', minAge: 13, minYear: 2004, limit: 2 },
   { id: 'fame', name: 'Ketenaran', cat: 'sosial', ico: '🌟', minAge: 16, requireFame: true, limit: 2 },
   { id: 'royalty', name: 'Keraton', cat: 'sosial', ico: '👑', minAge: 6, requireRoyal: true, limit: 2 },
 

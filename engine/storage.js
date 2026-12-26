@@ -79,7 +79,7 @@ export function migrateState(s) {
   delete s.timeBudget;
   delete s.timeBudgetMode;
   if (!s.favorites) s.favorites = ['doctor', 'pray', 'mind_body'];
-  s.favorites = s.favorites.filter((id) => !['martial_arts', 'music_practice', 'cooking_class'].includes(id));
+  s.favorites = s.favorites.filter((id) => !['martial_arts', 'music_practice', 'cooking_class', 'social_media'].includes(id));
   if (!s.stage) s.stage = { bg: 'rumah_pagi', anim: 'idle', partnerId: null, caption: 'Di Rumah', collapsed: false };
   if (s.char) {
     s.char.ageMonths = 0;

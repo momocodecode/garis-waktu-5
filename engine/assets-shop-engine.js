@@ -16,6 +16,65 @@ import { getCity } from '../data/eras.js?v=v13';
 import { canApplyFlpp, syncSocialMediaState } from './wni-adult-engine.js?v=v13';
 import { switchPhoneDevice } from './license-engine.js?v=v13';
 
+const LOCAL_PHONE_TIER_RANK = { flagship: 5, midrange: 4, smartphone: 4, entry: 3, qwerty: 2, jadul: 1, none: 0 };
+
+function ensurePhoneFields(state) {
+  if (!state.phone || typeof state.phone !== 'object') state.phone = {};
+  const p = state.phone;
+  if (typeof p.eWalletBalance !== 'number' || Number.isNaN(p.eWalletBalance)) p.eWalletBalance = 0;
+  if (!Array.isArray(p.pendingOrders)) p.pendingOrders = [];
+  if (!Array.isArray(p.messages)) p.messages = [];
+  if (!Array.isArray(p.bankTxLog)) p.bankTxLog = [];
+  if (!Array.isArray(p.notifications)) p.notifications = [];
+  if (typeof p.unreadMessages !== 'number') p.unreadMessages = 0;
+  if (typeof p.internetActive !== 'boolean') p.internetActive = false;
+  if (typeof p.scamClickedThisYear !== 'boolean') p.scamClickedThisYear = false;
+  if (typeof p.foodOrdersThisYear !== 'number') p.foodOrdersThisYear = 0;
+  if (typeof p.ojolEarningsThisYear !== 'number') p.ojolEarningsThisYear = 0;
+  if (!p.wallpaper) p.wallpaper = 'sky';
+  if (typeof p.skipLockscreen !== 'boolean') p.skipLockscreen = false;
+  return p;
+}
+
+function initOrSyncPhoneObj(state, pos, phMeta) {
+  const p = ensurePhoneFields(state);
+  const meta = phMeta || resolvePhoneMeta(pos);
+  p.owned = true;
+  p.activePhoneId = pos.id;
+  p.brand = meta?.brand || pos.brand || 'Android';
+  p.tier = meta?.phoneTier || pos.phoneTier || 'entry';
+  p.os = meta?.phoneOs || pos.phoneOs || 'android';
+  p.deviceName = pos.name || meta?.name || 'Smartphone';
+  p.cameraScore = meta?.cameraScore ?? pos.cameraScore ?? 0;
+  p.perfScore = meta?.perfScore ?? pos.perfScore ?? 0;
+}
+
+function resyncPhoneAfterRemoval(state, removedItem) {
+  if (!removedItem || !isPhonePossession(removedItem)) return;
+  const p = ensurePhoneFields(state);
+  p._recoveredGhostPhone = true;
+  const remaining = (state.finance?.possessions || [])
+    .filter((x) => isPhonePossession(x))
+    .map((x) => ({ pos: x, meta: resolvePhoneMeta(x) }))
+    .filter((x) => Boolean(x.meta));
+  if (!remaining.length) {
+    Object.assign(p, {
+      owned: false,
+      activePhoneId: null,
+      brand: null,
+      tier: 'none',
+      os: 'none',
+      deviceName: null,
+      cameraScore: 0,
+      perfScore: 0
+    });
+    return;
+  }
+  const activeMatch = remaining.find((x) => x.pos.id === p.activePhoneId);
+  const next = activeMatch || remaining.sort((a, b) => (LOCAL_PHONE_TIER_RANK[b.meta.phoneTier] || 0) - (LOCAL_PHONE_TIER_RANK[a.meta.phoneTier] || 0))[0];
+  initOrSyncPhoneObj(state, next.pos, next.meta);
+}
+
 export function getStoreById(storeId) {
   return SHOP_STORES.find((s) => s.id === storeId) || null;
 }
@@ -219,15 +278,7 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
       createdAssetId = pos.id;
       if (isPhonePossession(pos)) {
         const hadPrevPhone = Boolean(state.phone?.owned || state.phone?.activePhoneId);
-        if (!state.phone || typeof state.phone !== 'object') state.phone = {};
-        state.phone.owned = true;
-        state.phone.activePhoneId = pos.id;
-        state.phone.brand = phMeta?.brand || pos.brand;
-        state.phone.tier = phMeta?.phoneTier || pos.phoneTier;
-        state.phone.os = phMeta?.phoneOs || pos.phoneOs;
-        state.phone.deviceName = pos.name;
-        state.phone.cameraScore = phMeta?.cameraScore ?? pos.cameraScore ?? 0;
-        state.phone.perfScore = phMeta?.perfScore ?? pos.perfScore ?? 0;
+        initOrSyncPhoneObj(state, pos, phMeta);
         if ((hadPrevPhone || state.char.licenses?.ikd) && state.char.licenses?.ikd) {
           switchPhoneDevice(state, pos.id);
         }
@@ -482,6 +533,7 @@ export function giftPossessionToNpc(state, itemId, npcId) {
   if (!npc) return { ok: false, msg: 'Penerima hadiah tidak ditemukan.' };
 
   const item = fin.possessions.splice(idx, 1)[0];
+  resyncPhoneAfterRemoval(state, item);
   const rng = getRng(state);
 
   if (item.isFake && rng.chance(0.68)) {
@@ -540,6 +592,7 @@ export function pawnPossession(state, itemId) {
     return { ok: false, msg: 'Petugas Pegadaian menolak barang imitasi (KW)!' };
   }
   fin.possessions.splice(idx, 1);
+  resyncPhoneAfterRemoval(state, item);
   const cashVal = Math.round((item.value || 0) * 0.58 * (0.5 + 0.5 * ((item.condition ?? 85) / 100)));
   addIncome(state, 'Jual Aset', `Gadai / lepas di Pegadaian (${item.name})`, cashVal);
   addLog(state, `Aku menggadaikan & mencairkan ${item.name} di Pegadaian sebesar ${rp(cashVal)}.`);
@@ -555,6 +608,7 @@ export function sellPossession(state, itemId) {
     return { ok: false, msg: `Barang ini masih terikat cicilan ${linkedLoan.label} (sisa ${rp(linkedLoan.amount)}). Lunasi dulu sebelum dijual.` };
   }
   const item = fin.possessions.splice(idx, 1)[0];
+  resyncPhoneAfterRemoval(state, item);
   const baseMult = item.isFake ? 0.15 : item.category === 'antik' ? 0.92 : item.category === 'perhiasan' ? 0.85 : 0.68;
   const sellVal = Math.round((item.value || 0) * baseMult * (0.55 + 0.45 * ((item.condition ?? 85) / 100)));
   addIncome(state, 'Jual Aset', `Jual ${item.name}`, sellVal);

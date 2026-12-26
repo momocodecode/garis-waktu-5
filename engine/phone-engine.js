@@ -30,7 +30,8 @@ import {
 } from '../data/assets-shop-data.js?v=v13';
 import { CHAT_REPLY_TONES, NPC_SENTIMENTS } from '../data/social-sims-data.js?v=v13';
 import { ADULT_JOBS, CERTIFICATIONS } from '../data/career-assets-data.js?v=v13';
-import { getAbroadEconomyProfile, checkAbroadLanguageReq } from '../data/abroad-jobs-data.js?v=v13';
+import { getAbroadEconomyProfile, checkAbroadLanguageReq, getAbroadVisaLabel } from '../data/abroad-jobs-data.js?v=v13';
+import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v13';
 import { getCountryRule } from '../data/visa-rules-data.js?v=v13';
 import { getRandomPartnerAffairHint, isSameLocationWithNpc } from './partner-engine.js?v=v13';
 
@@ -331,26 +332,33 @@ function recoverGhostPhoneFromLedger(state) {
   const catalog = [...ELECTRONICS_PHONES, ...Object.values(LEGACY_PHONE_ALIASES)]
     .sort((a, b) => b.name.length - a.name.length);
 
+  const journalEntries = (state.journal || [])
+    .flatMap((g) => (Array.isArray(g?.entries) ? g.entries : []))
+    .map((e) => String(typeof e === 'string' ? e : (e?.text || '')).toLowerCase());
+
   let found = null;
   for (let i = flat.length - 1; i >= 0; i--) {
     const e = flat[i];
     if (e.type !== 'out') continue;
     const desc = String(e.desc || '');
+    const descLow = desc.toLowerCase();
     let matched = null;
     if (/(tetap beli tanpa izin)/i.test(desc)) {
-      const descLow = desc.toLowerCase();
       matched = catalog.find((item) => descLow.includes(item.name.toLowerCase())) || null;
     } else if (/beli smartphone \/ gadget/i.test(desc)) {
       matched = LEGACY_PHONE_ALIASES.gd_hp_mid;
+    } else if (/^(beli tunai |beli |dp paylater ojk |belanjaaja:\s*)/i.test(desc)) {
+      matched = catalog.find((item) => descLow.includes(item.name.toLowerCase())) || null;
     }
     if (!matched) continue;
     const mLow = matched.name.toLowerCase();
     const soldOrPawnedLater = flat.slice(i + 1).some((later) => {
       if (later.type !== 'in') return false;
       const lDesc = String(later.desc || '').toLowerCase();
-      return lDesc.includes(`jual ${mLow}`) || lDesc.includes(`gadai ${mLow}`);
+      return lDesc.includes(`jual ${mLow}`) || (lDesc.includes('gadai') && lDesc.includes(mLow));
     });
-    if (!soldOrPawnedLater) {
+    const giftedLater = journalEntries.some((txt) => txt.includes(`menghadiahkan ${mLow}`));
+    if (!soldOrPawnedLater && !giftedLater) {
       found = { matched, amount: Number(e.amount) || matched.price };
       break;
     }
@@ -492,17 +500,34 @@ export function getPhoneNotesSummary(state) {
 
   const bills = getPhonePendingBills(state);
   const agenda = [];
-  if (state?.edu?.active && state.edu.level) {
-    agenda.push({ label: 'Pendidikan', detail: `${state.edu.schoolName || state.edu.level}${state.edu.major ? ` · ${state.edu.major}` : ''}` });
+  const edu = state?.edu || {};
+  const isActivelyStudying = ['aktif_sekolah', 'aktif_kuliah'].includes(edu.statusAktif) || Boolean(edu.active && edu.level);
+  if (isActivelyStudying) {
+    const instLabel = edu.institusi?.name || edu.schoolName || edu.jenjangAktif || edu.level || 'Sekolah';
+    const majorLabel = edu.peminatanAtauJurusan || edu.major || edu.jurusan || '';
+    const stageExtra = edu.statusAktif === 'aktif_kuliah'
+      ? (edu.kelasAtauSemester ? `Sem ${edu.kelasAtauSemester}` : '')
+      : (edu.kelasAtauSemester ? `Kelas ${edu.kelasAtauSemester}` : '');
+    const parts = [instLabel, majorLabel, stageExtra].filter(Boolean);
+    agenda.push({ label: 'Pendidikan', detail: parts.join(' · ') });
   }
   if (state?.career?.jobId && state.career.title) {
     agenda.push({ label: 'Pekerjaan', detail: `${state.career.title}${state.career.company ? ` di ${state.career.company}` : ''}` });
   }
-  if (state?.plan?.activeGoal) {
+  const pinnedIds = Array.isArray(state?.plans?.pinnedIds) ? state.plans.pinnedIds : [];
+  if (pinnedIds.length > 0) {
+    const planNames = pinnedIds
+      .map((pid) => FUTURE_PLANS_CATALOG.find((pl) => pl.id === pid)?.title || pid)
+      .filter(Boolean);
+    if (planNames.length > 0) {
+      agenda.push({ label: 'Rencana Aktif', detail: planNames.join(' · ') });
+    }
+  } else if (state?.plan?.activeGoal) {
     agenda.push({ label: 'Rencana Aktif', detail: String(state.plan.activeGoal) });
   }
   if (c.country && c.country !== 'Indonesia') {
-    agenda.push({ label: 'Domisili & Visa', detail: `${c.abroadCity ? `${c.abroadCity}, ` : ''}${c.country}${c.visaStatus ? ` · ${c.visaStatus}` : ''}` });
+    const visaLbl = getAbroadVisaLabel(c.visaStatus, c.visaYearsLeft, c.visa);
+    agenda.push({ label: 'Domisili & Visa', detail: `${c.abroadCity ? `${c.abroadCity}, ` : ''}${c.country}${visaLbl ? ` · ${visaLbl}` : ''}` });
   }
   if (isDoxxedActive(state)) {
     agenda.push({ label: 'Peringatan Privasi', detail: 'Status doxxing masih aktif. Hindari opini provokatif.' });
@@ -1181,10 +1206,11 @@ export function generateIncomingMessages(state, year = currentYear(state)) {
       tplKey = sameLoc ? 'partner_same_city' : 'partner_ldr';
     } else if (group === 'friends') {
       const yrsGap = getYearsSinceContact(state, npc);
+      const curSchoolId = state.edu?.institusi?.id || state.edu?.schoolId || null;
       const isClassmate = Boolean(
         state.edu?.classmates?.some((c) => c && c.id === npc.id)
-        || (state.edu?.schoolId && npc.schoolId && npc.schoolId === state.edu.schoolId)
-        || state.char?.friends?.some?.((f) => f && (f === npc.id || f.id === npc.id))
+        || (curSchoolId && npc.schoolId && npc.schoolId === curSchoolId)
+        || (npc.group === 'friends' && npc.isBestFriend)
       );
       tplKey = (yrsGap <= 1 || isClassmate) ? 'friends_recent' : 'friends_long_time';
     }
