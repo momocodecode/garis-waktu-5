@@ -1,0 +1,446 @@
+// Katalog data aplikasi Menu HP & Ekosistem Era Modern (Kloter 3)
+import { ELECTRONICS_PHONES, formatPhoneShortSpec, PHONE_TIER_LABELS } from './assets-shop-data.js?v=v13';
+
+export const PHONE_APPS = [
+  {
+    id: 'chataja',
+    name: 'ChatAja',
+    smsName: 'SMS & Telepon',
+    ico: 'chat',
+    color: '#25D366',
+    minAge: 8,
+    requiresSmartphone: false,
+    modalType: 'phone_chataja',
+    desc: 'Pesan dari keluarga, pasangan, teman, dan atasan.'
+  },
+  {
+    id: 'twt',
+    name: 'Twt (X)',
+    ico: 'twt',
+    color: '#0F172A',
+    minAge: 13,
+    requiresSmartphone: true,
+    modalType: 'phone_twt',
+    desc: 'Linimasa cuitan, opini, viral, dan risiko hujatan.'
+  },
+  {
+    id: 'ig',
+    name: 'Instagram',
+    ico: 'ig',
+    color: '#E1306C',
+    minAge: 13,
+    requiresSmartphone: true,
+    modalType: 'phone_ig',
+    desc: 'Galeri foto, Reels, pengikut, dan kerja sama endorse.'
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    ico: 'tiktok',
+    color: '#111827',
+    minAge: 13,
+    requiresSmartphone: true,
+    modalType: 'phone_tiktok',
+    desc: 'Video vertikal FYP, live streaming, dan peluang viral tinggi.'
+  },
+  {
+    id: 'ngojek',
+    name: 'Ngojek',
+    ico: 'motor',
+    color: '#00AA13',
+    minAge: 10,
+    requiresSmartphone: true,
+    modalType: 'phone_ngojek',
+    desc: 'PesanMakan, ojek cepat, & mode mitra driver.'
+  },
+  {
+    id: 'belanjaaja',
+    name: 'BelanjaAja',
+    ico: 'bag',
+    color: '#EE4D2D',
+    minAge: 10,
+    requiresSmartphone: true,
+    modalType: 'phone_belanjaaja',
+    desc: 'Belanja kebutuhan, kado NPC, gadget & promo tanggal kembar.'
+  },
+  {
+    id: 'mbanking',
+    name: 'M-Banking',
+    ico: 'bank',
+    color: '#1D4ED8',
+    minAge: 17,
+    requiresSmartphone: true,
+    modalType: 'phone_mbanking',
+    desc: 'Mutasi, top-up E-Wallet, transfer keluarga & bayar tagihan.'
+  },
+  {
+    id: 'lokerku',
+    name: 'LokerKu',
+    ico: 'career',
+    color: '#0284C7',
+    minAge: 17,
+    requiresSmartphone: true,
+    modalType: 'phone_lokerku',
+    desc: 'Lowongan kerja formal & remote sesuai ijazah dan SKCK.'
+  },
+  {
+    id: 'pinjol',
+    name: 'Pinjol',
+    ico: 'warn',
+    color: '#DC2626',
+    minAge: 18,
+    requiresSmartphone: true,
+    modalType: 'phone_pinjol',
+    desc: 'Pantau SLIK OJK, cicilan aktif, pinjol legal vs ilegal.'
+  },
+  {
+    id: 'notes',
+    name: 'Catatan',
+    ico: 'calendar',
+    color: '#D97706',
+    minAge: 6,
+    requiresSmartphone: false,
+    modalType: 'phone_notes',
+    desc: 'Ringkasan catatan umur ini, tagihan, dan agenda aktif.'
+  },
+  {
+    id: 'settings',
+    name: 'Pengaturan',
+    ico: 'wrench',
+    color: '#475569',
+    minAge: 6,
+    requiresSmartphone: false,
+    modalType: 'phone_settings',
+    desc: 'Ganti HP aktif, wallpaper, lockscreen, IKD & paket data.'
+  }
+];
+
+export const PHONE_WALLPAPERS = [
+  {
+    id: 'sky',
+    name: 'Biru Langit',
+    light: 'linear-gradient(155deg, #DBEAFE 0%, #EFF6FF 44%, #FCE7F3 100%)',
+    dark: 'linear-gradient(160deg, #0F172A 0%, #1E293B 55%, #0C4A6E 100%)',
+    lockBg: 'linear-gradient(165deg, #1E3A8A 0%, #0F172A 62%, #1E1B4B 100%)',
+    swatch: 'linear-gradient(135deg, #60A5FA, #F472B6)'
+  },
+  {
+    id: 'sunset',
+    name: 'Senja Hangat',
+    light: 'linear-gradient(160deg, #FFEDD5 0%, #FECDD3 52%, #E0E7FF 100%)',
+    dark: 'linear-gradient(165deg, #431407 0%, #4C1D3D 55%, #1E1B4B 100%)',
+    lockBg: 'linear-gradient(165deg, #9A3412 0%, #4C1D3D 58%, #172554 100%)',
+    swatch: 'linear-gradient(135deg, #FB923C, #F43F5E)'
+  },
+  {
+    id: 'forest',
+    name: 'Hutan Kabut',
+    light: 'linear-gradient(160deg, #DCFCE7 0%, #ECFDF5 50%, #E0F2FE 100%)',
+    dark: 'linear-gradient(165deg, #052E16 0%, #064E3B 55%, #0F172A 100%)',
+    lockBg: 'linear-gradient(165deg, #065F46 0%, #064E3B 55%, #0F172A 100%)',
+    swatch: 'linear-gradient(135deg, #34D399, #0284C7)'
+  },
+  {
+    id: 'indigo',
+    name: 'Malam Indigo',
+    light: 'linear-gradient(160deg, #E0E7FF 0%, #EDE9FE 52%, #F1F5F9 100%)',
+    dark: 'linear-gradient(165deg, #090D1F 0%, #1E1B4B 55%, #312E81 100%)',
+    lockBg: 'linear-gradient(165deg, #1E1B4B 0%, #312E81 55%, #0F172A 100%)',
+    swatch: 'linear-gradient(135deg, #6366F1, #312E81)'
+  },
+  {
+    id: 'graphite',
+    name: 'Grafit Minimal',
+    light: 'linear-gradient(160deg, #F1F5F9 0%, #E2E8F0 55%, #CBD5E1 100%)',
+    dark: 'linear-gradient(165deg, #09090B 0%, #18181B 58%, #27272A 100%)',
+    lockBg: 'linear-gradient(165deg, #18181B 0%, #27272A 58%, #09090B 100%)',
+    swatch: 'linear-gradient(135deg, #64748B, #0F172A)'
+  }
+];
+
+export const TWT_POST_STYLES = [
+  { id: 'keseharian', label: 'Keseharian', hint: 'Aman & akrab', risk: 'rendah' },
+  { id: 'edukasi', label: 'Thread Edukasi', hint: 'Stabil & dihargai', risk: 'rendah' },
+  { id: 'kontroversi', label: 'Opini / Hot Take', hint: 'Viral atau cancel / UU ITE', risk: 'tinggi' },
+  { id: 'endorse', label: 'Promosi / Endorse', hint: 'Cairkan 1.000+ pengikut', risk: 'sedang' }
+];
+
+export const SOCIAL_CAPTIONS = {
+  x: {
+    keseharian: [
+      'Baru selesai beraktivitas hari ini, kopi susu sore memang obat paling ampuh.',
+      'Kadang hal paling menenangkan itu pulang tepat waktu dan istirahat cukup.',
+      'Catatan kecil hari ini: pelan-pelan yang penting terus jalan.'
+    ],
+    edukasi: [
+      'Thread singkat: cara mengatur anggaran bulanan supaya tabungan nggak selalu bocor.',
+      '3 kebiasaan belajar yang bikin fokus jauh lebih awet tanpa burnout.',
+      'Ringkasan pengalaman soal dokumen penting & persiapan karier sejak muda.'
+    ],
+    kontroversi: [
+      'Unpopular opinion: budaya lembur tanpa batas sering jadi tanda manajemen yang buruk.',
+      'Serius nanya, kenapa banyak produk viral harganya nggak masuk akal sama kualitasnya?',
+      'Kritik pedas buat layanan publik dan oknum yang bikin urusan warga makin ribet.'
+    ],
+    endorse: [
+      'Rekomendasi gear & layanan harian yang sudah kupakai sendiri bulan ini. #Ad',
+      'Kolaborasi konten bareng brand lokal favorit. Cek detailnya di bio! #KerjaSama'
+    ]
+  },
+  ig: {
+    vlog: [
+      'Potret sudut kota sore ini, cahaya matahari lagi pas banget.',
+      'Reels singkat: rutinitas produktif dari pagi sampai menjelang malam.',
+      'Berbagi momen kecil yang layak disimpan di galeri.'
+    ],
+    edukasi: [
+      'Carousel tips praktis yang bisa langsung dicoba minggu ini.',
+      'Catatan visual sederhana seputar keuangan & pengembangan diri.'
+    ],
+    kontroversi: [
+      'Buka diskusi di kolom komentar soal tren gaya hidup yang lagi ramai dibahas.'
+    ]
+  },
+  tt: {
+    vlog: [
+      'POV: sehari jadi diriku versi jujur tanpa filter.',
+      'Cobain spot & makanan viral, layak nggak ya?',
+      'Live santai sambil ngobrol dan jawab pertanyaan di komentar.'
+    ],
+    edukasi: [
+      '60 detik bahas tips yang jarang orang ceritain.',
+      'Trik cepat yang paling sering ditanya di DM!'
+    ],
+    kontroversi: [
+      'Spill pendapat jujur soal drama yang lagi rame di FYP.'
+    ]
+  }
+};
+
+export const SOCIAL_COMMENT_POOLS = {
+  positive: [
+    { user: '@dina.r', text: 'Setuju banget! Relate parah sama ceritanya.' },
+    { user: '@bagas_pr', text: 'Daging semua isinya, langsung aku simpan!' },
+    { user: '@salsabilla', text: 'Kualitasnya makin rapi aja sih, semangat terus!' },
+    { user: '@raka.m', text: 'Asli ini bermanfaat banget, makasih sudah berbagi.' }
+  ],
+  viral: [
+    { user: '@infokekinian', text: 'Masuk beranda terus dari tadi, rame banget!' },
+    { user: '@nabila.put', text: 'Akhirnya ada yang bahas ini dengan jelas, repost ah.' },
+    { user: '@arif_w', text: 'Meledak nih! Jangan lupa istirahat abis baca notif.' },
+    { user: '@fajar.id', text: 'Baru liat udah ribuan suka aja, mantap!' }
+  ],
+  cancel: [
+    { user: '@netizen_jujur', text: 'Agak nggak pas sih ngomong kayak gitu di ruang publik.' },
+    { user: '@koko_m', text: 'Waduh, siap-siap aja ini pasti jadi bahan rujak timeline.' },
+    { user: '@tania.s', text: 'Harusnya riset dulu sebelum bikin opini sekeras ini.' },
+    { user: '@reza_08', text: 'Maaf ya, kali ini unfollow dulu. Kurang bijak.' }
+  ],
+  uu_ite: [
+    { user: '@hukum_kita', text: 'Hati-hati, kalimat seperti ini berpotensi kena pasal UU ITE.' },
+    { user: '@warga_sipil', text: 'Sudah banyak yang screenshot dan mention pihak terkait!' },
+    { user: '@bimo.k', text: 'Mending segera hapus & klarifikasi sebelum makin melebar.' }
+  ],
+  endorse: [
+    { user: '@alya_n', text: 'Wah keren udah masuk kerja sama brand!' },
+    { user: '@dimas.t', text: 'Info link promonya dong kalau masih ada.' }
+  ]
+};
+
+export const CARRIER_POOL = {
+  ID: ['TelkomSel', 'Indosat', 'XL Axiata'],
+  SG: ['Singtel', 'StarHub'],
+  MY: ['Maxis', 'CelcomDigi'],
+  JP: ['Docomo', 'SoftBank'],
+  GB: ['EE', 'Vodafone UK'],
+  US: ['T-Mobile', 'Verizon'],
+  AU: ['Telstra', 'Optus'],
+  DE: ['Telekom', 'Vodafone DE'],
+  DEFAULT: ['GlobalNet', 'Roam5G']
+};
+
+export const FOOD_DELIVERY_MENU = [
+  { id: 'food_geprek', name: 'Ayam Geprek Jumbo + Es Teh', basePrice: 36000, serviceFee: 7000, shippingFee: 9000, health: -2, happy: 3, stress: -4 },
+  { id: 'food_kopi', name: 'Kopi Susu Gula Aren Kekinian', basePrice: 32000, serviceFee: 5000, shippingFee: 8000, health: -1, happy: 2, stress: -4 },
+  { id: 'food_boba', name: 'Boba Brown Sugar + Roti Bakar', basePrice: 48000, serviceFee: 6000, shippingFee: 9000, health: -3, happy: 3, stress: -3 },
+  { id: 'food_sehat', name: 'Salad Box & Jus Buah Segar', basePrice: 58000, serviceFee: 6000, shippingFee: 10000, health: 4, happy: 2, stress: -3 },
+  { id: 'food_martabak', name: 'Martabak Manis Spesial Malam', basePrice: 68000, serviceFee: 8000, shippingFee: 11000, health: -4, happy: 4, stress: -5 }
+];
+
+export const RIDE_OPTIONS = [
+  { id: 'ride_motor', name: 'Ngojek Motor Cepat', basePrice: 18000, serviceFee: 3000, shippingFee: 0, stress: -4, happy: 2 },
+  { id: 'ride_mobil', name: 'Ngojek Mobil Nyaman', basePrice: 45000, serviceFee: 5000, shippingFee: 0, stress: -7, happy: 4 }
+];
+
+export const ONLINE_SHOP_CATALOG = [
+  {
+    id: 'shop_sembako',
+    name: 'Paket Kebutuhan Harian & Sabun',
+    category: 'kebutuhan',
+    basePrice: 120000,
+    shippingFee: 15000,
+    serviceFee: 3000,
+    minYear: 2010,
+    minAge: 10,
+    effect: { kesehatan: 2, stres: -2 },
+    desc: 'Kebutuhan bulanan praktis tanpa antre ke pasar.'
+  },
+  {
+    id: 'shop_buku',
+    name: 'Buku Pengembang Diri & Karir',
+    category: 'buku',
+    basePrice: 145000,
+    shippingFee: 14000,
+    serviceFee: 3000,
+    minYear: 2010,
+    minAge: 10,
+    effect: { kecerdasan: 3, stres: -1 },
+    desc: 'Menambah wawasan dan kesiapan belajar/kerja.'
+  },
+  {
+    id: 'shop_kado_ortu',
+    name: 'Kado Spesial Orang Tua',
+    category: 'kado',
+    basePrice: 250000,
+    shippingFee: 18000,
+    serviceFee: 4000,
+    minYear: 2010,
+    minAge: 10,
+    giftGroup: 'parents',
+    desc: 'Dikirim langsung ke rumah orang tua (+kedekatan & berbakti).'
+  },
+  {
+    id: 'shop_kado_pasangan',
+    name: 'Buket & Kado Pasangan',
+    category: 'kado',
+    basePrice: 320000,
+    shippingFee: 20000,
+    serviceFee: 5000,
+    minAge: 15,
+    giftGroup: 'partner',
+    desc: 'Kejutan manis untuk pasangan agar hubungan makin erat.'
+  },
+  {
+    id: 'shop_hp_mid',
+    name: 'Smartphone Harian (Garansi Resmi)',
+    category: 'gadget',
+    possessionId: 'gd_hp_mid',
+    basePrice: 3200000,
+    shippingFee: 28000,
+    serviceFee: 15000,
+    minYear: 2010,
+    minAge: 10,
+    paylaterEligible: true,
+    desc: 'Membuka seluruh aplikasi modern di Menu HP.'
+  },
+  {
+    id: 'shop_hp_flag',
+    name: 'Smartphone Flagship Pro',
+    category: 'gadget',
+    possessionId: 'gd_hp_flag',
+    basePrice: 17500000,
+    shippingFee: 45000,
+    serviceFee: 25000,
+    minYear: 2013,
+    minAge: 13,
+    paylaterEligible: true,
+    desc: 'Performa puncak & kamera terbaik untuk kreator konten.'
+  }
+];
+
+export function getOnlineShopCatalogForYear() {
+  const nonGadgets = ONLINE_SHOP_CATALOG.filter((it) => it.category !== 'gadget');
+  const modernPhones = ELECTRONICS_PHONES.map((ph) => ({
+    id: `shop_${ph.id}`,
+    name: ph.name,
+    category: 'gadget',
+    subCategory: 'smartphone',
+    possessionId: ph.id,
+    brand: ph.brand,
+    phoneTier: ph.phoneTier,
+    phoneTierLabel: PHONE_TIER_LABELS[ph.phoneTier] || '',
+    phoneOs: ph.phoneOs,
+    cameraScore: ph.cameraScore,
+    perfScore: ph.perfScore,
+    prestige: ph.prestige || 3,
+    basePrice: ph.price,
+    shippingFee: ph.price >= 10000000 ? 45000 : ph.price >= 3000000 ? 28000 : 18000,
+    serviceFee: ph.price >= 10000000 ? 25000 : ph.price >= 3000000 ? 15000 : 5000,
+    minAge: ph.minAge || 10,
+    paylaterEligible: Boolean(ph.allowInstallment),
+    shortSpec: formatPhoneShortSpec(ph),
+    desc: ph.desc
+  }));
+  return [...nonGadgets, ...modernPhones];
+}
+
+export const CHAT_TEMPLATES = {
+  parents_living_together_minor: [
+    'Pulang sekolah langsung ke rumah ya, jangan main keluyuran terlalu sore.',
+    'Bantu angkat jemuran di halaman depan dong, langit mulai mendung.',
+    'Lauk sudah Ibu siapkan di meja makan, jangan lupa makan dan kerjakan PR.',
+    'Jangan begadang main HP terus ya, besok masuk sekolah pagi.',
+    'Kamarnya dirapikan dulu sebelum lanjut main ya, Nak.'
+  ],
+  parents_living_together_adult: [
+    'Pulang kantor jam berapa nanti? Jangan lupa kunci pagar kalau sudah di rumah.',
+    'Sekalian mampir warung ya, token listrik tinggal sedikit.',
+    'Boleh titip beli bahan dapur sebentar di jalan pulang? Nanti diganti.',
+    'Malam ini makan bareng di rumah kan? Lauknya sudah disiapkan.',
+    'Tadi cucian sudah diangkat, tinggal baju di teras nanti bantu masukin ya.'
+  ],
+  parents_away: [
+    'Nak, sudah makan belum di rantau? Jangan lupa jaga kesehatan ya.',
+    'Kapan sempat main ke rumah? Bapak/Ibu kangen.',
+    'Uang cukup kan di sana? Kabari ya kalau ada perlu.',
+    'Kalau lagi senggang kabari rumah ya, jangan terlalu dipaksakan lembur.'
+  ],
+  parents: [
+    'Nak, sudah makan belum di rantau? Jangan lupa jaga kesehatan ya.',
+    'Kapan sempat main ke rumah? Bapak/Ibu kangen.',
+    'Uang cukup kan di sana? Kabari ya kalau ada perlu.'
+  ],
+  partner_same_city: [
+    'Lagi sibuk banget ya hari ini? Jangan lupa istirahat.',
+    'Akhir pekan nanti mau jalan bareng atau di rumah aja?',
+    'Tadi lihat makanan favoritmu, jadi kepikiran ngajak makan bareng.',
+    'Nanti sore sempat ketemu sebentar nggak? Aku pengen cerita sesuatu.'
+  ],
+  partner_ldr: [
+    'Kangen banget... di sana jam berapa sekarang? Jangan lupa istirahat ya.',
+    'Nanti malam sempat video call sebentar nggak? Aku pengen dengar ceritamu.',
+    'Jaga kesehatan di sana ya, sabar sedikit lagi kita ketemu.',
+    'Hari ini rasanya panjang banget tanpa bisa ketemu langsung.'
+  ],
+  partner: [
+    'Lagi sibuk banget ya hari ini? Jangan lupa istirahat.',
+    'Akhir pekan nanti mau jalan bareng atau di rumah aja?',
+    'Tadi lihat makanan favoritmu, jadi keinget kamu.'
+  ],
+  friends_recent: [
+    'Tadi seru banget! Besok sempat ngobrol santai lagi nggak?',
+    'Gimana lanjutannya cerita kemarin? Aku penasaran banget.',
+    'Tadi lewat tempat langganan kita, langsung keinget obrolan tadi!',
+    'Jangan lupa catatan yang tadi kita bahas ya, semangat!'
+  ],
+  friends_long_time: [
+    'Woy, lama nggak ngobrol! Kapan nongkrong lagi?',
+    'Gimana kabar sekarang? Sudah lama banget nggak ketemu.',
+    'Barusan lewat tempat langganan kita dulu, jadi nostalgia.'
+  ],
+  friends: [
+    'Tadi seru banget! Besok sempat ngobrol santai lagi nggak?',
+    'Gimana lanjutannya cerita kemarin? Aku penasaran banget.',
+    'Kapan sempat ngopi atau jalan santai bareng lagi?'
+  ],
+  boss: [
+    'Tolong pastikan target laporan tahun ini selesai tepat waktu.',
+    'Kerja bagus minggu ini, pertahankan ritme timnya.',
+    'Nanti kita bahas singkat progres pekerjaan bulan ini ya.'
+  ],
+  scam_apk: {
+    sender: 'Nomor Tidak Dikenal (+62 812-XXXX)',
+    title: 'Undangan_Nikah.apk',
+    text: 'Kami mengundang Bapak/Ibu untuk hadir di acara pernikahan kami. Silakan buka file Undangan_Nikah.apk untuk melihat peta lokasi.'
+  }
+};
