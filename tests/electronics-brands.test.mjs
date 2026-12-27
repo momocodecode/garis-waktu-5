@@ -6,24 +6,24 @@ import {
   ELECTRONICS_PHONES,
   isPhoneInEra,
   resolvePhoneMeta,
-} from '../data/assets-shop-data.js?v=v13';
-import { getOnlineShopCatalogForYear } from '../data/phone-apps-data.js?v=v18';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { ensureFinanceState, addIncome, getAvailablePaymentMethods } from '../engine/finance-engine.js?v=v13';
+} from '../data/assets-shop-data.js?v=v45';
+import { getOnlineShopCatalogForYear } from '../data/phone-apps-data.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { ensureFinanceState, addIncome, getAvailablePaymentMethods } from '../engine/finance-engine.js?v=v45';
 import {
   getStoreById,
   getShopItem,
   buyShopItem,
   createSocialAccount,
   postSocialContent,
-} from '../engine/assets-shop-engine.js?v=v13';
+} from '../engine/assets-shop-engine.js?v=v45';
 import {
   ensurePhoneState,
   syncPhoneOwnership,
   setActivePhone,
   getPhoneAccessStatus,
   buyOnlineShopItem,
-} from '../engine/phone-engine.js?v=v18';
+} from '../engine/phone-engine.js?v=v45';
 
 function makeRichState({ birthYear = 1998, age = 26, cash = 200_000_000, seed = 101 } = {}) {
   const s = createNewGame({

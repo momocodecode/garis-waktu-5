@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
 import {
   enrollInstitution,
   getSchoolsForLevel,
@@ -12,10 +12,10 @@ import {
   enrollGradProgram,
   getCollegeProgressLabel,
   getReportSlotsForState
-} from '../engine/education-engine.js?v=v13';
-import { acceptPlanSelectionOffer, ensurePlansState } from '../engine/future-plans-engine.js?v=v13';
-import { computeLpdpBondRule, evaluateAbroadTrackEligibility } from '../engine/abroad-engine.js?v=v13';
-import { UNIVERSITIES, GRAD_PROGRAMS } from '../data/education-data.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
+import { acceptPlanSelectionOffer, ensurePlansState } from '../engine/future-plans-engine.js?v=v45';
+import { computeLpdpBondRule, evaluateAbroadTrackEligibility } from '../engine/abroad-engine.js?v=v45';
+import { UNIVERSITIES, GRAD_PROGRAMS } from '../data/education-data.js?v=v45';
 
 function makeBaseState(birthYear = 2008) {
   return createNewGame({

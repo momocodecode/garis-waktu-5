@@ -1,9 +1,9 @@
-import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, LIFESTYLE_DEFAULT_ID, getLifestyleById } from '../data/finance-data.js?v=v13';
-import { rp, eraCost, getSeason } from '../data/eras.js?v=v13';
-import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v13';
-import { currentYear, applyStatDelta, getParents } from './rules.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { isPhonePossession, resolvePhoneMeta, isModernSmartphoneMeta } from '../data/assets-shop-data.js?v=v13';
+import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, LIFESTYLE_DEFAULT_ID, getLifestyleById } from '../data/finance-data.js?v=v45';
+import { rp, eraCost, getSeason } from '../data/eras.js?v=v45';
+import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
+import { currentYear, applyStatDelta, getParents } from './rules.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { isPhonePossession, resolvePhoneMeta, isModernSmartphoneMeta } from '../data/assets-shop-data.js?v=v45';
 
 function normalizeCategory(type, category) {
   const list = type === 'in' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
@@ -886,7 +886,7 @@ export function coverShortfallFromAdultBank(state, neededAmount, desc, year) {
   if (cash >= need) return true;
   if (Number(state?.char?.age || 0) < 17) return false;
   const acc = fin.bankAccount;
-  if (!acc?.opened || acc.type !== 'reguler') return false;
+  if (!acc?.opened || acc.type !== 'reguler' || acc.dormant) return false;
   const bankBal = Math.max(0, Math.round(acc.balance || 0));
   if (cash + bankBal < need) return false;
   const res = withdrawFromBank(state, need - cash, { desc, year });

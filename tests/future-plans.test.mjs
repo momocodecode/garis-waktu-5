@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { UNIVERSITIES, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v13';
-import { enrollInstitution } from '../engine/education-engine.js?v=v13';
-import { enrollLesProgram, practiceLesSkill, getSkillScore, getAvailableItemsInCategory } from '../engine/les-engine.js?v=v13';
-import { applyWeeklyScheduleOnNewYear, ensureWeeklySchedule } from '../engine/schedule-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { UNIVERSITIES, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v45';
+import { enrollInstitution } from '../engine/education-engine.js?v=v45';
+import { enrollLesProgram, practiceLesSkill, getSkillScore, getAvailableItemsInCategory } from '../engine/les-engine.js?v=v45';
+import { applyWeeklyScheduleOnNewYear, ensureWeeklySchedule } from '../engine/schedule-engine.js?v=v45';
 import {
   ensurePlansState, getLanguageScore, setExtraLanguageFocus,
   togglePinnedPlan, getVisiblePlans, evaluatePlan,
   registerForPlanSelection, processAnnualFuturePlans,
   acceptPlanSelectionOffer, getMenuFocusHints
-} from '../engine/future-plans-engine.js?v=v13';
-import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v13';
+} from '../engine/future-plans-engine.js?v=v45';
+import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v45';
 
 function makeStudentState(age = 17) {
   const s = createNewGame({ name: 'Bima Pratama', gender: 'L', birthYear: 2006, cityId: 'madiun', strata: 'menengah_bawah' });

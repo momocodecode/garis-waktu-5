@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
-import { getSchoolsForLevel, queueEducationTurnModals } from '../engine/education-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
+import { getSchoolsForLevel, queueEducationTurnModals } from '../engine/education-engine.js?v=v45';
 import {
   ensureAdmissionFields, getEffectiveTrackLabel, setSmaTrack,
   computeTkaScore, computeUtbkScore,
@@ -13,9 +13,9 @@ import {
   evaluateSmaChance, evaluateCollegeChance, computeCombinedChance,
   validateCollegeFormSlots, evaluateMultiSlotAdmission,
   enrollFromAdmissionOffer, findLocalSafetyNetSma
-} from '../engine/admission-engine.js?v=v33';
-import { renderAdmissionFlowModal, renderPostGradRoadmapHtml, renderSmaTrackModal } from '../ui/admission-form-modal.js?v=v33';
-import { renderFuturePlansPanel } from '../ui/screens/plans-tab.js?v=v13';
+} from '../engine/admission-engine.js?v=v45';
+import { renderAdmissionFlowModal, renderPostGradRoadmapHtml, renderSmaTrackModal } from '../ui/admission-form-modal.js?v=v45';
+import { renderFuturePlansPanel } from '../ui/screens/plans-tab.js?v=v45';
 
 function makeCandidate({
   age = 18,

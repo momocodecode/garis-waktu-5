@@ -2,15 +2,15 @@
  * Garis Hidup — Modal Modular Khusus Pasangan, LDR, Reunion, Boyong Pasangan & Selingkuh (18+)
  * Menjaga ui/modals.js tetap ramping.
  */
-import { eraCost, rp } from '../data/eras.js?v=v13';
+import { eraCost, rp } from '../data/eras.js?v=v45';
 import {
   SPECIAL_DATE_OPTIONS,
   CARE_PACKAGE_OPTIONS,
   REUNION_ACTIVITY_OPTIONS,
   JOINT_SAVE_PRESETS,
   CHEATING_SOURCES
-} from '../data/partner-interactions-data.js?v=v13';
-import { currentYear, getPartner, getNpcCallName } from '../engine/rules.js?v=v13';
+} from '../data/partner-interactions-data.js?v=v45';
+import { currentYear, getPartner, getNpcCallName } from '../engine/rules.js?v=v45';
 import {
   getPartnerLocationStatus,
   getCarePackageTotalCost,
@@ -26,9 +26,9 @@ import {
   resolvePartnerAffairEvent,
   resolveFlirtConfrontation,
   resolveParentPregnancyConfrontation
-} from '../engine/partner-engine.js?v=v13';
-import { returnCharacterToIndonesia } from '../engine/abroad-engine.js?v=v13';
-import { pxIcon } from './pixel-icons.js?v=v13';
+} from '../engine/partner-engine.js?v=v45';
+import { returnCharacterToIndonesia } from '../engine/abroad-engine.js?v=v45';
+import { pxIcon } from './pixel-icons.js?v=v45';
 
 function esc(val) {
   return String(val ?? '')

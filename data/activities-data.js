@@ -1,10 +1,10 @@
-import { ABROAD_COUNTRIES } from './visa-rules-data.js?v=v13';
+import { ABROAD_COUNTRIES } from './visa-rules-data.js?v=v45';
 
 export const BABY_ACTIONS = [
   { id: 'cry_milk', label: 'Menangis Minta Susu', ico: '🍼' },
-  { id: 'crawl', label: 'Merangkak & Eksplorasi', ico: '🧸' },
+  { id: 'crawl', label: 'Merangkak dan Eksplorasi', ico: '🧸' },
   { id: 'hug', label: 'Minta Digendong', ico: '🤱' },
-  { id: 'babble', label: 'Tertawa & Berceloteh', ico: '✨' },
+  { id: 'babble', label: 'Tertawa dan Berceloteh', ico: '✨' },
   { id: 'blocks', label: 'Main Balok Warna', ico: '🧱' },
   { id: 'nap', label: 'Tidur Siang Tenang', ico: '🌙' }
 ];
@@ -32,6 +32,7 @@ export const ACTIVITY_CATEGORIES = [
 
 export const ACTIVITIES_32 = [
   { id: 'doctor', name: 'Dokter', cat: 'kesehatan', ico: '🏥', minAge: 0, limit: 2 },
+  { id: 'fitness', name: 'Olahraga', cat: 'kesehatan', ico: '💪', minAge: 6, limit: 99 },
   { id: 'fertility', name: 'Kesuburan', cat: 'kesehatan', ico: '🧬', minAge: 18, limit: 1 },
   { id: 'rehab', name: 'Rehabilitasi', cat: 'kesehatan', ico: '🩺', minAge: 15, limit: 1 },
 
@@ -45,7 +46,7 @@ export const ACTIVITIES_32 = [
   { id: 'gym', name: 'Gym', cat: 'pengembangan', ico: '🏋️', minAge: 14, limit: 2 },
   { id: 'meditation', name: 'Meditasi', cat: 'pengembangan', ico: '🧘', minAge: 10, limit: 2 },
   { id: 'salon', name: 'Salon', cat: 'pengembangan', ico: '✂️', minAge: 6, limit: 2 },
-  { id: 'plastic_surgery', name: 'Bedah Plastik', cat: 'pengembangan', ico: '✨', minAge: 18, minYear: 1990, limit: 1 },
+  { id: 'plastic_surgery', name: 'Bedah Plastik', cat: 'pengembangan', ico: '✨', minAge: 18, limit: 1 },
 
   { id: 'love', name: 'Asmara', cat: 'sosial', ico: '💘', minAge: 13, limit: 2 },
   { id: 'adoption', name: 'Adopsi Anak', cat: 'sosial', ico: '👶', minAge: 25, limit: 1 },
@@ -59,7 +60,7 @@ export const ACTIVITIES_32 = [
   { id: 'pets', name: 'Hewan Peliharaan', cat: 'hiburan', ico: '🐈', minAge: 6, limit: 1 },
   { id: 'race', name: 'Balap', cat: 'hiburan', ico: '🏍️', minAge: 15, limit: 2 },
 
-  { id: 'licences', name: 'Lisensi', cat: 'hukum', ico: '📄', minAge: 0, limit: 2 },
+  { id: 'licences', name: 'Lisensi', cat: 'hukum', ico: '📄', minAge: 0, limit: 5 },
   { id: 'lawsuit', name: 'Gugatan Hukum', cat: 'hukum', ico: '⚖️', minAge: 18, limit: 1 },
   { id: 'will', name: 'Surat Wasiat', cat: 'hukum', ico: '📜', minAge: 18, limit: 1 },
   { id: 'emigrate', name: 'Merantau', cat: 'hukum', ico: '🧳', minAge: 17, limit: 1 },
@@ -107,11 +108,11 @@ export const BOOK_CATALOG = [
     cost: 95000, gain: 8, happy: 6, minAge: 10,
     quiz: [
       { q: 'Latar utama kisah perjuangan anak-anak sekolah di novel Laskar Pelangi berada di pulau...', opts: ['Belitung', 'Lombok', 'Nias', 'Buru'], a: 0 },
-      { q: 'Unsur yang membangun suasana waktu dan tempat dalam novel disebut...', opts: ['Metafora', 'Setting / Latar', 'Klimaks', 'Epilog'], a: 1 }
+      { q: 'Unsur yang membangun suasana waktu dan tempat dalam novel disebut...', opts: ['Metafora', 'Setting atau Latar', 'Klimaks', 'Epilog'], a: 1 }
     ]
   },
   {
-    id: 'fiksi_fantasi', name: 'Novel Fantasi & Misteri Senja', genre: 'fiksi', genreLabel: 'Fiksi',
+    id: 'fiksi_fantasi', name: 'Novel Fantasi Misteri', genre: 'fiksi', genreLabel: 'Fiksi',
     cost: 115000, gain: 9, happy: 6, minAge: 12,
     quiz: [
       { q: 'Teknik menyembunyikan petunjuk awal yang baru terungkap di akhir cerita disebut...', opts: ['Foreshadowing', 'Monolog', 'Plagiasi', 'Sinopsis'], a: 0 },
@@ -127,7 +128,7 @@ export const BOOK_CATALOG = [
     ]
   },
   {
-    id: 'nonfiksi_sejarah', name: 'Sejarah & Ekonomi Nusantara', genre: 'non_fiksi', genreLabel: 'Non-Fiksi',
+    id: 'nonfiksi_sejarah', name: 'Sejarah Ekonomi Nusantara', genre: 'non_fiksi', genreLabel: 'Non-Fiksi',
     cost: 135000, gain: 8, happy: 3, minAge: 11,
     quiz: [
       { q: 'Kerajaan maritim besar di Sumatra yang menjadi pusat perdagangan abad ke-7 adalah...', opts: ['Sriwijaya', 'Tarumanegara', 'Singasari', 'Pajajaran'], a: 0 },
@@ -135,7 +136,7 @@ export const BOOK_CATALOG = [
     ]
   },
   {
-    id: 'nonfiksi_kbbi', name: 'Kamus Besar Bahasa Indonesia (KBBI)', genre: 'non_fiksi', genreLabel: 'Non-Fiksi',
+    id: 'nonfiksi_kbbi', name: 'Kamus Besar KBBI', genre: 'non_fiksi', genreLabel: 'Non-Fiksi',
     cost: 260000, gain: 10, happy: 2, minAge: 12,
     quiz: [
       { q: 'Penulisan kata baku yang tepat menurut KBBI adalah...', opts: ['Apotik', 'Apotek', 'Aktifitas', 'Praktek'], a: 1 },
@@ -143,12 +144,12 @@ export const BOOK_CATALOG = [
     ]
   },
   {
-    id: 'komik_slapstick', name: 'Komik Slapstick & Meme Viral', genre: 'brainrot', genreLabel: 'Komik / Brainrot',
+    id: 'komik_slapstick', name: 'Komik Slapstick Viral', genre: 'brainrot', genreLabel: 'Komik Brainrot',
     cost: 45000, gain: 0, happy: 4, minAge: 6,
     quiz: []
   },
   {
-    id: 'buku_brainrot', name: 'Kompilasi Tren Brainrot & Gosip', genre: 'brainrot', genreLabel: 'Komik / Brainrot',
+    id: 'buku_brainrot', name: 'Kompilasi Tren Gosip', genre: 'brainrot', genreLabel: 'Komik Brainrot',
     cost: 40000, gain: 0, happy: 3, minAge: 8,
     quiz: []
   }

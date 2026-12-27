@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js';
-import { getOlympiadsForLevel, normalizeOlympiadLevel, OLYMPIAD_LIST } from '../data/olympiad-data.js';
-import { getOlympiadEligibility } from '../engine/education-engine.js';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { getOlympiadsForLevel, normalizeOlympiadLevel, OLYMPIAD_LIST } from '../data/olympiad-data.js?v=v45';
+import { getOlympiadEligibility } from '../engine/education-engine.js?v=v45';
 import {
   EVENT_PHASES,
   ALL_PHASE_EVENTS,
@@ -13,7 +13,7 @@ import {
   resolveAgeUpChoice,
   isOnPhaseEventCooldown,
   matchesPhaseEventCond
-} from '../engine/phase-events-engine.js';
+} from '../engine/phase-events-engine.js?v=v45';
 import {
   normalizeSettings,
   loadSettings,
@@ -23,10 +23,10 @@ import {
   getTextScaleForSize,
   ensureLegacySaveInSlot1,
   validateImportedSave
-} from '../engine/settings-engine.js';
-import { SafeStorage, SLOT_KEYS, migrateState } from '../engine/storage.js?v=v13';
-import { renderEventSketchSvg, EVENT_CATEGORY_META } from '../ui/event-illustrations.js';
-import { getCompactStatItems, renderModalStickyStatusHtml } from '../ui/sticky-bar.js';
+} from '../engine/settings-engine.js?v=v45';
+import { SafeStorage, SLOT_KEYS, migrateState } from '../engine/storage.js?v=v45';
+import { renderEventSketchSvg, EVENT_CATEGORY_META } from '../ui/event-illustrations.js?v=v45';
+import { getCompactStatItems, renderModalStickyStatusHtml } from '../ui/sticky-bar.js?v=v45';
 
 // ===== 5. BUG LOMBA: LEVEL FILTERING =====
 test('Olympiad filtering blocks SMA-only competitions for SD and SMP, allows all for SMA', () => {

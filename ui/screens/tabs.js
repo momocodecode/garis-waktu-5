@@ -1,15 +1,15 @@
-import { getSeason, getEraInfo, rp } from '../../data/eras.js?v=v13';
-import { EKSKUL_CATALOG, CLIQUES } from '../../data/education-data.js?v=v13';
-import { OLYMPIAD_LIST, getOlympiadsForLevel } from '../../data/olympiad-data.js?v=v13';
-import { REL_GROUPS } from '../../data/relationships-data.js?v=v13';
-import { ACTIVITIES_32, ACTIVITY_CATEGORIES, BABY_ACTIONS, TODDLER_ACTIONS } from '../../data/activities-data.js?v=v13';
-import { currentYear, getQuotaCount, getParents, isInPrison } from '../../engine/rules.js?v=v13';
-import { PRISON_ACTIONS, runPrisonAction } from '../../engine/activity-engine.js?v=v13';
-import { renderCareerPanel } from './career-tab.js?v=v13';
-import { renderWeeklySchedulePanel } from './schedule-tab.js?v=v13';
-import { renderLesPanel } from './les-tab.js?v=v13';
-import { renderAssetsTabScreen } from './assets-tab.js?v=v13';
-import { renderFuturePlansPanel, renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v13';
+import { getSeason, getEraInfo, rp, eraCost } from '../../data/eras.js?v=v45';
+import { EKSKUL_CATALOG, CLIQUES } from '../../data/education-data.js?v=v45';
+import { OLYMPIAD_LIST, getOlympiadsForLevel } from '../../data/olympiad-data.js?v=v45';
+import { REL_GROUPS } from '../../data/relationships-data.js?v=v45';
+import { ACTIVITIES_32, ACTIVITY_CATEGORIES, BABY_ACTIONS, TODDLER_ACTIONS } from '../../data/activities-data.js?v=v45';
+import { currentYear, getQuotaCount, getParents, isInPrison } from '../../engine/rules.js?v=v45';
+import { PRISON_ACTIONS, runPrisonAction } from '../../engine/activity-engine.js?v=v45';
+import { renderCareerPanel } from './career-tab.js?v=v45';
+import { renderWeeklySchedulePanel } from './schedule-tab.js?v=v45';
+import { renderLesPanel, renderSkillsPanel } from './les-tab.js?v=v45';
+import { renderAssetsTabScreen } from './assets-tab.js?v=v45';
+import { renderFuturePlansPanel, renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
 import {
   actionStudyHard, actionUks, getCampusClinicCost, actionJoinEkskul, actionTrainEkskul,
   actionJoinClique, actionJoinKaderisasi, actionStartOlympiad, actionRequestDropOut,
@@ -17,20 +17,21 @@ import {
   getOlympiadEligibility, ensureEduState, YEARLY_STUDY_FOCUS, setYearlyFocus,
   getCollegeProgressLabel, getDegreeRankValue, getAvailableEkskulForState, getEkskulLevelMeta,
   getAvailableAdaptations
-} from '../../engine/education-engine.js?v=v13';
-import { getEffectiveDegreeHistory } from '../../data/degree-career-rules.js?v=v34';
+} from '../../engine/education-engine.js?v=v45';
+import { getEffectiveDegreeHistory } from '../../data/degree-career-rules.js?v=v45';
 import {
   performBabyOrToddlerAction, spendTimeWithAll,
   isNpcInRelasi, canAskOutNpc, performRoleRelAction
-} from '../../engine/relationship-engine.js?v=v13';
-import { getYearsSinceContact } from '../../engine/systemic-logic.js?v=v13';
-import { getPartnerLocationStatus } from '../../engine/partner-engine.js?v=v13';
-import { getHousingOptionsForSchool } from '../../engine/student-housing-engine.js?v=v13';
-import { getEffectiveTrackLabel } from '../../engine/admission-engine.js?v=v33';
-import { renderPostGradRoadmapHtml } from '../admission-form-modal.js?v=v33';
-import { drawPixelAvatar } from '../pixel-avatar.js?v=v13';
-import { pxIcon, iconFor } from '../pixel-icons.js?v=v13';
-import { getLifeStageInfo, classifyJournalMoment, renderMomentPolaroidHtml } from '../polaroid-portrait.js?v=v15';
+} from '../../engine/relationship-engine.js?v=v45';
+import { getYearsSinceContact } from '../../engine/systemic-logic.js?v=v45';
+import { getPartnerLocationStatus } from '../../engine/partner-engine.js?v=v45';
+import { getHousingOptionsForSchool } from '../../engine/student-housing-engine.js?v=v45';
+import { getEffectiveTrackLabel } from '../../engine/admission-engine.js?v=v45';
+import { renderPostGradRoadmapHtml } from '../admission-form-modal.js?v=v45';
+import { drawPixelAvatar } from '../pixel-avatar.js?v=v45';
+import { pxIcon, iconFor } from '../pixel-icons.js?v=v45';
+import { getLifeStageInfo, classifyJournalMoment, renderMomentPolaroidHtml } from '../polaroid-portrait.js?v=v45';
+import { esc } from '../ui-config.js?v=v45';
 
 function barColor(v) {
   return v <= 15 ? 'var(--stat-red)' : v <= 35 ? 'var(--stat-amber)' : 'var(--stat-green)';
@@ -72,9 +73,9 @@ export function renderJournalTab(el, state, ctx) {
                   : '';
                 return `
                   <article class="notebook-entry ${e.tone ? `tone-${e.tone}` : ''}">
-                    <p class="notebook-entry-text">${e.text}</p>
+                    <p class="notebook-entry-text">${esc(e.text)}</p>
                     ${momentHtml ? `<div class="notebook-entry-decor">${momentHtml}</div>` : ''}
-                    ${(e.originId || e.originSummary) ? `<button class="notebook-causal-btn" data-orig-id="${e.originId || ''}" data-orig-sum="${(e.originSummary || '').replace(/"/g, '&quot;')}" data-cur-txt="${e.text.replace(/"/g, '&quot;')}">Lihat jejak keputusan ini</button>` : ''}
+                    ${(e.originId || e.originSummary) ? `<button class="notebook-causal-btn" data-orig-id="${esc(e.originId || '')}" data-orig-sum="${esc(e.originSummary || '')}" data-cur-txt="${esc(e.text || '')}">Lihat jejak keputusan ini</button>` : ''}
                   </article>
                 `;
               }).join('')}
@@ -112,6 +113,7 @@ export function renderSchoolCareerTab(el, state, ctx) {
     <div class="seg-row seg-row-karir" style="margin-bottom:8px;">
       <button class="seg-btn ${ctx.karirMain === 'sekolah' ? 'active' : ''}" data-kmain="sekolah">${pxIcon('grad', 15)} Sekolah</button>
       <button class="seg-btn ${ctx.karirMain === 'rencana' ? 'active' : ''}" data-kmain="rencana">${pxIcon('scroll', 15)} Rencana</button>
+      <button class="seg-btn ${ctx.karirMain === 'keahlian' ? 'active' : ''}" data-kmain="keahlian">${pxIcon('spark', 15)} Keahlian</button>
       <button class="seg-btn ${ctx.karirMain === 'jadwal' ? 'active' : ''}" data-kmain="jadwal">${pxIcon('clock', 15)} Jadwal</button>
       <button class="seg-btn ${ctx.karirMain === 'pekerjaan' ? 'active' : ''}" data-kmain="pekerjaan">${pxIcon('career', 15)} Pekerjaan</button>
     </div>
@@ -128,6 +130,11 @@ export function renderSchoolCareerTab(el, state, ctx) {
 
   if (ctx.karirMain === 'rencana') {
     renderFuturePlansPanel(root, state, ctx);
+    return;
+  }
+
+  if (ctx.karirMain === 'keahlian') {
+    renderSkillsPanel(root, state, ctx);
     return;
   }
 
@@ -596,15 +603,18 @@ export function renderRelTab(el, state, ctx) {
           if (n.hasChildWithPlayer) extraTags += '<span class="tag-pill amber">Orang Tua Anak</span>';
           else if (n.exKind === 'fling') extraTags += '<span class="tag-pill cyan">Fling</span>';
         }
+        if (n.alive && (n.autoMaintain === 'santai' || n.autoMaintain === 'hangat')) {
+          extraTags += `<span class="tag-pill mint">Otomatis</span>`;
+        }
         const subMeta = n.group === 'children' && n.otherParentName
-          ? ` · Bersama ${n.otherParentName}`
+          ? ` · Bersama ${esc(n.otherParentName)}`
           : '';
         return `
-        <button class="npc-row" data-npc="${n.id}">
-          <div class="avatar-frame sm"><canvas data-npccv="${n.id}"></canvas></div>
+        <button class="npc-row" data-npc="${esc(n.id)}">
+          <div class="avatar-frame sm"><canvas data-npccv="${esc(n.id)}"></canvas></div>
           <div class="npc-info">
-            <div class="npc-name">${n.name} ${n.isBestFriend ? '<span class="tag-pill cyan">Sahabat</span>' : ''}${n.isEnemy ? '<span class="tag-pill red">Musuh</span>' : ''}${extraTags}${gapYrs >= 2 ? `<span class="tag-pill amber">Tak disapa ${gapYrs} th</span>` : ''}</div>
-            <div class="npc-role">${n.classRole || n.role}${n.nickname && n.nickname !== n.name ? ` ("${n.nickname}")` : ''} · ${n.age} th${subMeta}</div>
+            <div class="npc-name">${esc(n.name)} ${n.isBestFriend ? '<span class="tag-pill cyan">Sahabat</span>' : ''}${n.isEnemy ? '<span class="tag-pill red">Musuh</span>' : ''}${extraTags}${gapYrs >= 2 ? `<span class="tag-pill amber">Tak disapa ${gapYrs} th</span>` : ''}</div>
+            <div class="npc-role">${esc(n.classRole || n.role)}${n.nickname && n.nickname !== n.name ? ` ("${esc(n.nickname)}")` : ''} · ${n.age} th${subMeta}</div>
             ${n.alive ? `<div class="mini-bar"><div class="mini-fill" style="width:${n.closeness}%;background:${barColor(n.closeness)};"></div></div>` : ''}
           </div>
           <span class="chev">${pxIcon('chev', 12)}</span>
@@ -656,12 +666,18 @@ export function renderRelTab(el, state, ctx) {
 }
 
 // ===== 5. AKTIVITAS (PILIHAN MUNCUL SEBAGAI POP UP — TANPA PINDAH HALAMAN) =====
+let activeActHoldTimer = null;
+
 export function renderActivitiesTab(el, state, ctx) {
+  if (activeActHoldTimer) {
+    clearTimeout(activeActHoldTimer);
+    activeActHoldTimer = null;
+  }
   const age = state.char.age;
   const year = currentYear(state);
   const cat = ctx.actCat || 'semua';
   const imprisoned = isInPrison(state);
-  const PRISON_ALLOWED_ACTS = new Set(['doctor', 'pray', 'mind_body', 'will', 'surrender', 'time_machine']);
+  const PRISON_ALLOWED_ACTS = new Set(['doctor', 'fitness', 'pray', 'mind_body', 'will', 'surrender', 'time_machine']);
 
   const isLockedAct = (a) => {
     if (imprisoned && !PRISON_ALLOWED_ACTS.has(a.id)) return 'Di Lapas';
@@ -686,8 +702,9 @@ export function renderActivitiesTab(el, state, ctx) {
       </div>`;
   };
 
-  const favActs = ACTIVITIES_32.filter((a) => state.favorites.includes(a.id));
-  const filtered = ACTIVITIES_32.filter((a) => cat === 'semua' || a.cat === cat);
+  const HIDDEN_FITNESS_DUPLICATES = new Set(['jogging', 'gym']);
+  const favActs = ACTIVITIES_32.filter((a) => !HIDDEN_FITNESS_DUPLICATES.has(a.id) && state.favorites.includes(a.id));
+  const filtered = ACTIVITIES_32.filter((a) => !HIDDEN_FITNESS_DUPLICATES.has(a.id) && (cat === 'semua' || a.cat === cat));
 
   el.innerHTML = `
     ${imprisoned ? `
@@ -706,7 +723,7 @@ export function renderActivitiesTab(el, state, ctx) {
                 <span class="menu-label">${shortLbl}</span>
               </div>
               <div class="menu-right">
-                <span class="tag-pill ${exhausted ? '' : 'mint'}">${used}/${pa.limit}</span>
+                <span class="tag-pill ${exhausted ? '' : 'mint'}">${used} dari ${pa.limit}</span>
                 <span class="chev">${pxIcon('chev', 12)}</span>
               </div>
             </button>
@@ -804,22 +821,29 @@ export function renderActivitiesTab(el, state, ctx) {
         clearTimeout(holdTimer);
         holdTimer = null;
       }
+      if (activeActHoldTimer) {
+        clearTimeout(activeActHoldTimer);
+        activeActHoldTimer = null;
+      }
       row.classList.remove('is-holding');
     };
 
     row.addEventListener('pointerdown', (ev) => {
       if (imprisoned) return;
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      clearHold();
       longPressed = false;
       startX = ev.clientX;
       startY = ev.clientY;
       row.classList.add('is-holding');
       holdTimer = setTimeout(() => {
         holdTimer = null;
+        activeActHoldTimer = null;
         longPressed = true;
         row.classList.remove('is-holding');
         toggleFavorite(aid);
       }, 550);
+      activeActHoldTimer = holdTimer;
     });
 
     row.addEventListener('pointermove', (ev) => {
@@ -845,7 +869,7 @@ export function renderActivitiesTab(el, state, ctx) {
         return;
       }
       if (row.dataset.locked === '1') return;
-      if (aid === 'jogging') { ctx.openModal({ type: 'jogging_modal' }); return; }
+      if (aid === 'fitness' || aid === 'jogging' || aid === 'gym') { ctx.openModal({ type: 'fitness_hub' }); return; }
       ctx.openModal({ type: 'activity_options', actId: aid });
     });
   });

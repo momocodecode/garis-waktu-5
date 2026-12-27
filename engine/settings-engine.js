@@ -1,5 +1,5 @@
 // Pengaturan Permainan Persisten (ala BitLife, tersimpan di localStorage)
-import { SafeStorage, SLOT_KEYS, THEME_KEY } from './storage.js?v=v13';
+import { SafeStorage, SLOT_KEYS, THEME_KEY } from './storage.js?v=v45';
 
 export const SETTINGS_KEY = 'gh_settings_v1';
 
@@ -100,9 +100,31 @@ export function ensureLegacySaveInSlot1() {
   return false;
 }
 
+const FORBIDDEN_IMPORT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasForbiddenImportKeys(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 24) return false;
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i += 1) {
+      if (hasForbiddenImportKeys(node[i], depth + 1)) return true;
+    }
+    return false;
+  }
+  const keys = Object.keys(node);
+  for (let i = 0; i < keys.length; i += 1) {
+    const k = keys[i];
+    if (FORBIDDEN_IMPORT_KEYS.has(k)) return true;
+    if (hasForbiddenImportKeys(node[k], depth + 1)) return true;
+  }
+  return false;
+}
+
 export function validateImportedSave(rawText) {
   if (!rawText || typeof rawText !== 'string') {
     return { ok: false, error: 'Teks JSON simpanan masih kosong.' };
+  }
+  if (rawText.length > 5_000_000) {
+    return { ok: false, error: 'Ukuran data simpanan terlalu besar untuk diimpor.' };
   }
   let parsed = null;
   try {
@@ -110,7 +132,20 @@ export function validateImportedSave(rawText) {
   } catch {
     return { ok: false, error: 'Format JSON tidak valid. Periksa kembali teks simpanan.' };
   }
-  if (!parsed || typeof parsed !== 'object' || !parsed.char || !parsed.char.name || !parsed.finance) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Data tidak dikenali sebagai simpanan GARIS HIDUP yang sah.' };
+  }
+  if (hasForbiddenImportKeys(parsed)) {
+    return { ok: false, error: 'Data simpanan mengandung properti berbahaya dan ditolak.' };
+  }
+  if (!parsed.char || typeof parsed.char !== 'object' || Array.isArray(parsed.char)) {
+    return { ok: false, error: 'Data karakter pada simpanan tidak valid.' };
+  }
+  const rawName = typeof parsed.char.name === 'string' ? parsed.char.name.trim() : '';
+  if (!rawName || rawName.length > 80) {
+    return { ok: false, error: 'Nama karakter pada simpanan tidak valid atau terlalu panjang.' };
+  }
+  if (!parsed.finance || typeof parsed.finance !== 'object' || Array.isArray(parsed.finance)) {
     return { ok: false, error: 'Data tidak dikenali sebagai simpanan GARIS HIDUP yang sah.' };
   }
   return { ok: true, data: parsed };

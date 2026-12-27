@@ -1,12 +1,12 @@
-import { GAMEPLAY_CONSTANTS, SIM_GOLONGAN, SIM_EXAMS } from '../data/sim-data.js?v=v13';
-import { eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear, applyStatDelta, getParents, isInPrison } from './rules.js?v=v13';
-import { processPayment } from './funding.js?v=v13';
-import { spendMoney } from './finance-engine.js?v=v13';
-import { LIFESTYLE_DEFAULT_ID, getLifestyleById } from '../data/finance-data.js?v=v13';
-import { ensureWniAdultState, isBpjsActive } from './wni-adult-engine.js?v=v13';
+import { GAMEPLAY_CONSTANTS, SIM_GOLONGAN, SIM_EXAMS } from '../data/sim-data.js?v=v45';
+import { eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear, applyStatDelta, getParents, isInPrison } from './rules.js?v=v45';
+import { processPayment } from './funding.js?v=v45';
+import { spendMoney } from './finance-engine.js?v=v45';
+import { LIFESTYLE_DEFAULT_ID, getLifestyleById } from '../data/finance-data.js?v=v45';
+import { ensureWniAdultState, isBpjsActive } from './wni-adult-engine.js?v=v45';
 
 export function ensureLicenseState(state) {
   if (!state.char.licenses) {

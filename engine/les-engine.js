@@ -1,16 +1,17 @@
 import {
-  LES_CONSTANTS, LES_CATEGORIES, BIMBEL_ITEMS, AKADEMIK_DASAR_ITEMS,
+  LES_CONSTANTS, LES_CATEGORIES, ACADEMIC_LES_CAT_IDS, SKILL_COURSE_CAT_IDS,
+  BIMBEL_ITEMS, AKADEMIK_DASAR_ITEMS,
   BAHASA_ITEMS, MUSIC_BASE_PRICES, MUSIC_VENUES, MUSIC_ITEMS,
   SENI_ITEMS, KETERAMPILAN_ITEMS, SPORT_CLUB_PRICES, SPORT_CLUB_ITEMS,
   MARTIAL_LES_ITEMS, COOKING_LES_PRICES, COOKING_LES_ITEMS,
   getLesTierIndex, getMusicTierName, getCookingTierName, getGenericCourseTierName, getMartialTierLabel
-} from '../data/les-data.js?v=v13';
-import { rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
-import { currentYear, applyStatDelta } from './rules.js?v=v13';
-import { processPayment } from './funding.js?v=v13';
-import { markActivityDone } from './lifestyle-decay.js?v=v13';
+} from '../data/les-data.js?v=v45';
+import { rp } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
+import { currentYear, applyStatDelta } from './rules.js?v=v45';
+import { processPayment } from './funding.js?v=v45';
+import { markActivityDone } from './lifestyle-decay.js?v=v45';
 
 export function ensureLesState(state) {
   if (!state.edu) return;
@@ -38,17 +39,40 @@ export function ensureLesState(state) {
 export function getCharacterEduStage(state) {
   const edu = state.edu || {};
   const age = state.char.age || 0;
+  const isDropOut = edu.statusAktif === 'drop_out';
+  const isLeave = edu.statusAktif === 'cuti_kuliah';
   const isTK = edu.statusAktif === 'paud_tk';
   const isSD = edu.statusAktif === 'aktif_sekolah' && edu.jenjangAktif === 'SD/MI';
   const sdGrade = isSD ? (edu.kelasAtauSemester || 1) : 0;
   const isSMP = edu.statusAktif === 'aktif_sekolah' && edu.jenjangAktif === 'SMP/MTs';
   const isSMA = edu.statusAktif === 'aktif_sekolah' && (edu.jenjangAktif === 'SMA/MA' || edu.jenjangAktif === 'SMK');
   const isMahasiswa = edu.statusAktif === 'aktif_kuliah';
-  const isAlumni = !isTK && !isSD && !isSMP && !isSMA && !isMahasiswa && (edu.statusAktif === 'gap_year' || edu.ijazahTertinggi === 'SMA');
+  const isAlumni = !isDropOut && !isTK && !isSD && !isSMP && !isSMA && !isMahasiswa && (edu.statusAktif === 'gap_year' || edu.ijazahTertinggi === 'SMA');
   const isDewasa = !isTK && !isSD && !isSMP && !isSMA && (isMahasiswa || isAlumni || age >= 18);
   const isSmaPlus = isSMA || isDewasa;
-  const label = isTK ? 'TK' : isSD ? `SD Kelas ${sdGrade}` : isSMP ? 'SMP' : isSMA ? 'SMA/SMK' : isAlumni ? 'Alumni SMA' : isMahasiswa ? 'Mahasiswa (Dewasa)' : isDewasa ? 'Dewasa' : 'Belum Sekolah';
-  return { isTK, isSD, sdGrade, isSMP, isSMA, isMahasiswa, isAlumni, isDewasa, isSmaPlus, label };
+  const skillBand = isTK ? 'tk'
+    : isSD ? 'sd'
+    : isSMP ? 'smp'
+    : isSmaPlus ? 'sma_plus'
+    : age >= 15 ? 'sma_plus'
+    : age >= 12 ? 'smp'
+    : age >= 6 ? 'sd'
+    : age >= 4 ? 'tk'
+    : null;
+  const label = isTK ? 'TK'
+    : isSD ? `SD Kelas ${sdGrade}`
+    : isSMP ? 'SMP'
+    : isSMA ? 'SMA/SMK'
+    : isAlumni ? 'Alumni SMA'
+    : isMahasiswa ? 'Mahasiswa (Dewasa)'
+    : isDropOut ? (age >= 18 ? 'Putus Sekolah (Dewasa)' : 'Putus Sekolah')
+    : isLeave ? 'Cuti Kuliah'
+    : isDewasa ? 'Dewasa'
+    : 'Belum Sekolah';
+  return {
+    isTK, isSD, sdGrade, isSMP, isSMA, isMahasiswa, isAlumni, isDewasa, isSmaPlus,
+    isDropOut, isLeave, skillBand, age, label
+  };
 }
 
 // Jenjang tertinggi medali dari lomba apa pun di Bagian 2A [default]
@@ -80,7 +104,7 @@ export function medalTierLabel(tier) {
 }
 
 function lookupStagePrice(prices, st, minSdGrade = 0) {
-  if (!prices) return null;
+  if (!prices || st.isDropOut) return null;
   if (st.isTK) return prices.tk ?? null;
   if (st.isSD) {
     if (minSdGrade && st.sdGrade < minSdGrade) return null;
@@ -90,6 +114,22 @@ function lookupStagePrice(prices, st, minSdGrade = 0) {
   if (st.isSMA) return prices.sma ?? prices.sma_plus ?? null;
   if (st.isAlumni) return prices.alumni ?? prices.dewasa ?? prices.sma_plus ?? null;
   if (st.isDewasa) return prices.dewasa ?? prices.sma_plus ?? null;
+  return null;
+}
+
+function lookupSkillPrice(prices, st) {
+  if (!prices) return null;
+  if (st.isTK) return prices.tk ?? null;
+  if (st.isSD) return prices.sd ?? null;
+  if (st.isSMP) return prices.smp ?? null;
+  if (st.isSMA) return prices.sma ?? prices.sma_plus ?? null;
+  if (st.isAlumni) return prices.alumni ?? prices.dewasa ?? prices.sma_plus ?? null;
+  if (st.isDewasa) return prices.dewasa ?? prices.sma_plus ?? null;
+  // Fallback berbasis usia untuk DO / putus sekolah di bawah 18 tahun
+  if (st.skillBand === 'sma_plus') return prices.sma ?? prices.dewasa ?? prices.sma_plus ?? null;
+  if (st.skillBand === 'smp') return prices.smp ?? null;
+  if (st.skillBand === 'sd') return prices.sd ?? null;
+  if (st.skillBand === 'tk') return prices.tk ?? null;
   return null;
 }
 
@@ -177,11 +217,13 @@ export function getSkillTierLabel(skillGroup, skillId, score) {
   return getGenericCourseTierName(score);
 }
 
-// Daftar item tersedia per kategori sesuai jenjang karakter saat ini (Bagian 2C.1 - 2C.10)
+// Daftar item tersedia per kategori sesuai jenjang (akademik) atau usia (keahlian)
 export function getAvailableItemsInCategory(state, catId) {
   ensureLesState(state);
   const st = getCharacterEduStage(state);
-  if (st.label === 'Belum Sekolah') return [];
+  const isAcademicCat = ACADEMIC_LES_CAT_IDS.includes(catId);
+  if (isAcademicCat && (st.label === 'Belum Sekolah' || st.isDropOut)) return [];
+  if (!isAcademicCat && !st.skillBand) return [];
   const medalTier = getHighestMedalTier(state);
 
   if (catId === 'bimbel') {
@@ -249,13 +291,13 @@ export function getAvailableItemsInCategory(state, catId) {
 
   if (catId === 'bahasa') {
     return BAHASA_ITEMS.map((item) => {
-      const bp = lookupStagePrice(item.prices, st);
+      const bp = lookupSkillPrice(item.prices, st);
       if (bp === null) return null;
       const langId = item.langId || 'inggris';
       const score = getSkillScore(state, 'languages', langId);
       const skillKey = `languages:${langId}`;
       return {
-        id: item.id, name: item.name, catId, scheduleGroup: 'les', talent: item.talent,
+        id: item.id, name: item.name, catId, scheduleGroup: 'kursus', talent: item.talent,
         langId, enrollGain: item.enrollGain || 8,
         skillGroup: 'languages', skillId: langId, skillKey,
         skill: score, tierLabel: getGenericCourseTierName(score),
@@ -266,10 +308,12 @@ export function getAvailableItemsInCategory(state, catId) {
   }
 
   if (catId === 'musik') {
-    const basePrice = st.isTK ? MUSIC_BASE_PRICES.tk : st.isSD ? MUSIC_BASE_PRICES.sd : st.isSMP ? MUSIC_BASE_PRICES.smp : st.isSmaPlus ? MUSIC_BASE_PRICES.sma_plus : null;
+    const band = st.isTK ? 'tk' : st.isSD ? 'sd' : st.isSMP ? 'smp' : st.isSmaPlus ? 'sma_plus' : st.skillBand;
+    const basePrice = band ? MUSIC_BASE_PRICES[band] ?? null : null;
     if (basePrice === null) return [];
+    const tkLimit = band === 'tk';
     return MUSIC_ITEMS
-      .filter((m) => !st.isTK || m.tkAllowed)
+      .filter((m) => !tkLimit || m.tkAllowed)
       .map((m) => {
         const score = getSkillScore(state, 'instruments', m.id);
         const tierLabel = getMusicTierName(score);
@@ -297,7 +341,7 @@ export function getAvailableItemsInCategory(state, catId) {
 
   if (catId === 'seni') {
     return SENI_ITEMS.map((item) => {
-      const bp = lookupStagePrice(item.prices, st);
+      const bp = lookupSkillPrice(item.prices, st);
       if (bp === null) return null;
       const score = getSkillScore(state, 'seni', item.id);
       const skillKey = `seni:${item.id}`;
@@ -313,7 +357,7 @@ export function getAvailableItemsInCategory(state, catId) {
 
   if (catId === 'keterampilan') {
     return KETERAMPILAN_ITEMS.map((item) => {
-      const bp = lookupStagePrice(item.prices, st);
+      const bp = lookupSkillPrice(item.prices, st);
       if (bp === null) return null;
       const score = getSkillScore(state, 'keterampilan', item.id);
       const skillKey = `keterampilan:${item.id}`;
@@ -328,10 +372,12 @@ export function getAvailableItemsInCategory(state, catId) {
   }
 
   if (catId === 'olahraga') {
-    const bp = st.isTK ? SPORT_CLUB_PRICES.tk : st.isSD ? SPORT_CLUB_PRICES.sd : st.isSMP ? SPORT_CLUB_PRICES.smp : st.isSmaPlus ? SPORT_CLUB_PRICES.sma_plus : null;
+    const band = st.isTK ? 'tk' : st.isSD ? 'sd' : st.isSMP ? 'smp' : st.isSmaPlus ? 'sma_plus' : st.skillBand;
+    const bp = band ? SPORT_CLUB_PRICES[band] ?? null : null;
     if (bp === null) return [];
+    const tkLimit = band === 'tk';
     return SPORT_CLUB_ITEMS
-      .filter((s) => !st.isTK || s.tkAllowed)
+      .filter((s) => !tkLimit || s.tkAllowed)
       .map((s) => {
         const score = getSkillScore(state, 'olahraga', s.id);
         const skillKey = `olahraga:${s.id}`;
@@ -347,7 +393,7 @@ export function getAvailableItemsInCategory(state, catId) {
 
   if (catId === 'bela_diri') {
     return MARTIAL_LES_ITEMS.map((ma) => {
-      const bp = lookupStagePrice(ma.prices, st);
+      const bp = lookupSkillPrice(ma.prices, st);
       if (bp === null) return null;
       const score = getSkillScore(state, 'martial', ma.id);
       const skillKey = `martial:${ma.id}`;
@@ -362,7 +408,8 @@ export function getAvailableItemsInCategory(state, catId) {
   }
 
   if (catId === 'memasak') {
-    const bp = st.isSMP ? COOKING_LES_PRICES.smp : st.isSmaPlus ? COOKING_LES_PRICES.sma_plus : null;
+    const band = st.isSMP ? 'smp' : st.isSmaPlus ? 'sma_plus' : (st.skillBand === 'smp' || st.skillBand === 'sma_plus') ? st.skillBand : null;
+    const bp = band ? COOKING_LES_PRICES[band] ?? null : null;
     if (bp === null) return [];
     return COOKING_LES_ITEMS.map((ck) => {
       const score = getSkillScore(state, 'cooking', ck.id);
@@ -380,8 +427,12 @@ export function getAvailableItemsInCategory(state, catId) {
   return [];
 }
 
-export function getAvailableLesCategories(state) {
-  return LES_CATEGORIES.filter((c) => getAvailableItemsInCategory(state, c.id).length > 0);
+export function getAvailableLesCategories(state, domain = 'all') {
+  return LES_CATEGORIES.filter((c) => {
+    if (domain === 'akademik' && !ACADEMIC_LES_CAT_IDS.includes(c.id)) return false;
+    if (domain === 'keahlian' && !SKILL_COURSE_CAT_IDS.includes(c.id)) return false;
+    return getAvailableItemsInCategory(state, c.id).length > 0;
+  });
 }
 
 export function enrollLesProgram(state, spec, payment = {}) {

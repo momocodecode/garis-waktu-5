@@ -1,10 +1,10 @@
-import { BASE_SEKOLAH_BANK } from './quiz-base-sekolah.js?v=v13';
-import { BASE_KULIAH_BANK } from './quiz-base-kuliah.js?v=v13';
-import { EXTRA_SD_BANK } from './quiz-extra-sd.js?v=v13';
-import { EXTRA_SMP_BANK } from './quiz-extra-smp.js?v=v13';
-import { EXTRA_SMA_SMK_BANK } from './quiz-extra-sma-smk.js?v=v13';
-import { EXTRA_KULIAH_BANK_A } from './quiz-extra-kuliah-a.js?v=v13';
-import { EXTRA_KULIAH_BANK_B } from './quiz-extra-kuliah-b.js?v=v13';
+import { BASE_SEKOLAH_BANK } from './quiz-base-sekolah.js?v=v45';
+import { BASE_KULIAH_BANK } from './quiz-base-kuliah.js?v=v45';
+import { EXTRA_SD_BANK } from './quiz-extra-sd.js?v=v45';
+import { EXTRA_SMP_BANK } from './quiz-extra-smp.js?v=v45';
+import { EXTRA_SMA_SMK_BANK } from './quiz-extra-sma-smk.js?v=v45';
+import { EXTRA_KULIAH_BANK_A } from './quiz-extra-kuliah-a.js?v=v45';
+import { EXTRA_KULIAH_BANK_B } from './quiz-extra-kuliah-b.js?v=v45';
 
 function mergeQuizBanks(...banks) {
   const merged = {};

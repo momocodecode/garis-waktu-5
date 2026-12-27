@@ -1,6 +1,6 @@
 // Tampilan aplikasi native HP: Twt (X), Instagram, TikTok, Catatan/Kalender, dan Pengaturan HP
-import { rp } from '../data/eras.js?v=v13';
-import { PHONE_WALLPAPERS, TWT_POST_STYLES } from '../data/phone-apps-data.js?v=v18';
+import { rp } from '../data/eras.js?v=v45';
+import { PHONE_WALLPAPERS, TWT_POST_STYLES } from '../data/phone-apps-data.js?v=v45';
 import {
   ensurePhoneState,
   getMedsosSummary,
@@ -13,7 +13,7 @@ import {
   createNativeSocialAccount,
   publishNativeSocialPost,
   claimNativeSocialEndorse
-} from '../engine/phone-engine.js?v=v18';
+} from '../engine/phone-engine.js?v=v45';
 
 function esc(val) {
   return String(val ?? '')

@@ -1,12 +1,12 @@
-import { SCHEDULE_CATEGORIES } from '../../data/schedule-data.js?v=v13';
-import { rp } from '../../data/eras.js?v=v13';
+import { SCHEDULE_CATEGORIES } from '../../data/schedule-data.js?v=v45';
+import { rp } from '../../data/eras.js?v=v45';
 import {
   getWeeklySummary, getActivitiesInCategory, autoArrangeSchedule
-} from '../../engine/schedule-engine.js?v=v13';
-import { quitPartTimeJob } from '../../engine/career-assets-engine.js?v=v13';
-import { getLanguageSummary, setExtraLanguageFocus } from '../../engine/future-plans-engine.js?v=v13';
-import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v13';
-import { iconFor, pxIcon } from '../pixel-icons.js?v=v13';
+} from '../../engine/schedule-engine.js?v=v45';
+import { quitPartTimeJob } from '../../engine/career-assets-engine.js?v=v45';
+import { getLanguageSummary, setExtraLanguageFocus } from '../../engine/future-plans-engine.js?v=v45';
+import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
+import { iconFor, pxIcon } from '../pixel-icons.js?v=v45';
 
 function stressBarColor(v) {
   return v >= 70 ? 'var(--stat-red)' : v >= 36 ? 'var(--stat-amber)' : 'var(--stat-green)';

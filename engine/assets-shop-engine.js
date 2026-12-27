@@ -2,19 +2,19 @@ import {
   SHOP_STORES, AUCTION_CATALOG, PREMIUM_ASSETS_CATALOG,
   VIP_PERKS_CATALOG, RECIPES_CATALOG, SOCIAL_PLATFORMS,
   LEGACY_PHONE_ALIASES, isPhonePossession, resolvePhoneMeta
-} from '../data/assets-shop-data.js?v=v13';
-import { eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
-import { currentYear, getQuotaCount, bumpQuota, applyStatDelta, isInPrison } from './rules.js?v=v13';
-import { processPayment } from './funding.js?v=v13';
-import { addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v13';
-import { ensureCreditState, canApproveOfficialCredit, createInstallmentLoan } from './credit-pinjol-engine.js?v=v13';
-import { markActivityDone } from './lifestyle-decay.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { getCity } from '../data/eras.js?v=v13';
-import { canApplyFlpp, syncSocialMediaState } from './wni-adult-engine.js?v=v13';
-import { switchPhoneDevice } from './license-engine.js?v=v13';
+} from '../data/assets-shop-data.js?v=v45';
+import { eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
+import { currentYear, getQuotaCount, bumpQuota, applyStatDelta, isInPrison } from './rules.js?v=v45';
+import { processPayment } from './funding.js?v=v45';
+import { addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v45';
+import { ensureCreditState, canApproveOfficialCredit, createInstallmentLoan } from './credit-pinjol-engine.js?v=v45';
+import { markActivityDone } from './lifestyle-decay.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { getCity } from '../data/eras.js?v=v45';
+import { canApplyFlpp, syncSocialMediaState } from './wni-adult-engine.js?v=v45';
+import { switchPhoneDevice } from './license-engine.js?v=v45';
 
 const LOCAL_PHONE_TIER_RANK = { flagship: 5, midrange: 4, smartphone: 4, entry: 3, qwerty: 2, jadul: 1, none: 0 };
 
@@ -358,6 +358,7 @@ export function driveVehicle(state, vehicleId) {
 }
 
 export function sellVehicleItem(state, vehicleId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const idx = fin.vehicles.findIndex((v) => v.id === vehicleId);
   if (idx < 0) return { ok: false, msg: 'Kendaraan tidak ditemukan.' };
@@ -375,6 +376,7 @@ export function sellVehicleItem(state, vehicleId) {
 
 // ===== 3. AKSI DETAIL PROPERTI =====
 export function renovateProperty(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const p = fin.properties.find((x) => x.id === propId);
   if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
@@ -389,6 +391,7 @@ export function renovateProperty(state, propId) {
 }
 
 export function toggleRentProperty(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const p = fin.properties.find((x) => x.id === propId);
   if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
@@ -432,6 +435,7 @@ export function payPropertyPbb(state, propId) {
 }
 
 export function sellPropertyItem(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const idx = fin.properties.findIndex((p) => p.id === propId);
   if (idx < 0) return { ok: false, msg: 'Properti tidak ditemukan.' };
@@ -453,6 +457,7 @@ export function sellPropertyItem(state, propId) {
 
 // ===== 4. AKSI DETAIL BARANG BERHARGA & KOLEKSI =====
 export function usePossession(state, itemId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const item = fin.possessions.find((x) => x.id === itemId);
   if (!item) return { ok: false, msg: 'Barang tidak ditemukan.' };
@@ -484,6 +489,7 @@ export function usePossession(state, itemId) {
 }
 
 export function maintainPossession(state, itemId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const item = fin.possessions.find((x) => x.id === itemId);
   if (!item) return { ok: false, msg: 'Barang tidak ditemukan.' };
@@ -497,6 +503,7 @@ export function maintainPossession(state, itemId) {
 }
 
 export function toggleMuseumDisplay(state, itemId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   if (!fin.premiumAssets?.museum) {
     return { ok: false, msg: 'Kamu belum memiliki Galeri / Museum Pribadi (buka di Aset Premium).' };
@@ -522,6 +529,7 @@ export function toggleMuseumDisplay(state, itemId) {
 }
 
 export function giftPossessionToNpc(state, itemId, npcId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const idx = fin.possessions.findIndex((x) => x.id === itemId);
   if (idx < 0) return { ok: false, msg: 'Barang tidak ditemukan.' };
@@ -540,7 +548,7 @@ export function giftPossessionToNpc(state, itemId, npcId) {
     npc.closeness = clamp(npc.closeness - 18);
     npc.respect = clamp((npc.respect ?? 60) - 15);
     npc.memories = npc.memories || [];
-    npc.memories.unshift(`Diberi hadiah barang imitasi (${item.name}) (${currentYear(state)})`);
+    npc.memories.unshift(`Diberi hadiah barang imitasi (${item.name}) (Umur ${state.char?.age ?? 0} th)`);
     applyStatDelta(state, { kebahagiaan: -8, stres: 6, integritas: -6 });
     addLog(state, `Malu besar! ${npc.name} langsung sadar bahwa ${item.name} yang kuhadiahkan ternyata barang imitasi (KW)!`, {
       tone: 'bad',
@@ -563,7 +571,7 @@ export function giftPossessionToNpc(state, itemId, npcId) {
   npc.closeness = clamp(npc.closeness + boost);
   npc.respect = clamp((npc.respect ?? 60) + Math.round(boost * 0.6));
   npc.memories = npc.memories || [];
-  npc.memories.unshift(`Menerima hadiah ${item.name} (${currentYear(state)})`);
+  npc.memories.unshift(`Menerima hadiah ${item.name} (Umur ${state.char?.age ?? 0} th)`);
   applyStatDelta(state, { kebahagiaan: 6 });
   addLog(state, `Aku menghadiahkan ${item.name} kepada ${npc.name}. Ia terharu dan sangat senang (+${boost} kedekatan)!`, { tone: 'good' });
   return {
@@ -580,6 +588,7 @@ export function giftPossessionToNpc(state, itemId, npcId) {
 }
 
 export function pawnPossession(state, itemId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const idx = fin.possessions.findIndex((x) => x.id === itemId);
   if (idx < 0) return { ok: false, msg: 'Barang tidak ditemukan.' };
@@ -600,6 +609,7 @@ export function pawnPossession(state, itemId) {
 }
 
 export function sellPossession(state, itemId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const fin = ensureCreditState(state);
   const idx = fin.possessions.findIndex((x) => x.id === itemId);
   if (idx < 0) return { ok: false, msg: 'Barang tidak ditemukan.' };

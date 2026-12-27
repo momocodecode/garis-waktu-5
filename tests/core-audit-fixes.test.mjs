@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { currentYear, evaluateRestu, evaluateHealthcareAccess, requestBpjsOrSktm } from '../engine/rules.js?v=v13';
-import { grantTrait, applyAnnualCityEffect } from '../engine/causal-engine.js?v=v13';
-import { evaluateSocialCircleDynamics, resolvePendingDealsOnReportCard } from '../engine/systemic-logic.js?v=v13';
-import { evaluateAnnualNpcEvolution } from '../engine/npc-evolution.js?v=v13';
-import { ensureFinanceState, openBankAccount, getYearBreakdown } from '../engine/finance-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { currentYear, evaluateRestu, evaluateHealthcareAccess, requestBpjsOrSktm } from '../engine/rules.js?v=v45';
+import { grantTrait, applyAnnualCityEffect } from '../engine/causal-engine.js?v=v45';
+import { evaluateSocialCircleDynamics, resolvePendingDealsOnReportCard } from '../engine/systemic-logic.js?v=v45';
+import { evaluateAnnualNpcEvolution } from '../engine/npc-evolution.js?v=v45';
+import { ensureFinanceState, openBankAccount, getYearBreakdown } from '../engine/finance-engine.js?v=v45';
 
 function makeAdultState(overrides = {}) {
   const state = createNewGame({

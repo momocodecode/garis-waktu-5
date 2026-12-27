@@ -1,8 +1,8 @@
-import { eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp } from './rng.js?v=v13';
-import { currentYear, applyStatDelta } from './rules.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v13';
+import { eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp } from './rng.js?v=v45';
+import { currentYear, applyStatDelta } from './rules.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v45';
 
 // ===== 1. BPJS KESEHATAN & KRIS (Perpres 117/2026 efektif Des 2026) =====
 export const BPJS_CLASSIC_TIERS = {

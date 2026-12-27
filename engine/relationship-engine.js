@@ -2,31 +2,31 @@ import {
   COMPLIMENTS, COMPLIMENTS_PARENTS, CHAT_TOPICS_CHILD, CHAT_TOPICS_TEEN, CHAT_TOPICS_GENERAL,
   INSULTS, INSULTS_PARENTS, GIFT_CATALOG, SPEND_TIME_CHILD, SPEND_TIME_PARENTS, SPEND_TIME_ADULT,
   MOVIE_GENRES, PARENT_DEALS, SPY_DISCOVERIES
-} from '../data/relationships-data.js?v=v13';
-import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
+} from '../data/relationships-data.js?v=v45';
+import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
 import {
   currentYear, getQuotaCount, bumpQuota, applyStatDelta, evaluateRestu,
   getParents, getPartner, buildParentRefusal, isGoodPersonality, canParentsSupport,
   checkRepeatInteractionAnger, isBothAdults, isValidDatingPair, isInPrison, applyPrisonConsequences,
   reconcileSharedNpcs, getNpcCallName, getNpcBarLabel
-} from './rules.js?v=v13';
-import { createNpc } from './state.js?v=v13';
-import { markActivityDone } from './lifestyle-decay.js?v=v13';
-import { addIncome, spendMoney, spendLiquidMoney, withdrawFromBank } from './finance-engine.js?v=v13';
-import { processPayment } from './funding.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { ensureSystemicState, markNpcContact } from './systemic-logic.js?v=v13';
-import { isCharacterAbroad, returnCharacterToIndonesia } from './abroad-engine.js?v=v13';
+} from './rules.js?v=v45';
+import { createNpc } from './state.js?v=v45';
+import { markActivityDone } from './lifestyle-decay.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney, withdrawFromBank } from './finance-engine.js?v=v45';
+import { processPayment } from './funding.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { ensureSystemicState, markNpcContact } from './systemic-logic.js?v=v45';
+import { isCharacterAbroad, returnCharacterToIndonesia } from './abroad-engine.js?v=v45';
 import {
   isSameLocationWithNpc, getPartnerLocationStatus, ensurePartnerNpcFields,
   computePartnerDetectChance, triggerParentPregnancySuspicion
-} from './partner-engine.js?v=v13';
-import { REMOTE_INSULTS } from '../data/partner-interactions-data.js?v=v13';
+} from './partner-engine.js?v=v45';
+import { REMOTE_INSULTS } from '../data/partner-interactions-data.js?v=v45';
 import {
   NPC_MOODS, NPC_SENTIMENTS, TRAIT_COMPATIBILITY, SOCIAL_SIM_NARRATIVES
-} from '../data/social-sims-data.js?v=v13';
+} from '../data/social-sims-data.js?v=v45';
 
 export { isSameLocationWithNpc };
 
@@ -172,13 +172,6 @@ export function performBabyOrToddlerAction(state, actionId, targetParentId = nul
   };
   const actLbl = labelMap[actionId] || 'Interaksi ini';
 
-  // Bagian 2.2: Mengulang interaksi yang sama ke orang yang sama di tahun yang sama -> marah (-10)
-  const angryRes = checkRepeatInteractionAnger(state, parent, `baby_${actionId}`, actLbl);
-  if (angryRes) {
-    setStage(state, state.char.age < 3 ? 'kamar_bayi' : 'rumah_pagi', 'insult', `${pCall} Marah`, parent.id);
-    return angryRes;
-  }
-
   if ((state.quotas.babyTotal || 0) >= 5) {
     return {
       ok: false,
@@ -186,6 +179,14 @@ export function performBabyOrToddlerAction(state, actionId, targetParentId = nul
       resultCard: npcCard(state, parent, `${pCall} Sedang Lelah`, `"Nanti lagi ya nak, ${parent.role.toLowerCase()} istirahat dulu sebentar."`, { ribbonTone: 'amber', ico: 'moon' })
     };
   }
+
+  // Bagian 2.2: Mengulang interaksi yang sama ke orang yang sama di tahun yang sama -> marah (-10)
+  const angryRes = checkRepeatInteractionAnger(state, parent, `baby_${actionId}`, actLbl);
+  if (angryRes) {
+    setStage(state, state.char.age < 3 ? 'kamar_bayi' : 'rumah_pagi', 'insult', `${pCall} Marah`, parent.id);
+    return angryRes;
+  }
+
   state.quotas.babyTotal = (state.quotas.babyTotal || 0) + 1;
 
   const isStressed = parent.stress >= 68;
@@ -323,7 +324,8 @@ export function performBabyOrToddlerAction(state, actionId, targetParentId = nul
     parent.trust = clamp((parent.trust ?? 60) + 3);
     if (otherParent && state.char.harmony === 'akur') otherParent.closeness = clamp(otherParent.closeness + 2);
   } else if (actionId === 'babble' || actionId === 'tidy_toys' || actionId === 'nap') {
-    parent.memories.unshift(`Momen manis masa kecil (${currentYear(state)})`);
+    parent.memories = parent.memories || [];
+    parent.memories.unshift(`Momen manis masa kecil (Umur ${state.char?.age ?? 0} th)`);
     if (otherParent) {
       otherParent.closeness = clamp(otherParent.closeness + 3);
       otherParent.stress = clamp(otherParent.stress - 3);
@@ -654,14 +656,16 @@ export function performUniversalRelAction(state, npcId, actionType, payload = {}
     }
     if (gift.tier === 'zonk' || (npc.closeness < 20 && rng.chance(0.5))) {
       npc.closeness = clamp(npc.closeness - 14);
-      npc.memories.unshift(`Diberi kado buruk (${gift.name}) tahun ${year}`);
+      npc.memories = npc.memories || [];
+      npc.memories.unshift(`Diberi kado buruk (${gift.name}) (Umur ${state.char?.age ?? 0} th)`);
       const body = `"Maksudmu apa kasih ${gift.name}?" ${npcCall} langsung cemberut dan tersinggung!`;
       addLog(state, `Aku ${far ? 'mengirim' : 'memberi'} ${gift.name} kepada ${npcCall}. Dia langsung tersinggung!`, { tone: 'bad' });
       return { ok: false, msg: body, resultCard: npcCard(state, npc, `${npcCall} Tersinggung!`, body, { ribbonTone: 'red', ico: 'gift' }) };
     }
     npc.closeness = clamp(npc.closeness + gift.bonus);
     npc.trust = clamp((npc.trust ?? 60) + 4);
-    npc.memories.unshift(`Menerima ${gift.name}${far ? ' (kado online)' : ''} tahun ${year}`);
+    npc.memories = npc.memories || [];
+    npc.memories.unshift(`Menerima ${gift.name}${far ? ' (kado online)' : ''} (Umur ${state.char?.age ?? 0} th)`);
     applyStatDelta(state, { kebahagiaan: 5, repKeluarga: isParent ? 4 : 0 });
     if (isParent) addHabitSignal(state, 'berbakti', 1);
     const shipTxt = far ? ` (termasuk ongkir ${loc?.crossCountry ? 'internasional' : 'domestik'} ${rp(shipCost)})` : '';
@@ -802,7 +806,8 @@ export function performUniversalRelAction(state, npcId, actionType, payload = {}
     const ins = isParent ? rng.pick(INSULTS_PARENTS) : (far ? rng.pick(REMOTE_INSULTS) : rng.pick(INSULTS));
     npc.closeness = clamp(npc.closeness - rng.int(14, 24));
     npc.respect = clamp((npc.respect ?? 60) - 10);
-    npc.memories.unshift(`${far ? 'Adu argumen lewat chat/telepon' : 'Dibantah/disindir'} "${ins}" tahun ${year}`);
+    npc.memories = npc.memories || [];
+    npc.memories.unshift(`${far ? 'Adu argumen lewat chat/telepon' : 'Dibantah/disindir'} "${ins}" (Umur ${state.char?.age ?? 0} th)`);
     applyStatDelta(state, { stres: 4, repKeluarga: isParent ? -6 : 0 });
     if (isParent) addHabitSignal(state, 'cuek', 1);
     const body = far
@@ -1316,7 +1321,10 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     applyStatDelta(state, { kebahagiaan: 8, keimanan: isMarried ? 0 : -4 });
     npc.closeness = clamp(npc.closeness + 6);
     const sameSex = npc.gender === state.char.gender;
-    const pregChance = (sameSex || state.char.sterilized) ? 0 : (state.char.birthControl ? 0.03 : 0.28);
+    const femaleAge = state.char.gender === 'P' ? (state.char.age || 0) : (npc.age || 0);
+    const maleAge = state.char.gender === 'L' ? (state.char.age || 0) : (npc.age || 0);
+    const biologicallyFertile = !sameSex && !state.char.sterilized && femaleAge >= 16 && femaleAge <= 45 && maleAge >= 16;
+    const pregChance = biologicallyFertile ? (state.char.birthControl ? 0.03 : 0.28) : 0;
     if (rng.chance(pregChance) && !state.char.pregnant) {
       state.char.pregnant = true;
       state.char.pregnantPartnerId = npc.id;
@@ -1417,11 +1425,13 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     npc.group = 'exes';
     npc.exKind = wasMarried ? 'mantan_pasangan' : 'mantan_pacar';
     npc.role = wasMarried ? 'Mantan Pasangan' : 'Mantan Pacar';
+    npc.inHousehold = false;
+    npc.financeShared = false;
     let body = '';
     if (wasMarried) {
       const cashNow = Math.max(0, Math.round(state.finance.cash || 0));
       const acc = state.finance.bankAccount;
-      const bankNow = ((state.char.age || 0) >= 17 && acc?.opened && acc.type === 'reguler')
+      const bankNow = ((state.char.age || 0) >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant)
         ? Math.max(0, Math.round(acc.balance || 0))
         : 0;
       const split = Math.round((cashNow + bankNow) * 0.35);

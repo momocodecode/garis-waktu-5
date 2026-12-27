@@ -3,22 +3,25 @@
 // Bawah (Scroll + Lipat/Buka): Keluarga & Relasi, Pendidikan, Pekerjaan, Aset & Uang, Kesehatan, Sifat, Riwayat Hidup
 // Menyembunyikan otomatis data yang belum relevan dengan umur (SKCK, BPJS mandiri, orientasi, pekerjaan).
 
-import { ageLabel, rp, rpFull, getCity } from '../data/eras.js?v=v13';
-import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v15';
-import { getCompactStatItems, statBarColor } from './sticky-bar.js?v=v15';
-import { doodleIcon } from './doodle-icons.js?v=v15';
-import { getIqProfile } from '../engine/quiz-assist.js?v=v13';
-import { getTraitMetaByLabel, ensureCausalState } from '../engine/causal-engine.js?v=v13';
-import { talentLabel, getEkskulLevelMeta } from '../engine/education-engine.js?v=v13';
-import { EKSKUL_CATALOG } from '../data/education-data.js?v=v13';
-import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v13';
-import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v13';
-import { getSkillLevel } from '../data/skills-data.js?v=v13';
-import { getIllnessNames } from '../engine/rules.js?v=v13';
+import { ageLabel, rp, rpFull, getCity } from '../data/eras.js?v=v45';
+import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v45';
+import { getCompactStatItems, statBarColor } from './sticky-bar.js?v=v45';
+import { doodleIcon } from './doodle-icons.js?v=v45';
+import { getIqProfile } from '../engine/quiz-assist.js?v=v45';
+import { getTraitMetaByLabel, ensureCausalState } from '../engine/causal-engine.js?v=v45';
+import { talentLabel, getEkskulLevelMeta } from '../engine/education-engine.js?v=v45';
+import { EKSKUL_CATALOG } from '../data/education-data.js?v=v45';
+import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
+import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v45';
+import { getSkillLevel } from '../data/skills-data.js?v=v45';
+import { getIllnessNames } from '../engine/rules.js?v=v45';
 import {
   MUSIC_ITEMS, MARTIAL_LES_ITEMS, COOKING_LES_ITEMS, SENI_ITEMS, KETERAMPILAN_ITEMS, SPORT_CLUB_ITEMS
-} from '../data/les-data.js?v=v13';
-import { getSkillTierLabel } from '../engine/les-engine.js?v=v13';
+} from '../data/les-data.js?v=v45';
+import { getSkillTierLabel } from '../engine/les-engine.js?v=v45';
+import { getBuildStageMeta } from '../data/fitness-data.js?v=v45';
+import { getClubRankMeta, getSportsClubById } from '../data/fitness-shop-clubs-data.js?v=v45';
+import { BOOK_CATALOG } from '../data/activities-data.js?v=v45';
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -290,6 +293,18 @@ function renderTraitsSection(state) {
     const found = [...SENI_ITEMS, ...KETERAMPILAN_ITEMS, ...SPORT_CLUB_ITEMS].find((x) => x.id === id);
     if (found) skillLines.push(`${found.name}: ${getSkillTierLabel(grp, id, v)} (${v}/100)`);
   });
+  const fit = state.fitness || {};
+  const clubLines = Object.entries(fit.clubs || {})
+    .filter(([, rec]) => Number(rec?.skill || 0) > 0)
+    .map(([cid, rec]) => {
+      const club = getSportsClubById(cid);
+      const rk = getClubRankMeta(Number(rec.skill) || 0);
+      const activeTag = fit.activeClubId === cid ? ' · Aktif' : '';
+      return `${club?.name || cid}: ${rk.name} (${Math.round(rec.skill)})${activeTag}`;
+    });
+  const hasFitProgress = Number(fit.totalSessions || 0) > 0 || clubLines.length > 0 || Number(fit.buildStage || 0) > 0;
+  const buildMeta = hasFitProgress ? getBuildStageMeta(fit.buildStage || 0) : null;
+  const ownedBooksCount = Array.isArray(c.ownedBooks) ? c.ownedBooks.length : 0;
 
   return `
     ${c.traits?.length ? `
@@ -322,6 +337,21 @@ function renderTraitsSection(state) {
     ${skillLines.length ? `
       <div class="prof-subhead">Keahlian Terlatih</div>
       <div class="prof-list-lines">${skillLines.map((l) => `<div class="prof-line-item">${esc(l)}</div>`).join('')}</div>
+    ` : ''}
+
+    ${(buildMeta || clubLines.length) ? `
+      <div class="prof-subhead">Kebugaran dan Klub Olahraga</div>
+      <div class="prof-list-lines">
+        ${buildMeta ? `<div class="prof-line-item prof-line-split"><span>Bentuk Tubuh: <strong>${esc(buildMeta.name)}</strong></span><span>Kuat ${Math.round(fit.strength || 0)} · Tahan ${Math.round(fit.endurance || 0)}</span></div>` : ''}
+        ${clubLines.map((l) => `<div class="prof-line-item">${esc(l)}</div>`).join('')}
+      </div>
+    ` : ''}
+
+    ${ownedBooksCount > 0 ? `
+      <div class="prof-subhead">Koleksi Bacaan</div>
+      <div class="prof-list-lines">
+        <div class="prof-line-item prof-line-split"><span>Rak Buku Pribadi</span><strong>${ownedBooksCount} dari ${BOOK_CATALOG.length} buku</strong></div>
+      </div>
     ` : ''}
   `;
 }

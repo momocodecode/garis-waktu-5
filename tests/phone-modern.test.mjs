@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getEraInfo, eraCost } from '../data/eras.js?v=v13';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { currentYear, evaluateRestu } from '../engine/rules.js?v=v13';
-import { ensureFinanceState, addIncome, openBankAccount, getFinanceSnapshot } from '../engine/finance-engine.js?v=v13';
-import { buyShopItem } from '../engine/assets-shop-engine.js?v=v13';
-import { createInstallmentLoan } from '../engine/credit-pinjol-engine.js?v=v13';
+import { getEraInfo, eraCost } from '../data/eras.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { currentYear, evaluateRestu } from '../engine/rules.js?v=v45';
+import { ensureFinanceState, addIncome, openBankAccount, getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
+import { buyShopItem } from '../engine/assets-shop-engine.js?v=v45';
+import { createInstallmentLoan } from '../engine/credit-pinjol-engine.js?v=v45';
 import {
   ensurePhoneState,
   getPhoneAccessStatus,
@@ -32,8 +32,8 @@ import {
   createNativeSocialAccount,
   publishNativeSocialPost,
   claimNativeSocialEndorse
-} from '../engine/phone-engine.js?v=v18';
-import { syncSocialMediaState } from '../engine/wni-adult-engine.js?v=v13';
+} from '../engine/phone-engine.js?v=v45';
+import { syncSocialMediaState } from '../engine/wni-adult-engine.js?v=v45';
 
 function makeModernAdult({ birthYear = 1998, age = 26, cash = 20_000_000, bankBalance = 15_000_000, eWallet = 500_000, phoneId = 'gd_hp_mid' } = {}) {
   const s = createNewGame({ name: 'Bima', gender: 'L', birthYear, cityId: 'jakarta', strata: 'menengah', mode: 'santai', seed: 42 });

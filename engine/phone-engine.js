@@ -1,39 +1,39 @@
 // Engine Menu HP Modular & Ekosistem Era Modern (Kloter 3)
-import { getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear, isInPrison, applyStatDelta, getParents, getPartner, getNpcCallName, isFamilyKinshipNpc } from './rules.js?v=v13';
+import { getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear, isInPrison, applyStatDelta, getParents, getPartner, getNpcCallName, isFamilyKinshipNpc } from './rules.js?v=v45';
 import {
   ensureFinanceState, addIncome, spendMoney, recordBankTx, isLivingWithParents
-} from './finance-engine.js?v=v13';
+} from './finance-engine.js?v=v45';
 import {
   ensureCreditState, canApproveOfficialCredit, createInstallmentLoan, payLoanInstallment
-} from './credit-pinjol-engine.js?v=v13';
+} from './credit-pinjol-engine.js?v=v45';
 import {
   payPropertyPbb, createSocialAccount, postSocialContent, monetizeSocial
-} from './assets-shop-engine.js?v=v13';
-import { hasSim, checkSkckEligibility, getSimMeta, switchPhoneDevice } from './license-engine.js?v=v13';
-import { markNpcContact, getYearsSinceContact } from './systemic-logic.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { hasEduLevel, getAvailableJobsForState, evaluateJobAcademicEligibility } from './career-assets-engine.js?v=v13';
+} from './assets-shop-engine.js?v=v45';
+import { hasSim, checkSkckEligibility, getSimMeta, switchPhoneDevice } from './license-engine.js?v=v45';
+import { markNpcContact, getYearsSinceContact } from './systemic-logic.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { hasEduLevel, getAvailableJobsForState, evaluateJobAcademicEligibility } from './career-assets-engine.js?v=v45';
 import {
   payBpjsArrears, syncSocialMediaState, isDoxxedActive, ensureWniAdultState
-} from './wni-adult-engine.js?v=v13';
+} from './wni-adult-engine.js?v=v45';
 import {
   PHONE_APPS, FOOD_DELIVERY_MENU, RIDE_OPTIONS, ONLINE_SHOP_CATALOG, CHAT_TEMPLATES,
   PHONE_WALLPAPERS, CARRIER_POOL, SOCIAL_CAPTIONS, SOCIAL_COMMENT_POOLS, TWT_POST_STYLES,
   getOnlineShopCatalogForYear
-} from '../data/phone-apps-data.js?v=v18';
+} from '../data/phone-apps-data.js?v=v45';
 import {
   ELECTRONICS_PHONES, LEGACY_PHONE_ALIASES,
   resolvePhoneMeta, isPhonePossession, isModernSmartphoneMeta
-} from '../data/assets-shop-data.js?v=v13';
-import { CHAT_REPLY_TONES, NPC_SENTIMENTS } from '../data/social-sims-data.js?v=v13';
-import { ADULT_JOBS, CERTIFICATIONS } from '../data/career-assets-data.js?v=v13';
-import { getAbroadEconomyProfile, checkAbroadLanguageReq, getAbroadVisaLabel } from '../data/abroad-jobs-data.js?v=v13';
-import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v13';
-import { getCountryRule } from '../data/visa-rules-data.js?v=v13';
-import { getRandomPartnerAffairHint, isSameLocationWithNpc } from './partner-engine.js?v=v13';
+} from '../data/assets-shop-data.js?v=v45';
+import { CHAT_REPLY_TONES, NPC_SENTIMENTS } from '../data/social-sims-data.js?v=v45';
+import { ADULT_JOBS, CERTIFICATIONS } from '../data/career-assets-data.js?v=v45';
+import { getAbroadEconomyProfile, checkAbroadLanguageReq, getAbroadVisaLabel } from '../data/abroad-jobs-data.js?v=v45';
+import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v45';
+import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
+import { getRandomPartnerAffairHint, isSameLocationWithNpc } from './partner-engine.js?v=v45';
 
 const PHONE_TIER_RANK = {
   flagship: 5,
@@ -687,7 +687,7 @@ export function payPhoneOrder(state, {
   }
 
   if (method === 'ewallet') {
-    if (!era.ewallet) return { ok: false, msg: `E-Wallet baru tersedia mulai era 2016+.` };
+    if (!era.ewallet) return { ok: false, msg: 'E-Wallet hanya tersedia di smartphone.' };
     if (p.eWalletBalance < totalCost) {
       return { ok: false, msg: `Saldo E-Wallet tidak cukup (butuh ${rp(totalCost)}, tersedia ${rp(p.eWalletBalance)}).` };
     }
@@ -700,12 +700,14 @@ export function payPhoneOrder(state, {
     if (!fin.bankAccount?.opened || fin.bankAccount.type !== 'reguler') {
       return { ok: false, msg: 'M-Banking / Debit membutuhkan rekening bank reguler dewasa (e-KTP 17+).' };
     }
+    if (fin.bankAccount.dormant) {
+      return { ok: false, msg: 'Rekening bank sedang pasif (dormant). Aktifkan kembali lewat setor/tarik di Bank.' };
+    }
     if ((fin.bankAccount.balance || 0) < totalCost) {
       return { ok: false, msg: `Saldo rekening tidak cukup (butuh ${rp(totalCost)}, tersedia ${rp(fin.bankAccount.balance || 0)}).` };
     }
     fin.bankAccount.balance = Math.round(fin.bankAccount.balance - totalCost);
     fin.bankAccount.dormantYears = 0;
-    fin.bankAccount.dormant = false;
     const ch = 'mbanking';
     logPhoneTx(state, { channel: ch, kind: 'payment', desc, amount: totalCost, dir: 'out' });
     return { ok: true, method, channel: ch, totalCost };
@@ -743,7 +745,7 @@ export function orderFoodDelivery(state, menuId, method = 'auto') {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.isSmartphone || !access.era.foodDelivery) {
-    return { ok: false, msg: 'PesanMakan hanya tersedia di smartphone mulai era 2015+.' };
+    return { ok: false, msg: 'PesanMakan hanya tersedia di smartphone.' };
   }
   const net = requireInternet(state, access);
   if (!net.ok) return net;
@@ -802,7 +804,7 @@ export function orderRide(state, rideId, method = 'ewallet') {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.isSmartphone || !access.era.ojol) {
-    return { ok: false, msg: 'Layanan Ngojek baru tersedia di smartphone mulai era 2015+.' };
+    return { ok: false, msg: 'Layanan Ngojek hanya tersedia di smartphone.' };
   }
   if (!isDomesticIndonesia(state)) {
     return { ok: false, msg: 'Layanan Ngojek hanya tersedia di wilayah Indonesia.' };
@@ -835,7 +837,7 @@ export function runOjolDriverShift(state) {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.era.ojol || !access.isSmartphone) {
-    return { ok: false, msg: 'Mode Mitra Driver Ngojek hanya tersedia di smartphone mulai era 2015+.' };
+    return { ok: false, msg: 'Mode Mitra Driver Ngojek hanya tersedia di smartphone.' };
   }
   if (!isDomesticIndonesia(state)) {
     return { ok: false, msg: 'Mode Mitra Driver Ngojek hanya beroperasi di Indonesia.' };
@@ -871,7 +873,7 @@ export function buyOnlineShopItem(state, shopItemId, method = 'ewallet', opts = 
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.isSmartphone || !access.era.onlineShop) {
-    return { ok: false, msg: 'BelanjaAja hanya tersedia di smartphone mulai era 2010+.' };
+    return { ok: false, msg: 'BelanjaAja hanya tersedia di smartphone.' };
   }
   if (!isDomesticIndonesia(state)) {
     return { ok: false, msg: 'BelanjaAja hanya melayani pengiriman domestik di Indonesia.' };
@@ -1010,7 +1012,7 @@ export function topUpEwallet(state, amount, source = 'bank') {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.era.ewallet || !access.isSmartphone) {
-    return { ok: false, msg: 'E-Wallet hanya tersedia di smartphone mulai era 2016+.' };
+    return { ok: false, msg: 'E-Wallet hanya tersedia di smartphone.' };
   }
   const amt = Math.round(Number(amount) || 0);
   if (amt <= 0) return { ok: false, msg: 'Nominal top-up harus lebih dari 0.' };
@@ -1022,6 +1024,9 @@ export function topUpEwallet(state, amount, source = 'bank') {
     if (!net.ok) return net;
     if (!fin.bankAccount?.opened || fin.bankAccount.type !== 'reguler') {
       return { ok: false, msg: 'Top-up dari M-Banking butuh rekening bank reguler dewasa.' };
+    }
+    if (fin.bankAccount.dormant) {
+      return { ok: false, msg: 'Rekening bank sedang pasif (dormant). Aktifkan kembali lewat setor/tarik di Bank.' };
     }
     if ((fin.bankAccount.balance || 0) < amt) {
       return { ok: false, msg: `Saldo bank tidak cukup (tersedia ${rp(fin.bankAccount.balance || 0)}).` };
@@ -1046,7 +1051,7 @@ export function transferViaMbanking(state, targetType = 'parents', amount = 0) {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.isSmartphone || !access.era.mbanking) {
-    return { ok: false, msg: 'M-Banking hanya tersedia di smartphone mulai era 2012+.' };
+    return { ok: false, msg: 'M-Banking hanya tersedia di smartphone.' };
   }
   const net = requireInternet(state, access);
   if (!net.ok) return net;
@@ -1057,6 +1062,9 @@ export function transferViaMbanking(state, targetType = 'parents', amount = 0) {
   const fin = ensureFinanceState(state);
   if (!fin.bankAccount?.opened || fin.bankAccount.type !== 'reguler') {
     return { ok: false, msg: 'M-Banking membutuhkan rekening bank reguler dewasa (e-KTP 17+).' };
+  }
+  if (fin.bankAccount.dormant) {
+    return { ok: false, msg: 'Rekening bank sedang pasif (dormant). Aktifkan kembali lewat setor/tarik di Bank.' };
   }
   const amt = Math.round(Number(amount) || 0);
   if (amt <= 0) return { ok: false, msg: 'Nominal transfer harus lebih dari 0.' };
@@ -1100,13 +1108,16 @@ export function payBillViaPhone(state, billKind, refId = null, source = 'mbankin
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.isSmartphone || !access.era.mbanking) {
-    return { ok: false, msg: 'Pembayaran tagihan lewat HP butuh M-Banking (smartphone, era 2012+).' };
+    return { ok: false, msg: 'Pembayaran tagihan lewat HP butuh M-Banking di smartphone.' };
   }
   const net = requireInternet(state, access);
   if (!net.ok) return net;
   const fin = ensureCreditState(state);
   if (source === 'mbanking' && (!fin.bankAccount?.opened || fin.bankAccount.type !== 'reguler')) {
     return { ok: false, msg: 'M-Banking membutuhkan rekening bank reguler dewasa (e-KTP 17+).' };
+  }
+  if (source === 'mbanking' && fin.bankAccount.dormant) {
+    return { ok: false, msg: 'Rekening bank sedang pasif (dormant). Aktifkan kembali lewat setor/tarik di Bank.' };
   }
 
   // Helper: tarik dana dari bank ke kas sementara tanpa memicu auto-repay fin.debt
@@ -1158,6 +1169,31 @@ export function payBillViaPhone(state, billKind, refId = null, source = 'mbankin
     return settleWithBankOrCash(due, `Bayar cicilan ${loan.label || loan.kind}`, () => payLoanInstallment(state, refId, 'installment'));
   }
   return { ok: false, msg: 'Jenis tagihan tidak dikenali.' };
+}
+
+export function pushWorkChatMessage(state, { sender, text, title = null, callbackId = null, group = 'boss' } = {}) {
+  const access = getPhoneAccessStatus(state);
+  const p = ensurePhoneState(state);
+  if (!access.allowed) return { ok: false, delivered: false };
+  const year = currentYear(state);
+  const rng = getRng(state);
+  const msg = {
+    id: `msg_work_${state.char?.age || 0}_${Math.floor(rng.next() * 100000)}`,
+    year,
+    age: state.char?.age || 0,
+    kind: 'work_followup',
+    group,
+    callbackId: callbackId || null,
+    sender: sender || 'Kantor',
+    title: title || null,
+    text: text || '',
+    read: false,
+    replied: false,
+    resolved: false
+  };
+  p.messages.unshift(msg);
+  if (p.messages.length > 40) p.messages.length = 40;
+  return { ok: true, delivered: true, msg };
 }
 
 export function generateIncomingMessages(state, year = currentYear(state)) {

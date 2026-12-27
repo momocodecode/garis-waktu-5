@@ -1,7 +1,7 @@
-import { UNIVERSITIES } from '../data/education-data.js?v=v13';
-import { rp } from '../data/eras.js?v=v13';
-import { pxIcon } from './pixel-icons.js?v=v13';
-import { getAvailableGradPrograms, enrollGradProgram, getDegreeRankValue } from '../engine/education-engine.js?v=v13';
+import { UNIVERSITIES } from '../data/education-data.js?v=v45';
+import { rp } from '../data/eras.js?v=v45';
+import { pxIcon } from './pixel-icons.js?v=v45';
+import { getAvailableGradPrograms, enrollGradProgram, getDegreeRankValue } from '../engine/education-engine.js?v=v45';
 
 function esc(str) {
   return String(str ?? '')

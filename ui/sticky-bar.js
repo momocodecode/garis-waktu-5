@@ -1,8 +1,8 @@
 // Blok Status Sticky Ringkas (Maksimal 1/4 tinggi layar)
 // Digunakan di bagian paling atas layar utama maupun di semua modal yang bisa di-scroll.
 
-import { ageLabel, rp } from '../data/eras.js?v=v13';
-import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v15';
+import { ageLabel, rp } from '../data/eras.js?v=v45';
+import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v45';
 
 export function statBarColor(v, invert = false) {
   if (invert) return v >= 70 ? 'var(--red)' : v >= 36 ? 'var(--highlighter)' : 'var(--green)';

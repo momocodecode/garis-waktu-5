@@ -1,32 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
 import {
   ensureLicenseState, issueKia, issueKtp, activateIkd, switchPhoneDevice,
   checkSkckEligibility, getSimEligibility
-} from '../engine/license-engine.js?v=v13';
+} from '../engine/license-engine.js?v=v45';
 import {
   ensureFinanceState, openBankAccount, depositToBank, withdrawFromBank,
   processAnnualBankAccount, getFinanceSnapshot, getAvailablePaymentMethods,
   spendWithPaymentMethod, getBankTxLog, getLiquidFunds
-} from '../engine/finance-engine.js?v=v13';
+} from '../engine/finance-engine.js?v=v45';
 import {
   isKrisEraActive, getBpjsSchemeMeta, switchBpjsSegment, payBpjsArrears,
   processAnnualBpjs, isEligibleDtsenAid, resolveDtsenMisclassification,
   getJpPensionAge, accrueAnnualJht, claimJhtBalance, registerNpwpCoretax,
   computeAnnualPph21, computeAnnualPbb, canApplyFlpp, syncSocialMediaState, isDoxxedActive
-} from '../engine/wni-adult-engine.js?v=v13';
+} from '../engine/wni-adult-engine.js?v=v45';
 import {
   ensureCreditState, canApproveOfficialCredit, takeLoanProduct, payLoanInstallment, processAnnualLoansAndCredit
-} from '../engine/credit-pinjol-engine.js?v=v13';
+} from '../engine/credit-pinjol-engine.js?v=v45';
 import {
   buyShopItem, payPropertyPbb, sellPropertyItem, sellPossession, pawnPossession, giftPossessionToNpc
-} from '../engine/assets-shop-engine.js?v=v13';
+} from '../engine/assets-shop-engine.js?v=v45';
 import {
   initiateJobApplication, interactCoworker, firePlayer, begJobBack
-} from '../engine/career-assets-engine.js?v=v13';
-import { performUniversalRelAction, performRoleRelAction } from '../engine/relationship-engine.js?v=v13';
-import { runActivityOption } from '../engine/activity-engine.js?v=v13';
+} from '../engine/career-assets-engine.js?v=v45';
+import { performUniversalRelAction, performRoleRelAction } from '../engine/relationship-engine.js?v=v45';
+import { runActivityOption } from '../engine/activity-engine.js?v=v45';
 
 function makeChar({ birthYear = 2000, age = 25, cash = 20_000_000, bpjs = 'mandiri_aktif' } = {}) {
   const s = createNewGame({

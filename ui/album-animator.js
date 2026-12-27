@@ -3,8 +3,8 @@
 // tekan tombol mengecil + getar, delta stat melayang + bar isi halus,
 // counter uang bergulir, stempel menghantam + getar layar, dan tap untuk skip.
 
-import { rp } from '../data/eras.js?v=v13';
-import { playClick, playTabSlide, playPageFlip, playStamp } from './sound-engine.js?v=v15';
+import { rp } from '../data/eras.js?v=v45';
+import { playClick, playTabSlide, playPageFlip, playStamp } from './sound-engine.js?v=v45';
 
 const TAB_ORDER = ['journal', 'school', 'assets', 'rel', 'act'];
 

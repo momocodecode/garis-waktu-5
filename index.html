@@ -16,10 +16,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800&family=Patrick+Hand&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles/tokens.css?v=v32" />
-  <link rel="stylesheet" href="./styles/app.css?v=v32" />
-  <link rel="stylesheet" href="./styles/album.css?v=v32" />
-  <link rel="stylesheet" href="./styles/phone.css?v=v32" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=v45" />
+  <link rel="stylesheet" href="./styles/app.css?v=v45" />
+  <link rel="stylesheet" href="./styles/album.css?v=v45" />
+  <link rel="stylesheet" href="./styles/phone.css?v=v45" />
+  <link rel="stylesheet" href="./styles/social-juice.css?v=v45" />
+  <link rel="stylesheet" href="./styles/fitness.css?v=v45" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -30,7 +32,7 @@
     </div>
   </div>
   <div id="modal-root"></div>
-  <div id="toast-root"></div>
+  <div id="toast-root" class="toast-wrap"></div>
   <script>
     window.__GH_BOOTED__ = false;
     window.__GH_HARD_RESET__ = function() {
@@ -40,19 +42,34 @@
         location.replace(location.pathname + '?t=' + Date.now());
       });
     };
+    function showBootError(msgText) {
+      var el = document.getElementById('boot-msg');
+      if (!el) return;
+      el.textContent = '';
+      var span = document.createElement('span');
+      span.style.color = '#E0343C';
+      span.textContent = msgText;
+      var br = document.createElement('br');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Bersihkan Cache & Muat Ulang';
+      btn.style.cssText = 'margin-top:16px;padding:8px 16px;border-radius:4px;border:2px solid #1C2566;background:#FFD43B;color:#1C2566;font-weight:800;font-size:14px;';
+      btn.addEventListener('click', function() { window.__GH_HARD_RESET__(); });
+      el.appendChild(span);
+      el.appendChild(br);
+      el.appendChild(btn);
+    }
     window.addEventListener('error', function(e) {
       if (!window.__GH_BOOTED__) {
-        var el = document.getElementById('boot-msg');
-        if (el) el.innerHTML = '<span style="color:#E0343C;">Gagal memuat: ' + (e.message || 'Error modul') + '</span><br/><button onclick="window.__GH_HARD_RESET__()" style="margin-top:16px;padding:8px 16px;border-radius:4px;border:2px solid #1C2566;background:#FFD43B;color:#1C2566;font-weight:800;font-size:14px;">Bersihkan Cache &amp; Muat Ulang</button>';
+        showBootError('Gagal memuat: ' + (e && e.message ? String(e.message) : 'Error modul'));
       }
     });
     setTimeout(function() {
       if (!window.__GH_BOOTED__) {
-        var el = document.getElementById('boot-msg');
-        if (el) el.innerHTML = '<span style="color:#E0343C;">Pemuatan terlalu lama.</span><br/><button onclick="window.__GH_HARD_RESET__()" style="margin-top:16px;padding:8px 16px;border-radius:4px;border:2px solid #1C2566;background:#FFD43B;color:#1C2566;font-weight:800;font-size:14px;">Bersihkan Cache &amp; Muat Ulang</button>';
+        showBootError('Pemuatan terlalu lama.');
       }
     }, 5000);
   </script>
-  <script type="module" src="./ui/app.js?v=v36"></script>
+  <script type="module" src="./ui/app.js?v=v45"></script>
 </body>
 </html>

@@ -1,16 +1,16 @@
 // Mesin Rencana Masa Depan lintas fase hidup, fokus target (maks 2), bahasa asing, dan pendaftaran-seleksi berkala
-import { FOREIGN_LANGUAGES, FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v13';
-import { UNIVERSITIES, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v13';
-import { eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
-import { currentYear, applyStatDelta, getParents, getPartner } from './rules.js?v=v13';
-import { getParentsSupportCapacity, processPayment } from './funding.js?v=v13';
-import { enrollInstitution } from './education-engine.js?v=v13';
-import { hasEduLevel, finalizeJobApplication } from './career-assets-engine.js?v=v13';
-import { ensureWeeklySchedule } from './schedule-engine.js?v=v13';
-import { getAbroadLivingCostYearly } from './abroad-engine.js?v=v13';
-import { getFinanceSnapshot } from './finance-engine.js?v=v13';
+import { FOREIGN_LANGUAGES, FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v45';
+import { UNIVERSITIES, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v45';
+import { eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp, clampFloat, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
+import { currentYear, applyStatDelta, getParents, getPartner } from './rules.js?v=v45';
+import { getParentsSupportCapacity, processPayment } from './funding.js?v=v45';
+import { enrollInstitution } from './education-engine.js?v=v45';
+import { hasEduLevel, finalizeJobApplication } from './career-assets-engine.js?v=v45';
+import { ensureWeeklySchedule } from './schedule-engine.js?v=v45';
+import { getAbroadLivingCostYearly } from './abroad-engine.js?v=v45';
+import { getFinanceSnapshot } from './finance-engine.js?v=v45';
 
 export const MAX_PINNED_PLANS = 2;
 
@@ -166,7 +166,7 @@ function computeChanceFromReqs(reqs, regInfo, alreadyCompleted) {
     return { tier: 'done', stamp: 'TERCAPAI', pct: 100 };
   }
   const coreReqs = reqs.filter((r) => !r.isRegRow);
-  const ratios = coreReqs.map((r) => clamp(typeof r.ratio === 'number' ? r.ratio : (r.met ? 1 : 0), 0, 1.15));
+  const ratios = coreReqs.map((r) => clampFloat(typeof r.ratio === 'number' ? r.ratio : (r.met ? 1 : 0), 0, 1.15));
   const avg = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 0;
   const allCoreMet = coreReqs.every((r) => r.met);
   let pct = clamp(Math.round(avg * 88 + (allCoreMet ? 12 : 0)), 5, 98);
@@ -252,8 +252,8 @@ export function evaluatePlan(state, plan) {
   const mkNumReq = (label, current, target, shortcut, opts = {}) => {
     const met = opts.lte ? current <= target : current >= target;
     const ratio = opts.lte
-      ? (current <= target ? 1 : clamp(target / Math.max(1, current), 0, 0.9))
-      : clamp(current / Math.max(1, target), 0, 1.1);
+      ? (current <= target ? 1 : clampFloat(target / Math.max(1, current), 0, 0.9))
+      : clampFloat(current / Math.max(1, target), 0, 1.1);
     return {
       label,
       current,
@@ -319,9 +319,9 @@ export function evaluatePlan(state, plan) {
       const eng = getLanguageScore(state, 'inggris');
       const jpn = getLanguageScore(state, 'jepang');
       reqs.push(
-        mkNumReq('Bahasa Inggris', eng, 50, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Inggris', eng, 50, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('Kecerdasan', stats.kecerdasan || 0, 75, { label: 'Jadwal', nav: { tab: 'school', karirMain: 'jadwal' } }),
-        mkNumReq('Bahasa Jepang', jpn, 35, { label: 'Les Jepang', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Jepang', jpn, 35, { label: 'Les Jepang', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('Nilai Rapor', rapor, 82, { label: 'Sekolah', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'studi' } }),
         mkBoolReq('Sudah daftar MEXT', regInfo.status === 'terdaftar' || regInfo.status === 'selesai_lolos', regInfo.status === 'terdaftar' ? 'Terdaftar' : 'Belum', 'Daftar', null, { isRegRow: true })
       );
@@ -334,9 +334,9 @@ export function evaluatePlan(state, plan) {
       const eng = getLanguageScore(state, 'inggris');
       const kor = getLanguageScore(state, 'korea');
       reqs.push(
-        mkNumReq('Bahasa Inggris', eng, 50, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Inggris', eng, 50, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('Kecerdasan', stats.kecerdasan || 0, 75, { label: 'Jadwal', nav: { tab: 'school', karirMain: 'jadwal' } }),
-        mkNumReq('Bahasa Korea', kor, 35, { label: 'Les Korea', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Korea', kor, 35, { label: 'Les Korea', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('Nilai Rapor', rapor, 82, { label: 'Sekolah', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'studi' } }),
         mkBoolReq('Sudah daftar GKS', regInfo.status === 'terdaftar' || regInfo.status === 'selesai_lolos', regInfo.status === 'terdaftar' ? 'Terdaftar' : 'Belum', 'Daftar', null, { isRegRow: true })
       );
@@ -348,7 +348,7 @@ export function evaluatePlan(state, plan) {
     case 's1_luar_negeri_global': {
       const eng = getLanguageScore(state, 'inggris');
       reqs.push(
-        mkNumReq('Bahasa Inggris (IELTS)', eng, 70, { label: 'Les Inggris', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Inggris (IELTS)', eng, 70, { label: 'Les Inggris', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('Kecerdasan', stats.kecerdasan || 0, 78, { label: 'Jadwal', nav: { tab: 'school', karirMain: 'jadwal' } }),
         mkNumReq('Nilai Rapor', rapor, 85, { label: 'Sekolah', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'studi' } }),
         mkBoolReq('Sudah daftar Beasiswa', regInfo.status === 'terdaftar' || regInfo.status === 'selesai_lolos', regInfo.status === 'terdaftar' ? 'Terdaftar' : 'Belum', 'Daftar', null, { isRegRow: true })
@@ -372,7 +372,7 @@ export function evaluatePlan(state, plan) {
       reqs.push(
         mkNumReq('Nilai Rapor', rapor, 82, { label: 'Sekolah', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'studi' } }),
         mkNumReq('Kecerdasan (SKD)', stats.kecerdasan || 0, 72, { label: 'Bimbel', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bimbel' } }),
-        mkNumReq('Bahasa Inggris', eng, 40, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Inggris', eng, 40, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkBoolReq('SKCK Bersih', state.char.skckClean !== false, state.char.skckClean !== false ? 'Bersih' : 'Kotor', 'Bersih', null),
         mkBoolReq('Sudah daftar Dikdin', regInfo.status === 'terdaftar' || regInfo.status === 'selesai_lolos', regInfo.status === 'terdaftar' ? 'Terdaftar' : 'Belum', 'Daftar', null, { isRegRow: true })
       );
@@ -387,7 +387,7 @@ export function evaluatePlan(state, plan) {
         mkBoolReq('e-KTP Aktif', Boolean(state.char.licenses?.ktp), state.char.licenses?.ktp ? 'Punya' : 'Belum', 'Wajib', { label: 'Lisensi', nav: { tab: 'act', actCat: 'hukum' } }),
         mkBoolReq('SKCK Bersih', state.char.skckClean !== false, state.char.skckClean !== false ? 'Bersih' : 'Kotor', 'Bersih', null),
         mkNumReq('Kecerdasan (TIU)', stats.kecerdasan || 0, 68, { label: 'Jadwal', nav: { tab: 'school', karirMain: 'jadwal' } }),
-        mkNumReq('Bahasa Inggris', eng, 45, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Inggris', eng, 45, { label: 'Les Bahasa', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('SLIK OJK (maks Kol)', slikCol, 2, { label: 'Cek SLIK', nav: { tab: 'assets', openModal: { type: 'loans_slik_modal' } } }, { lte: true }),
         mkBoolReq('Sudah daftar seleksi', regInfo.status === 'terdaftar' || regInfo.status === 'selesai_lolos', regInfo.status === 'terdaftar' ? 'Terdaftar' : 'Belum', 'Daftar', null, { isRegRow: true })
       );
@@ -400,7 +400,7 @@ export function evaluatePlan(state, plan) {
       const closeFriends = (state.npcs || []).filter((n) => n.alive && n.group === 'friends' && n.closeness >= 65).length;
       reqs.push(
         mkBoolReq('Ijazah S1', hasEduLevel(state, 'S1'), edu.ijazahTertinggi || 'Belum', 'S1', { label: 'Sekolah', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'studi' } }),
-        mkNumReq('Bahasa Inggris', eng, 65, { label: 'Les Inggris', nav: { tab: 'school', karirMain: 'sekolah', scSub: 'les', lesCat: 'bahasa' } }),
+        mkNumReq('Bahasa Inggris', eng, 65, { label: 'Les Inggris', nav: { tab: 'school', karirMain: 'keahlian', lesCat: 'bahasa' } }),
         mkNumReq('Kecerdasan', stats.kecerdasan || 0, 75, { label: 'Jadwal', nav: { tab: 'school', karirMain: 'jadwal' } }),
         mkNumReq('Sertifikasi Profesi', certCnt, 1, { label: 'Pelatihan', nav: { tab: 'school', karirMain: 'pekerjaan', jobSub: 'diklat' } }),
         mkNumReq('Jaringan Teman Akrab', closeFriends, 2, { label: 'Relasi', nav: { tab: 'rel' } })
@@ -660,9 +660,11 @@ export function acceptPlanSelectionOffer(state, planId) {
 
   if (planId === 'karier_cpns_bumn') {
     const res = finalizeJobApplication(state, 'cpns', true);
-    reg.accepted = true;
-    if (!state.plans.completedIds.includes(planId)) state.plans.completedIds.push(planId);
-    state.plans.pinnedIds = state.plans.pinnedIds.filter((id) => id !== planId);
+    if (res?.ok) {
+      reg.accepted = true;
+      if (!state.plans.completedIds.includes(planId)) state.plans.completedIds.push(planId);
+      state.plans.pinnedIds = state.plans.pinnedIds.filter((id) => id !== planId);
+    }
     return res;
   }
 

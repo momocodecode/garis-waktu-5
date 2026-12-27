@@ -2,19 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { migrateState } from '../engine/storage.js?v=v13';
-import { EKSKUL_CATALOG, EKSKUL_LEVEL_TIERS, getEkskulLevelMeta } from '../data/education-data.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { migrateState } from '../engine/storage.js?v=v45';
+import { EKSKUL_CATALOG, EKSKUL_LEVEL_TIERS, getEkskulLevelMeta } from '../data/education-data.js?v=v45';
 import {
   enrollInstitution, actionJoinEkskul, actionTrainEkskul,
   resolveQuizResult, actionRequestDropOut, startGapYear, actionCutiKuliah,
   applyEkskulRenewalChoice, getAvailableEkskulForState
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   getAvailableItemsInCategory, enrollLesProgram,
   buildAnnualLesRenewalCandidates, renewLesProgramsBatch, dismissAnnualLesRenewal
-} from '../engine/les-engine.js?v=v13';
+} from '../engine/les-engine.js?v=v45';
 
 function makeStudent(age = 13, stage = 'SMP/MTs', grade = 1) {
   const s = createNewGame({
@@ -25,13 +25,16 @@ function makeStudent(age = 13, stage = 'SMP/MTs', grade = 1) {
     religion: 'Islam',
     skinTone: 2,
     hairStyle: 1,
-    hairColor: 0
+    hairColor: 0,
+    seed: 20260410
   });
   s.char.age = age;
   s.char.stats.kecerdasan = 75;
   s.char.stats.popularitas = 65;
   s.char.stats.kesehatan = 85;
   s.char.stats.kebahagiaan = 80;
+  s.char.hidden.atletisme = 75;
+  s.edu.popularitas = 75;
   s.finance.cash = 15000000;
   s.edu.statusAktif = stage === 'Kuliah' ? 'aktif_kuliah' : 'aktif_sekolah';
   s.edu.jenjangAktif = stage;

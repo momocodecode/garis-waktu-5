@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
 import {
   ensureAbroadEduFields,
   relocateCharacterAbroad,
@@ -9,17 +9,17 @@ import {
   returnCharacterToIndonesia,
   canUpgradeToPermanentResident,
   upgradeToPermanentResident
-} from '../engine/abroad-engine.js?v=v13';
+} from '../engine/abroad-engine.js?v=v45';
 import {
   getAvailableJobsForState,
   initiateJobApplication,
   finalizeJobApplication
-} from '../engine/career-assets-engine.js?v=v13';
-import { getLokerListings } from '../engine/phone-engine.js?v=v13';
-import { applyAnnualLifestyle } from '../engine/finance-engine.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v13';
-import { getAbroadEconomyProfile, ABROAD_JOBS } from '../data/abroad-jobs-data.js?v=v13';
+} from '../engine/career-assets-engine.js?v=v45';
+import { getLokerListings } from '../engine/phone-engine.js?v=v45';
+import { applyAnnualLifestyle } from '../engine/finance-engine.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v45';
+import { getAbroadEconomyProfile, ABROAD_JOBS } from '../data/abroad-jobs-data.js?v=v45';
 
 function makeAbroadAdult({ country = 'Jepang', abroadCity = 'Tokyo', ijazah = 'S1', inggris = 75, intel = 85 } = {}) {
   const s = createNewGame({

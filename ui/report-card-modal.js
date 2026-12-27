@@ -1,9 +1,9 @@
-import { pxIcon } from './pixel-icons.js?v=v13';
+import { pxIcon } from './pixel-icons.js?v=v45';
 import {
   getReportSlotsForState,
   applyReportRemedial,
   resolveReportParentChoice
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 
 function esc(str) {
   return String(str ?? '')

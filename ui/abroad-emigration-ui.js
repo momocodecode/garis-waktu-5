@@ -2,7 +2,7 @@
  * Garis Hidup — Helper UI Emigrasi, Filter Kawasan 17 Negara & Visa LN
  * Menjaga ui/modals.js tetap ramping dan nyaman di layar mobile 390px.
  */
-import { REGION_FILTER_TABS, getCountryRule } from '../data/visa-rules-data.js?v=v13';
+import { REGION_FILTER_TABS, getCountryRule } from '../data/visa-rules-data.js?v=v45';
 
 export function getRegionTabForSchool(school) {
   if (!school?.isAbroad) return 'semua';

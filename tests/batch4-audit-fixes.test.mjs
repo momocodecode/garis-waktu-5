@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { INCOME_CATEGORIES, EXPENSE_CATEGORIES } from '../data/finance-data.js?v=v13';
-import { ONLINE_SHOP_CATALOG } from '../data/phone-apps-data.js?v=v18';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
-import { ensureFinanceState, addIncome, openBankAccount, ensureYearLedger } from '../engine/finance-engine.js?v=v13';
-import { createInstallmentLoan } from '../engine/credit-pinjol-engine.js?v=v13';
-import { sellPossession, pawnPossession, giftPossessionToNpc } from '../engine/assets-shop-engine.js?v=v13';
+import { INCOME_CATEGORIES, EXPENSE_CATEGORIES } from '../data/finance-data.js?v=v45';
+import { ONLINE_SHOP_CATALOG } from '../data/phone-apps-data.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
+import { ensureFinanceState, addIncome, openBankAccount, ensureYearLedger } from '../engine/finance-engine.js?v=v45';
+import { createInstallmentLoan } from '../engine/credit-pinjol-engine.js?v=v45';
+import { sellPossession, pawnPossession, giftPossessionToNpc } from '../engine/assets-shop-engine.js?v=v45';
 import {
   ensurePhoneState,
   getPhonePendingBills,
@@ -20,7 +20,7 @@ import {
   transferViaMbanking,
   generateIncomingMessages,
   getLokerListings
-} from '../engine/phone-engine.js?v=v18';
+} from '../engine/phone-engine.js?v=v45';
 
 function makePhoneAdult({
   birthYear = 1998,

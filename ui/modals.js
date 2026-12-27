@@ -1,87 +1,93 @@
-import { SCHOOLS_SMP, SCHOOLS_SMA, UNIVERSITIES, MAJORS, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v13';
-import { RELIGIONS, eraCost, rp, rpFull, getCity } from '../data/eras.js?v=v13';
-import { SKIN_TONES, HAIR_COLORS, HAIR_STYLES, HEADGEARS, getPrimaryGivenName } from '../data/names.js?v=v13';
-import { GIFT_CATALOG, MOVIE_GENRES, PARENT_DEALS, GIVE_MONEY_PRESETS, ASSAULT_MOVES, ASSAULT_TARGETS } from '../data/relationships-data.js?v=v13';
-import { BABY_ACTIONS, TODDLER_ACTIONS, BOOK_CATALOG } from '../data/activities-data.js?v=v13';
-import { currentYear, getParents, applyStatDelta, isValidDatingPair, getNpcCallName } from '../engine/rules.js?v=v13';
+import { SCHOOLS_SMP, SCHOOLS_SMA, UNIVERSITIES, MAJORS, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v45';
+import { RELIGIONS, eraCost, rp, rpFull, getCity } from '../data/eras.js?v=v45';
+import { SKIN_TONES, HAIR_COLORS, HAIR_STYLES, HEADGEARS, getPrimaryGivenName } from '../data/names.js?v=v45';
+import { GIFT_CATALOG, MOVIE_GENRES, PARENT_DEALS, GIVE_MONEY_PRESETS, ASSAULT_MOVES, ASSAULT_TARGETS } from '../data/relationships-data.js?v=v45';
+import { BABY_ACTIONS, TODDLER_ACTIONS, BOOK_CATALOG } from '../data/activities-data.js?v=v45';
+import { currentYear, getParents, applyStatDelta, isValidDatingPair, getNpcCallName, getQuotaCount, bumpQuota, isInPrison } from '../engine/rules.js?v=v45';
+import { isCharacterAbroad } from '../engine/abroad-engine.js?v=v45';
+import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import {
   resolveQuizResult, enrollInstitution, startGapYear, talentLabel, completeStudyMiniGame,
   getReportSlotsForState, getSchoolsForLevel, evaluateSchoolAdmission,
   getAvailableEkskulForState, applyEkskulRenewalChoice, clearEkskulOnLeave, getEkskulLevelMeta
-} from '../engine/education-engine.js?v=v13';
-import { SCHOOL_SELECTION_CONSTANTS } from '../data/career-edu-config.js?v=v13';
-import { LES_CATALOG } from '../data/education-data.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
+import { SCHOOL_SELECTION_CONSTANTS } from '../data/career-edu-config.js?v=v45';
+import { LES_CATALOG } from '../data/education-data.js?v=v45';
 import {
   performBabyOrToddlerAction, performUniversalRelAction, performRoleRelAction,
-  requestNpcFinanceAccess, getNpcInteractionMenu, findAnyNpcById, isNpcInRelasi,
+  requestNpcFinanceAccess, findAnyNpcById, isNpcInRelasi,
   canAskOutNpc, resolveFriendRequest, ensureNpcSocialFields, computeNpcCompatibility
-} from '../engine/relationship-engine.js?v=v13';
-import { getSkillLevel, JOGGING_PACES, JOGGING_DURATIONS, MARTIAL_ARTS, getMartialBelt, INSTRUMENTS_24, COOKING_LESSONS } from '../data/skills-data.js?v=v13';
-import { addLog, findLogById } from '../engine/journal.js?v=v13';
-import { getStoryEventView, resolveStoryChoice } from '../engine/events-engine.js?v=v13';
-import { SIM_GOLONGAN } from '../data/sim-data.js?v=v13';
-import { ensureLicenseState, getSimEligibility, issueKtp, startSimExam, completeSimExam, setLivingArrangement } from '../engine/license-engine.js?v=v13';
-import { renderOlympiadModal, stopOlympiadLoops } from './olympiad-games.js?v=v13';
-import { renderAssetsModal } from './assets-modals.js?v=v13';
-import { renderPartnerModal, renderPartnerProfileSection } from './partner-modals.js?v=v13';
+} from '../engine/relationship-engine.js?v=v45';
+import { getSkillLevel, JOGGING_PACES, JOGGING_DURATIONS, MARTIAL_ARTS, getMartialBelt, INSTRUMENTS_24, COOKING_LESSONS } from '../data/skills-data.js?v=v45';
+import { addLog, findLogById } from '../engine/journal.js?v=v45';
+import { getStoryEventView, resolveStoryChoice } from '../engine/events-engine.js?v=v45';
+import { SIM_GOLONGAN } from '../data/sim-data.js?v=v45';
+import { ensureLicenseState, getSimEligibility, issueKtp, startSimExam, completeSimExam, setLivingArrangement } from '../engine/license-engine.js?v=v45';
+import { renderOlympiadModal, stopOlympiadLoops } from './olympiad-games.js?v=v45';
+import { renderAssetsModal } from './assets-modals.js?v=v45';
+import { renderPartnerModal } from './partner-modals.js?v=v45';
+import { renderWorkModal } from './work-dashboard.js?v=v45';
+import { renderFitnessModal, stopFitnessLoops } from './fitness-hub.js?v=v45';
+import { esc } from './ui-config.js?v=v45';
+import { renderNpcInteractionSectionHtml, bindNpcInteractionEvents } from './npc-interaction-modal.js?v=v45';
 import {
-  isSameLocationWithNpc, getPartnerActionMenu, runPartnerLdrAction,
+  runPartnerLdrAction,
   runPartnerLocalAction, triggerTeenJealousyDrama
-} from '../engine/partner-engine.js?v=v13';
-import { renderAbroadTuitionModal } from './abroad-tuition-modals.js?v=v13';
-import { renderReportCardModal } from './report-card-modal.js?v=v13';
-import { renderGradStudyModal } from './grad-study-modal.js?v=v13';
+} from '../engine/partner-engine.js?v=v45';
+import { renderAbroadTuitionModal } from './abroad-tuition-modals.js?v=v45';
+import { renderReportCardModal } from './report-card-modal.js?v=v45';
+import { renderGradStudyModal } from './grad-study-modal.js?v=v45';
 import {
   renderRegionFilterChipsHtml, filterEmigrationOptionsByRegion,
   renderEmigrationOptionSubtitle, getRegionTabForSchool
-} from './abroad-emigration-ui.js?v=v13';
-import { renderEduSchoolPickerModal, renderStudentHousingChangeModal } from './edu-school-picker.js?v=v32';
-import { renderAdmissionFlowModal, renderSmaTrackModal } from './admission-form-modal.js?v=v33';
-import { renderDiplomaAwardModal, renderDiplomaArchiveModal, renderAdaptationHubModal } from './diploma-modal.js?v=v34';
-import { getIqProfile, generateLogicHint } from '../engine/quiz-assist.js?v=v13';
-import { getTraitMetaByLabel, ensureCausalState } from '../engine/causal-engine.js?v=v13';
-import { getYearsSinceContact } from '../engine/systemic-logic.js?v=v13';
+} from './abroad-emigration-ui.js?v=v45';
+import { renderEduSchoolPickerModal, renderStudentHousingChangeModal } from './edu-school-picker.js?v=v45';
+import { renderAdmissionFlowModal, renderSmaTrackModal } from './admission-form-modal.js?v=v45';
+import { renderDiplomaAwardModal, renderDiplomaArchiveModal, renderAdaptationHubModal } from './diploma-modal.js?v=v45';
+import { getIqProfile, generateLogicHint } from '../engine/quiz-assist.js?v=v45';
+import { getTraitMetaByLabel, ensureCausalState } from '../engine/causal-engine.js?v=v45';
+import { getYearsSinceContact } from '../engine/systemic-logic.js?v=v45';
 import {
   getWeeklySummary, getMaxAllowedForActivity, previewActivityEffect, setScheduleHours, resolveStressCrisis
-} from '../engine/schedule-engine.js?v=v13';
+} from '../engine/schedule-engine.js?v=v45';
 import {
   enrollLesProgram, getSkillTierLabel,
   buildAnnualLesRenewalCandidates, renewLesProgramsBatch, dismissAnnualLesRenewal
-} from '../engine/les-engine.js?v=v13';
+} from '../engine/les-engine.js?v=v45';
 import {
   addIncome, spendMoney, listLedgerYears, getYearBreakdown,
   getAllTimeBreakdown, getFinanceSnapshot, getYearlyTrend,
   payAutoDebt, isLivingWithParents, ensureFinanceState, getAvailablePaymentMethods
-} from '../engine/finance-engine.js?v=v13';
-import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, getLifestyleById } from '../data/finance-data.js?v=v13';
+} from '../engine/finance-engine.js?v=v45';
+import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, getLifestyleById } from '../data/finance-data.js?v=v45';
 import {
   MUSIC_ITEMS, MARTIAL_LES_ITEMS, COOKING_LES_ITEMS, SENI_ITEMS, KETERAMPILAN_ITEMS, SPORT_CLUB_ITEMS
-} from '../data/les-data.js?v=v13';
-import { getParentsMonthlyIncome, PURCHASE_CONSTANTS, defyParentPurchase } from '../engine/funding.js?v=v13';
-import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v13';
-import { startReadingBook, completeBookQuiz, runActivityOption, runJoggingSession, runInstrumentSession } from '../engine/activity-engine.js?v=v13';
-import { finalizeJobApplication, resolvePromotionQuiz, interactCoworker, begJobBack, runFreelanceGig, applyPartTimeJob, quitPartTimeJob } from '../engine/career-assets-engine.js?v=v13';
-import { FREELANCE_GIGS, TEEN_JOBS } from '../data/career-assets-data.js?v=v13';
-import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v13';
-import { triggerDeath } from '../engine/time-loop.js?v=v13';
-import { clamp, getRng } from '../engine/rng.js?v=v13';
-import { listSlots, getCemetery, deleteSlot } from '../engine/storage.js?v=v13';
-import { drawPixelAvatar } from './pixel-avatar.js?v=v13';
-import { pxIcon, iconFor } from './pixel-icons.js?v=v13';
-import { ACTIVITIES_32, ACTIVITY_CATEGORIES } from '../data/activities-data.js?v=v13';
-import { getActivitySubOptions } from '../engine/activity-engine.js?v=v13';
-import { LES_CATEGORIES, LES_CONSTANTS } from '../data/les-data.js?v=v13';
-import { getAvailableItemsInCategory, getHighestMedalTier, medalTierLabel, practiceLesSkill } from '../engine/les-engine.js?v=v13';
-import { SCHEDULE_CATEGORIES } from '../data/schedule-data.js?v=v13';
-import { getActivitiesInCategory } from '../engine/schedule-engine.js?v=v13';
-import { acceptPlanSelectionOffer, needsSmaGraduationForOffer } from '../engine/future-plans-engine.js?v=v13';
-import { resolveAgeUpChoice, PHASE_LABELS } from '../engine/phase-events-engine.js?v=v15';
-import { loadSettings } from '../engine/settings-engine.js?v=v15';
-import { renderEventSketchSvg, EVENT_CATEGORY_META } from './event-illustrations.js?v=v15';
-import { enhanceModalWithStickyBar } from './sticky-bar.js?v=v15';
-import { renderProfileModal } from './profile-modal.js?v=v15';
-import { renderSettingsAndMenuModal } from './settings-modal.js?v=v15';
-import { playGood, playBad, playStamp, playPageFlip } from './sound-engine.js?v=v15';
+} from '../data/les-data.js?v=v45';
+import { getParentsMonthlyIncome, PURCHASE_CONSTANTS, defyParentPurchase } from '../engine/funding.js?v=v45';
+import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v45';
+import { startReadingBook, completeBookQuiz, runActivityOption, runJoggingSession, runInstrumentSession } from '../engine/activity-engine.js?v=v45';
+import { finalizeJobApplication, resolvePromotionQuiz, interactCoworker, begJobBack, runFreelanceGig, applyPartTimeJob, quitPartTimeJob } from '../engine/career-assets-engine.js?v=v45';
+import { FREELANCE_GIGS, TEEN_JOBS } from '../data/career-assets-data.js?v=v45';
+import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v45';
+import { triggerDeath } from '../engine/time-loop.js?v=v45';
+import { clamp, getRng } from '../engine/rng.js?v=v45';
+import { listSlots, getCemetery, deleteSlot } from '../engine/storage.js?v=v45';
+import { drawPixelAvatar } from './pixel-avatar.js?v=v45';
+import { pxIcon, iconFor } from './pixel-icons.js?v=v45';
+import { ACTIVITIES_32, ACTIVITY_CATEGORIES } from '../data/activities-data.js?v=v45';
+import { getActivitySubOptions } from '../engine/activity-engine.js?v=v45';
+import { LES_CATEGORIES, LES_CONSTANTS } from '../data/les-data.js?v=v45';
+import { getAvailableItemsInCategory, getHighestMedalTier, medalTierLabel, practiceLesSkill } from '../engine/les-engine.js?v=v45';
+import { SCHEDULE_CATEGORIES } from '../data/schedule-data.js?v=v45';
+import { getActivitiesInCategory } from '../engine/schedule-engine.js?v=v45';
+import { acceptPlanSelectionOffer, needsSmaGraduationForOffer } from '../engine/future-plans-engine.js?v=v45';
+import { resolveAgeUpChoice, PHASE_LABELS } from '../engine/phase-events-engine.js?v=v45';
+import { loadSettings } from '../engine/settings-engine.js?v=v45';
+import { renderEventSketchSvg, EVENT_CATEGORY_META } from './event-illustrations.js?v=v45';
+import { enhanceModalWithStickyBar } from './sticky-bar.js?v=v45';
+import { renderProfileModal } from './profile-modal.js?v=v45';
+import { renderSettingsAndMenuModal } from './settings-modal.js?v=v45';
+import { playGood, playBad, playStamp, playPageFlip } from './sound-engine.js?v=v45';
 
 const SIM_QUESTIONS = [
   { q: 'Rambu lingkaran merah dengan garis putih mendatar di tengah berarti...', opts: ['Dilarang masuk', 'Boleh parkir', 'Jalan searah', 'Wajib belok kanan'], a: 0 },
@@ -210,6 +216,12 @@ export function isMandatoryModal(modal, state, isTempModal = false) {
   return false;
 }
 
+function stopAllModalLoops() {
+  stopQuizTimer();
+  stopFitnessLoops();
+  stopOlympiadLoops();
+}
+
 function wireUniversalBackdropClose(root, state, ctx) {
   if (!root) return;
   const isTemp = Boolean(ctx?.tempModal);
@@ -220,7 +232,7 @@ function wireUniversalBackdropClose(root, state, ctx) {
   bd.dataset.bdWired = '1';
   bd.addEventListener('click', (e) => {
     if (e.target !== bd) return;
-    stopQuizTimer();
+    stopAllModalLoops();
     if (typeof ctx.closeAllModals === 'function') {
       ctx.closeAllModals();
     } else {
@@ -240,8 +252,7 @@ export function renderActiveModal(root, state, ctx) {
 }
 
 function renderActiveModalBody(root, state, ctx) {
-  stopOlympiadLoops();
-  stopQuizTimer();
+  stopAllModalLoops();
   const modal = ctx.tempModal || state?.modalQueue?.[0] || null;
   if (!modal) {
     root.innerHTML = '';
@@ -252,19 +263,19 @@ function renderActiveModalBody(root, state, ctx) {
   }
 
   const closeTemp = () => {
-    stopQuizTimer();
+    stopAllModalLoops();
     ctx.tempModal = null;
     if (Array.isArray(ctx.modalStack)) ctx.modalStack = [];
     ctx.renderModalOnly ? ctx.renderModalOnly() : ctx.refresh();
   };
   const closeTempAndRefresh = () => {
-    stopQuizTimer();
+    stopAllModalLoops();
     ctx.tempModal = null;
     if (Array.isArray(ctx.modalStack)) ctx.modalStack = [];
     ctx.refresh();
   };
   const goBack = () => {
-    stopQuizTimer();
+    stopAllModalLoops();
     if (typeof ctx.goBack === 'function' && ctx.modalStack?.length > 0) {
       ctx.goBack();
       return;
@@ -277,7 +288,7 @@ function renderActiveModalBody(root, state, ctx) {
     }
   };
   const closeQueue = (silent = false) => {
-    stopQuizTimer();
+    stopAllModalLoops();
     if (ctx.tempModal) ctx.tempModal = null;
     else if (state && state.modalQueue.length) state.modalQueue.shift();
     if (Array.isArray(ctx.modalStack)) ctx.modalStack = [];
@@ -289,6 +300,12 @@ function renderActiveModalBody(root, state, ctx) {
     return;
   }
   if (renderPartnerModal(root, modal, state, ctx, { closeTemp, closeTempAndRefresh, goBack, closeQueue })) {
+    return;
+  }
+  if (renderWorkModal(root, modal, state, ctx, { closeTemp, closeTempAndRefresh, goBack, closeQueue })) {
+    return;
+  }
+  if (renderFitnessModal(root, modal, state, ctx, { closeTemp, closeTempAndRefresh, goBack, closeQueue })) {
     return;
   }
 
@@ -596,7 +613,7 @@ function renderActiveModalBody(root, state, ctx) {
   if (modal.type === 'les_category_modal') {
     const catObj = LES_CATEGORIES.find((c) => c.id === modal.catId);
     const items = getAvailableItemsInCategory(state, modal.catId);
-    const isSkillCat = ['musik', 'bela_diri', 'memasak'].includes(modal.catId);
+    const isSkillCat = ['bahasa', 'musik', 'bela_diri', 'memasak'].includes(modal.catId);
     const medalTier = getHighestMedalTier(state);
     const medalLbl = medalTierLabel(medalTier);
     const lembagaItems = modal.catId === 'bimbel' ? items.filter((x) => !x.isNonLembaga) : items;
@@ -804,7 +821,6 @@ function renderActiveModalBody(root, state, ctx) {
   // ===== 3.1 RINCIAN KEUANGAN (4 TAB: RINGKASAN, MUTASI, NERACA, TREN) =====
   if (modal.type === 'finance_detail') {
     ensureFinanceState(state);
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const years = listLedgerYears(state);
     const curY = currentYear(state);
     const tab = modal._tab || 'ringkasan';
@@ -1577,7 +1593,7 @@ function renderActiveModalBody(root, state, ctx) {
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
                       <input type="checkbox" data-lren-chk="${c.key}" ${isChecked ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--accent);flex-shrink:0;" />
                       <div style="min-width:0;">
-                        <div style="font-weight:800;font-size:13px;line-height:1.25;">${c.name}</div>
+                        <div style="font-weight:800;font-size:13px;line-height:1.25;">${esc(c.name)}</div>
                         <div style="font-size:11px;color:var(--text-muted);">${c.catName}${c.tierLabel ? ` · ${c.tierLabel}` : ''}${c.discountPct > 0 ? ` · Diskon ${c.discountPct}%` : ''}</div>
                       </div>
                     </div>
@@ -2054,7 +2070,6 @@ function renderActiveModalBody(root, state, ctx) {
   // ===== 1.5 TAMPILAN SILSILAH KELUARGA =====
   // ===== 1.6 BAGAN SILSILAH KELUARGA (GARIS HUBUNG + LEGENDA + SCROLL HORIZONTAL) =====
   if (modal.type === 'family_tree') {
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const npcs = state.npcs || [];
 
     const byGroup = (groups, lateRe) => npcs.filter((n) =>
@@ -2394,7 +2409,7 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="jog-bd">
         <div class="bl-card">
           <div class="bl-ribbon mint">
-            <button class="bl-close-x" id="m-close">×</button>
+            <button class="bl-close-x" id="m-close" aria-label="Tutup">Tutup</button>
             <span class="bl-ribbon-title">JOGGING</span>
             <span class="tag-pill cyan">${lv.short}</span>
           </div>
@@ -2443,9 +2458,9 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="mus-bd">
         <div class="bl-card">
           <div class="bl-ribbon">
-            <button class="bl-close-x" id="m-close">×</button>
+            <button class="bl-close-x" id="m-close" aria-label="Tutup">Tutup</button>
             <span class="bl-ribbon-title">BERLATIH ALAT MUSIK</span>
-            ${modal._backModal ? '<button class="bl-back-x" id="m-back">‹</button>' : '<span style="width:26px;"></span>'}
+            ${modal._backModal ? '<button class="bl-back-x" id="m-back" aria-label="Kembali">Kembali</button>' : '<span style="width:26px;"></span>'}
           </div>
           <div class="bl-body">
             <div class="choice-stack" style="max-height:58dvh;overflow-y:auto;padding-right:2px;">
@@ -2542,9 +2557,9 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="bs-bd">
         <div class="bl-card">
           <div class="bl-ribbon">
-            <button class="bl-close-x" id="m-close">×</button>
-            <span class="bl-ribbon-title">TOKO BUKU & KOLEKSI</span>
-            ${modal._backModal ? '<button class="bl-back-x" id="m-back">‹</button>' : '<span style="width:26px;"></span>'}
+            <button class="bl-close-x" id="m-close" aria-label="Tutup">Tutup</button>
+            <span class="bl-ribbon-title">TOKO BUKU KOLEKSI</span>
+            ${modal._backModal ? '<button class="bl-back-x" id="m-back" aria-label="Kembali">Kembali</button>' : '<span style="width:26px;"></span>'}
           </div>
           <div class="bl-body">
             <div class="chip-row" style="justify-content:center;margin-bottom:8px;">
@@ -2552,7 +2567,7 @@ function renderActiveModalBody(root, state, ctx) {
                 ['semua', 'Semua'],
                 ['fiksi', 'Fiksi'],
                 ['non_fiksi', 'Non-Fiksi'],
-                ['brainrot', 'Komik / Brainrot']
+                ['brainrot', 'Komik Brainrot']
               ].map(([id, lbl]) => `<button class="chip-btn ${filter === id ? 'active' : ''}" data-bf="${id}">${lbl}</button>`).join('')}
             </div>
             <div class="choice-stack">
@@ -2934,9 +2949,9 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="lib-bd">
         <div class="bl-card">
           <div class="bl-ribbon mint">
-            <button class="bl-close-x" id="m-close">×</button>
-            <span class="bl-ribbon-title">PERPUSTAKAAN (GRATIS)</span>
-            ${modal._backModal ? '<button class="bl-back-x" id="m-back">‹</button>' : '<span style="width:26px;"></span>'}
+            <button class="bl-close-x" id="m-close" aria-label="Tutup">Tutup</button>
+            <span class="bl-ribbon-title">PERPUSTAKAAN GRATIS</span>
+            ${modal._backModal ? '<button class="bl-back-x" id="m-back" aria-label="Kembali">Kembali</button>' : '<span style="width:26px;"></span>'}
           </div>
           <div class="bl-body">
             <div class="bl-prompt">Pilih buku untuk dibaca gratis hari ini:</div>
@@ -2991,7 +3006,7 @@ function renderActiveModalBody(root, state, ctx) {
           <div class="bl-ribbon ${bk.genre === 'fiksi' ? 'amber' : 'mint'}">
             <span style="width:26px;"></span>
             <span class="bl-ribbon-title">Kuis Buku (${bk.genreLabel})</span>
-            <span class="meta-inline-light">${modal._idx + 1}/${bk.quiz.length}</span>
+            <span class="meta-inline-light">${modal._idx + 1} dari ${bk.quiz.length}</span>
           </div>
           <div class="bl-body">
             <div style="font-size:12px;color:var(--accent);font-weight:800;margin-bottom:6px;">${bk.name}</div>
@@ -3096,14 +3111,14 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="cw-bd">
         <div class="modal-box">
           <div class="modal-head">
-            <div class="modal-title">${cw.name} ${cw.isBoss ? '(BOS)' : ''}</div>
+            <div class="modal-title">${esc(cw.name)} ${cw.isBoss ? '(BOS)' : ''}</div>
             <button class="btn-sec" id="m-close">Tutup</button>
           </div>
           <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
             <div class="avatar-frame"><canvas id="cw-av"></canvas></div>
             <div>
-              <div style="font-weight:800;font-size:13.5px;">${cw.job} (${cw.age} th)</div>
-              <div style="font-size:11.5px;color:var(--text-muted);">Watak: ${cw.trait} · Profesionalisme ${cw.professionalism}%</div>
+              <div style="font-weight:800;font-size:13.5px;">${esc(cw.job)} (${cw.age} th)</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">Watak: ${esc(cw.trait)} · Profesionalisme ${cw.professionalism}%</div>
             </div>
           </div>
           <div class="seg-row" style="margin-bottom:10px;">
@@ -3408,6 +3423,7 @@ function renderActiveModalBody(root, state, ctx) {
         parent.closeness = clamp(parent.closeness + 5);
         parent.respect = clamp((parent.respect ?? 60) + 4);
         parent.stress = clamp((parent.stress ?? 30) - 4);
+        parent.memories = parent.memories || [];
         parent.memories.unshift(`Sabar saat ditolak: ${modal.requestLabel}`);
       }
       applyStatDelta(state, { empati: 4, repKeluarga: 3 });
@@ -3494,13 +3510,13 @@ function renderActiveModalBody(root, state, ctx) {
             <button class="btn-sec" id="m-close">Tutup</button>
           </div>
           <div class="causal-step">
-            <div class="causal-step-label">Asal Keputusan ${origin ? `· Umur ${origin.ageKey}` : ''}</div>
-            <div class="causal-step-body">${origin ? origin.text : (modal.originSummary || 'Keputusan di masa lalu.')}</div>
+            <div class="causal-step-label">Asal Keputusan ${origin ? `· Umur ${esc(origin.ageKey)}` : ''}</div>
+            <div class="causal-step-body">${esc(origin ? origin.text : (modal.originSummary || 'Keputusan di masa lalu.'))}</div>
           </div>
           <div class="causal-arrow">↓</div>
           <div class="causal-step">
             <div class="causal-step-label accent">Akibat Sekarang</div>
-            <div class="causal-step-body">${modal.currentText}</div>
+            <div class="causal-step-body">${esc(modal.currentText)}</div>
           </div>
         </div>
       </div>`;
@@ -3591,7 +3607,7 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="pnpc-bd">
         <div class="modal-box">
           <div class="modal-head">
-            <div class="modal-title">${npc.name}</div>
+            <div class="modal-title">${esc(npc.name)}</div>
             <div class="modal-head-actions">
               ${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}
               <button class="btn-sec" id="m-close">Tutup</button>
@@ -3600,8 +3616,8 @@ function renderActiveModalBody(root, state, ctx) {
           <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
             <div class="avatar-frame"><canvas id="npc-av"></canvas></div>
             <div>
-              <div style="font-weight:800;font-size:13.5px;">${npc.role}${npc.classRole ? ` · ${npc.classRole}` : ''} (${npc.age} th)</div>
-              <div style="font-size:11.5px;color:var(--text-muted);">${npc.nickname ? `Panggilan: ${npc.nickname} · ` : ''}${npc.alive ? npc.job : `Almarhum (${npc.causeOfDeath || 'Wafat'})`}${npc.alive && (npc.group === 'parents' || npc.financeShared) && npc.monthlySalary > 0 ? ` · ${rp(npc.monthlySalary)}/bln` : ''} · ${npc.religion || '-'}</div>
+              <div style="font-weight:800;font-size:13.5px;">${esc(npc.role)}${npc.classRole ? ` · ${esc(npc.classRole)}` : ''} (${npc.age} th)</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">${npc.nickname ? `Panggilan: ${esc(npc.nickname)} · ` : ''}${npc.alive ? esc(npc.job) : `Almarhum (${esc(npc.causeOfDeath || 'Wafat')})`}${npc.alive && (npc.group === 'parents' || npc.financeShared) && npc.monthlySalary > 0 ? ` · ${rp(npc.monthlySalary)}/bln` : ''} · ${esc(npc.religion || '-')}</div>
               ${!isPet && npc.alive ? (() => {
                 ensureNpcSocialFields(state, npc);
                 const compat = computeNpcCompatibility(state, npc);
@@ -3708,7 +3724,7 @@ function renderActiveModalBody(root, state, ctx) {
             })()}
             <div class="panel-card" style="font-size:12px;">
               <strong>Yang Dia Ingat:</strong><br/>
-              ${npc.memories?.length ? npc.memories.slice(0, 6).map((m) => `• ${m}`).join('<br/>') : 'Belum ada catatan khusus.'}
+              ${npc.memories?.length ? npc.memories.slice(0, 6).map((m) => `• ${esc(m)}`).join('<br/>') : 'Belum ada catatan khusus.'}
             </div>
           ` : !npc.alive ? `
             <div class="panel-card">Karakter ini telah berpulang (${npc.causeOfDeath || 'Sebab alami'}).</div>
@@ -3725,52 +3741,11 @@ function renderActiveModalBody(root, state, ctx) {
                 <button class="choice-btn" data-baby="${a.id}"><span class="choice-btn-main">${iconFor(a.ico, 15)} <span>${a.label}</span></span></button>
               `).join('')}
             </div>
-          ` : `
-            ${npc.group === 'partner' ? renderPartnerProfileSection(state, npc) : ''}
-            <div class="choice-stack">
-              ${npc.group === 'partner' ? (() => {
-                const pMenu = getPartnerActionMenu(state, npc);
-                const modeTitle = pMenu.mode === 'ldr' ? 'Aktivitas LDR' : (pMenu.mode === 'reunion' ? 'Aktivitas Reunion Tatap Muka' : 'Aktivitas Pasangan');
-                return `<div style="font-size:11px;font-weight:700;color:var(--text-muted);margin:2px 0 4px;">${modeTitle}</div>` + pMenu.items.map((pit) => {
-                  if (pit.locked) {
-                    return `<button class="choice-btn locked" disabled><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon(pit.ico, 15)} <span>${pit.label}</span></span><span class="tag-pill">${pxIcon('lock', 11)} ${pit.lockLabel}</span></div></button>`;
-                  }
-                  const attr = pit.picker ? `data-picker="${pit.picker}"` : `data-pact="${pit.id}" data-pmode="${pMenu.mode === 'ldr' ? 'ldr' : 'local'}"`;
-                  return `<button class="choice-btn" ${attr}><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon(pit.ico, 15)} <span>${pit.label}</span></span><span class="chev">${pxIcon('chev', 12)}</span></div></button>`;
-                }).join('') + `<div style="font-size:11px;font-weight:700;color:var(--text-muted);margin:8px 0 4px;">Interaksi Umum</div>`;
-              })() : ''}
-              ${getNpcInteractionMenu(state, npc).map((it) => {
-                if (it.locked) {
-                  return `<button class="choice-btn locked" disabled><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon(it.ico, 15)} <span>${it.label}</span></span><span class="tag-pill">${pxIcon('lock', 11)} ${it.lockLabel}</span></div></button>`;
-                }
-                const attr = it.picker ? `data-picker="${it.picker}"` : (it.kind === 'u' ? `data-uact="${it.act}"` : `data-roleact="${it.act}"`);
-                return `<button class="choice-btn" ${attr}><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon(it.ico, 15)} <span>${it.label}</span></span><span class="chev">${pxIcon('chev', 12)}</span></div></button>`;
-              }).join('')}
-              ${npc.group === 'parents' && state.char.kkStatus === 'dicoret' ? `<button class="choice-btn" data-roleact="reconcile_kk">Bujuk Rekonsiliasi KK</button>` : ''}
-              ${canBefriend ? `<button class="choice-btn" data-roleact="add_friend">Ajak Berteman</button>` : ''}
-              ${canAskOutNpc(state, npc) ? `<button class="choice-btn" data-roleact="ask_out">${state.char.age < 18 ? 'Ajak Jadi Pacar Sekolah' : 'Tembak / Ajak Pacaran'}</button>` : ''}
-              ${inRelasi && npc.group === 'friends' && !npc.isBestFriend && !npc.isEnemy ? `<button class="choice-btn" data-roleact="best_friend">Jadikan Sahabat</button>` : ''}
-              ${inRelasi && npc.isBestFriend ? `<button class="choice-btn" data-roleact="demote_best_friend">Turunkan dari Sahabat</button>` : ''}
-              ${inRelasi && npc.group === 'friends' && !npc.isEnemy ? `<button class="choice-btn" data-roleact="unfriend">Putus Pertemanan</button>` : ''}
-              ${npc.group === 'partner' && npc.role !== 'Suami' && npc.role !== 'Istri' && state.char.age >= 18 && npc.age >= 18 ? `<button class="choice-btn" data-roleact="minta_restu">Kenalkan ke Keluarga & Minta Restu</button>` : ''}
-              ${npc.group === 'partner' && state.char.age >= 18 && npc.age >= 18 ? (
-                isSameLocationWithNpc(state, npc)
-                  ? `<button class="choice-btn" data-roleact="make_love">Hubungan Intim</button>`
-                  : `<button class="choice-btn locked" disabled><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon('lock', 15)} <span>Hubungan Intim</span></span><span class="tag-pill">Terkunci LDR</span></div></button>`
-              ) : ''}
-              ${npc.group === 'partner' && npc.role === 'Pacar' && state.char.age >= 18 && npc.age >= 18 ? `<button class="choice-btn" data-roleact="propose">Lamar</button>` : ''}
-              ${npc.group === 'partner' && (npc.role === 'Tunangan' || npc.role === 'Calon Taaruf') && state.char.age >= 18 && npc.age >= 18 ? `<button class="choice-btn" data-roleact="wedding">Rencanakan Pernikahan</button>` : ''}
-              ${npc.group === 'partner' && npc.role !== 'Suami' && npc.role !== 'Istri' && state.char.age >= 18 && npc.age >= 18 ? `<button class="choice-btn" data-roleact="elope">Kawin Lari / Nikah Siri</button>` : ''}
-              ${npc.group === 'partner' && state.char.age >= 18 && npc.age >= 18 ? `<button class="choice-btn" data-picker="partner_cheating_picker"><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon('alert', 15)} <span>Selingkuh (18+)</span></span><span class="tag-pill red">Risiko Tinggi</span></div></button>` : ''}
-              ${npc.group === 'partner' && (state.char.age < 18 || npc.age < 18) ? `<button class="choice-btn" id="btn-teen-jealousy"><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon('chat', 15)} <span>Drama Cemburu / Deketin Gebetan</span></span><span class="tag-pill amber">Remaja</span></div></button>` : ''}
-              ${npc.group === 'partner' ? `<button class="choice-btn" data-roleact="break_up">${npc.role === 'Suami' || npc.role === 'Istri' ? 'Gugat Cerai' : 'Putus Hubungan'}</button>` : ''}
-              ${state.char.age >= 8 && state.char.inPrison === 0 ? (
-                isSameLocationWithNpc(state, npc)
-                  ? `<button class="choice-btn" id="btn-open-assault"><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon('fire', 15)} <span>Serang Fisik</span></span><span class="chev">${pxIcon('chev', 12)}</span></div></button>`
-                  : `<button class="choice-btn locked" disabled><div class="choice-btn-row"><span class="choice-btn-main">${pxIcon('lock', 15)} <span>Serang Fisik</span></span><span class="tag-pill">Beda Lokasi</span></div></button>`
-              ) : ''}
-            </div>
-          `}
+          ` : renderNpcInteractionSectionHtml(state, npc, modal, {
+            inRelasi,
+            canBefriend,
+            canAskOut: canAskOutNpc(state, npc)
+          })}
         </div>
       </div>`;
     drawPixelAvatar(root.querySelector('#npc-av'), npc);
@@ -3832,6 +3807,9 @@ function renderActiveModalBody(root, state, ctx) {
     root.querySelector('#btn-open-assault')?.addEventListener('click', () => {
       ctx.openModal({ type: 'assault_picker', npcId: npc.id, npcName: getNpcCallName(state, npc), _backModal: { type: 'profile_npc', npcId: npc.id, _backModal: modal._backModal || null } });
     });
+    if (tab !== 'profil' && npc.alive && !isPet && !isBabyMode) {
+      bindNpcInteractionEvents(root, state, npc, modal, ctx, () => renderActiveModal(root, state, ctx));
+    }
     return;
   }
 
@@ -3841,7 +3819,7 @@ function renderActiveModalBody(root, state, ctx) {
     root.innerHTML = `
       <div class="modal-backdrop" id="gp-bd">
         <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">${pxIcon('gift', 15)} Beri Hadiah — ${modal.npcName}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
+          <div class="modal-head"><div class="modal-title">${pxIcon('gift', 15)} Beri Hadiah — ${esc(modal.npcName)}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
           <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px;">Kas tersedia: <strong>${rp(state.finance.cash)}</strong> · Pilih barang yang ingin kamu berikan:</div>
           <div class="modal-scroll">
             <div class="choice-stack">
@@ -3881,7 +3859,7 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop" id="mp-bd">
         <div class="modal-box">
           <div class="modal-head"><div class="modal-title">${pxIcon('star', 15)} Nonton ${venue}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px;">Ajak <strong>${modal.npcName}</strong> menonton film bersama. ${parentTreatNote}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px;">Ajak <strong>${esc(modal.npcName)}</strong> menonton film bersama. ${parentTreatNote}</div>
           <div class="choice-stack">
             ${MOVIE_GENRES.map((g) => `
               <button class="choice-btn" data-mgenre="${g.id}">
@@ -3918,7 +3896,7 @@ function renderActiveModalBody(root, state, ctx) {
     root.innerHTML = `
       <div class="modal-backdrop" id="dp-bd">
         <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">${pxIcon('scroll', 15)} Nego / Kesepakatan — ${modal.npcName}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
+          <div class="modal-head"><div class="modal-title">${pxIcon('scroll', 15)} Nego / Kesepakatan — ${esc(modal.npcName)}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
           <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px;">Pilih bentuk kesepakatan yang ingin kamu ajukan:</div>
           <div class="choice-stack">
             ${deals.map((d) => `
@@ -3948,7 +3926,7 @@ function renderActiveModalBody(root, state, ctx) {
     root.innerHTML = `
       <div class="modal-backdrop" id="gmp-bd">
         <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">${pxIcon('bank', 15)} Kasih / Kirim Uang — ${modal.npcName}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
+          <div class="modal-head"><div class="modal-title">${pxIcon('bank', 15)} Kasih / Kirim Uang — ${esc(modal.npcName)}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
           <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px;">Kas tersedia: <strong>${rp(state.finance.cash)}</strong> · Pilih nominal yang ingin diberikan:</div>
           <div class="choice-stack">
             ${GIVE_MONEY_PRESETS.map((p) => {
@@ -3979,7 +3957,7 @@ function renderActiveModalBody(root, state, ctx) {
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">Serang — ${modal.npcName}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
+          <div class="modal-head"><div class="modal-title">Serang — ${esc(modal.npcName)}</div><div class="modal-head-actions">${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}<button class="btn-sec" id="m-close">Tutup</button></div></div>
           <div class="form-row"><label class="form-label">Gerakan</label><select class="select-input" id="as-move">${ASSAULT_MOVES.map((m) => `<option>${m}</option>`).join('')}</select></div>
           <div class="form-row"><label class="form-label">Bagian Target</label><select class="select-input" id="as-tgt">${ASSAULT_TARGETS.map((t) => `<option>${t}</option>`).join('')}</select></div>
           <button class="btn-danger" style="width:100%;" id="as-go">Lakukan Serangan</button>
@@ -4064,31 +4042,45 @@ function renderActiveModalBody(root, state, ctx) {
   }
 
   if (modal.type === 'change_name') {
-    const cost = eraCost(2500000, currentYear(state));
+    if (isInPrison(state)) {
+      ctx.toast('Ganti nama resmi tidak tersedia selama masa tahanan.');
+      closeTemp();
+      return;
+    }
+    const baseNameCost = eraCost(2500000, currentYear(state));
+    const cost = isCharacterAbroad(state)
+      ? Math.round(baseNameCost * Math.max(0.45, Number(getAbroadEconomyProfile(state.char.country)?.livingCostMult) || 1.6))
+      : baseNameCost;
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">GANTI NAMA (PENGADILAN)</div><button class="btn-sec" id="m-close">Batal</button></div>
-          <div class="form-row"><label class="form-label">Nama Lengkap Baru (Biaya ${rp(cost)})</label><input class="text-input" id="new-name" value="${state.char.name}" /></div>
+          <div class="modal-head"><div class="modal-title">GANTI NAMA RESMI</div><button class="btn-sec" id="m-close">Batal</button></div>
+          <div class="form-row"><label class="form-label">Nama Lengkap Baru (Biaya ${rp(cost)})</label><input class="text-input" id="new-name" maxlength="48" value="${esc(state.char.name)}" /></div>
           <button class="btn-primary" id="save-name">Tetapkan Nama Baru</button>
         </div>
       </div>`;
     root.querySelector('#m-close').addEventListener('click', closeTemp);
     root.querySelector('#save-name').addEventListener('click', () => {
-      const val = root.querySelector('#new-name').value.trim();
-      if (!val) return;
+      const val = root.querySelector('#new-name').value.trim().slice(0, 48);
+      if (val.length < 2) { ctx.toast('Nama baru minimal 2 karakter.'); return; }
+      if (val === state.char.name) { ctx.toast('Nama baru masih sama dengan nama saat ini.'); return; }
       const spNm = spendMoney(state, 'Lainnya', 'Biaya pengadilan ganti nama resmi', cost, { mandatory: false });
       if (!spNm.ok) { ctx.toast(spNm.msg); return; }
       const old = state.char.name;
       state.char.name = val;
-      addLog(state, `Penetapan Pengadilan Negeri terbit! Namaku resmi berubah dari ${old} menjadi ${val}.`, { tone: 'good' });
+      addLog(state, `Penetapan pengadilan terbit! Namaku resmi berubah dari ${old} menjadi ${val}.`, { tone: 'good' });
       ctx.toast('Nama resmi diperbarui!');
-      ctx.save(); closeTemp();
+      ctx.save(); closeTempAndRefresh();
     });
     return;
   }
 
   if (modal.type === 'minigame_memory') {
+    if (!modal._seq && getQuotaCount(state.quotas.act, 'memory_game') >= 2) {
+      ctx.toast('Batas tes daya ingat tahun ini sudah tercapai (2 dari 2).');
+      closeTemp();
+      return;
+    }
     if (!modal._seq) {
       const rng = getRng(state);
       modal._seq = [rng.int(0, 3), rng.int(0, 3), rng.int(0, 3), rng.int(0, 3)];
@@ -4109,7 +4101,7 @@ function renderActiveModalBody(root, state, ctx) {
             </div>
             <button class="btn-primary" id="mem-ready">Sudah Hafal, Mulai Tes</button>
           ` : `
-            <div class="modal-body">Ketuk warna sesuai urutan (${modal._input.length}/4):</div>
+            <div class="modal-body">Ketuk warna sesuai urutan (${modal._input.length} dari 4):</div>
             <div class="kv-grid">
               ${cols.map((c, i) => `<button class="btn-sec" style="border-color:${c};color:${c};padding:14px;" data-mc="${i}">${labels[i]}</button>`).join('')}
             </div>
@@ -4121,6 +4113,7 @@ function renderActiveModalBody(root, state, ctx) {
     root.querySelectorAll('[data-mc]').forEach((b) => b.addEventListener('click', () => {
       modal._input.push(Number(b.dataset.mc));
       if (modal._input.length >= 4) {
+        bumpQuota(state.quotas.act, 'memory_game');
         const ok = modal._input.every((v, idx) => v === modal._seq[idx]);
         applyStatDelta(state, { kecerdasan: ok ? 6 : -1, kebahagiaan: ok ? 4 : -2 });
         addLog(state, ok ? 'Aku menuntaskan tes daya ingat dengan sempurna! Otakku terasa tajam.' : 'Urutanku keliru di tes daya ingat, mungkin perlu lebih banyak istirahat.', { tone: ok ? 'good' : 'normal' });
@@ -4141,7 +4134,7 @@ function renderActiveModalBody(root, state, ctx) {
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">UJIAN RESMI SIM ${simType}</div><span class="tag-pill cyan">${modal._idx + 1}/3</span></div>
+          <div class="modal-head"><div class="modal-title">UJIAN RESMI SIM ${simType}</div><span class="tag-pill cyan">${modal._idx + 1} dari 3</span></div>
           <div class="modal-body"><strong>${q.q}</strong></div>
           <div class="choice-stack">
             ${q.opts.map((o, i) => `<button class="choice-btn" data-sq="${i}">${o}</button>`).join('')}
@@ -4152,13 +4145,20 @@ function renderActiveModalBody(root, state, ctx) {
       if (Number(b.dataset.sq) === q.a) modal._ok += 1;
       modal._idx += 1;
       if (modal._idx >= SIM_QUESTIONS.length) {
-        if (state.finance.cash >= cost) spendMoney(state, 'Kendaraan', `Biaya ujian SIM ${simType}`, cost, { mandatory: false });
+        const spSim = spendMoney(state, 'Kendaraan', `Biaya ujian SIM ${simType}`, cost, { mandatory: false });
+        if (!spSim.ok) {
+          ctx.toast(`Saldo belum cukup untuk biaya ujian SIM ${simType} (${rp(cost)}).`);
+          ctx.save(); closeTemp();
+          return;
+        }
         if (modal._ok >= 2) {
+          ensureLicenseState(state);
           if (simType === 'A') state.char.licenses.simA = true; else state.char.licenses.simC = true;
+          state.char.licenses.sims[simType] = true;
           addLog(state, `Aku lulus ujian teori dan praktik resmi sehingga SIM ${simType}-ku langsung tercetak!`, { tone: 'good' });
           ctx.toast(`Lulus! SIM ${simType} resmi terbit.`);
         } else {
-          addLog(state, `Aku gagal di ujian teori SIM ${simType} (${modal._ok}/3). Harus mengulang lain kali.`, { tone: 'warn' });
+          addLog(state, `Aku gagal di ujian teori SIM ${simType} (${modal._ok} dari 3). Harus mengulang lain kali.`, { tone: 'warn' });
           ctx.toast('Belum lulus ujian SIM.');
         }
         ctx.save(); closeTemp();
@@ -4170,21 +4170,35 @@ function renderActiveModalBody(root, state, ctx) {
   }
 
   if (modal.type === 'minigame_judol') {
-    const bet = eraCost(250000, currentYear(state));
+    if (isInPrison(state) || state.char.age < 18) {
+      ctx.toast(isInPrison(state) ? 'Tidak tersedia selama masa tahanan.' : 'Slot judi online hanya untuk usia 18 tahun ke atas.');
+      closeTemp();
+      return;
+    }
+    const baseBet = eraCost(250000, currentYear(state));
+    const bet = isCharacterAbroad(state)
+      ? Math.round(baseBet * Math.max(0.45, Number(getAbroadEconomyProfile(state.char.country)?.livingCostMult) || 1.6))
+      : baseBet;
     const res = modal._res || ['cherry', 'diamond', 'seven'];
+    const gambleUsed = getQuotaCount(state.quotas.act, 'gamble');
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-box">
           <div class="modal-head"><div class="modal-title">SLOT JUDI ONLINE</div><button class="btn-sec" id="m-close">Keluar</button></div>
           <div class="panel-card" style="display:flex;justify-content:center;align-items:center;gap:18px;padding:18px;">${res.map((k) => pxIcon(k, 32)).join('')}</div>
-          <div class="modal-body" style="text-align:center;font-size:12px;color:var(--text-muted);">Taruhan per putaran: ${rp(bet)} · Kas: ${rp(state.finance.cash)}</div>
-          <button class="btn-danger" style="width:100%;" id="spin-btn">PUTAR (${rp(bet)})</button>
+          <div class="modal-body" style="text-align:center;font-size:12px;color:var(--text-muted);">Taruhan per putaran: ${rp(bet)} · Kas: ${rp(state.finance.cash)} · Sisa: ${Math.max(0, 3 - gambleUsed)}</div>
+          <button class="btn-danger" style="width:100%;" id="spin-btn" ${gambleUsed >= 3 ? 'disabled' : ''}>PUTAR (${rp(bet)})</button>
         </div>
       </div>`;
     root.querySelector('#m-close').addEventListener('click', closeTemp);
     root.querySelector('#spin-btn').addEventListener('click', () => {
+      if (getQuotaCount(state.quotas.act, 'gamble') >= 3) {
+        ctx.toast('Batas judi tahun ini sudah tercapai (3 dari 3).');
+        return;
+      }
       const spBet = spendMoney(state, 'Lainnya', 'Taruhan slot judi online', bet, { mandatory: false });
       if (!spBet.ok) { ctx.toast(spBet.msg); return; }
+      bumpQuota(state.quotas.act, 'gamble');
       const rng = getRng(state);
       const syms = ['cherry', 'lemon', 'diamond', 'seven', 'bell'];
       const win = rng.chance(0.24);
@@ -4216,7 +4230,7 @@ function renderActiveModalBody(root, state, ctx) {
       <div class="modal-backdrop">
         <div class="modal-box">
           <div class="modal-head"><div class="modal-title">AKHIRI KEHIDUPAN?</div></div>
-          <div class="modal-body">Karakter <strong>${state.char.name}</strong> akan dicatat di Arsip Pemakaman dengan gelar <em>Hidup Terhenti</em>.</div>
+          <div class="modal-body">Karakter <strong>${esc(state.char.name)}</strong> akan dicatat di Arsip Pemakaman dengan gelar <em>Hidup Terhenti</em>.</div>
           <div class="seg-row">
             <button class="btn-sec" id="m-cancel">Batal</button>
             <button class="btn-danger" id="m-ok">Ya, Akhiri</button>
@@ -4298,13 +4312,13 @@ function renderActiveModalBody(root, state, ctx) {
         <div class="modal-box">
           <div class="modal-head"><div class="modal-title">AKHIR HAYAT</div></div>
           <div class="panel-card" style="text-align:center;">
-            <div style="font-family:var(--font-pixel);font-size:15px;color:var(--accent);">${state.char.name}</div>
+            <div style="font-family:var(--font-pixel);font-size:15px;color:var(--accent);">${esc(state.char.name)}</div>
             <div style="font-size:12px;color:var(--text-muted);margin:4px 0;">Tutup usia pada umur ${state.char.age} tahun</div>
-            <div class="tag-pill pink" style="display:inline-block;margin:6px 0;">${modal.ribbon}</div>
-            <div style="font-size:12.5px;margin-top:6px;">Sebab: ${modal.cause}<br/>Kekayaan Akhir: ${rpFull(modal.netWorth)}</div>
+            <div class="tag-pill pink" style="display:inline-block;margin:6px 0;">${esc(modal.ribbon)}</div>
+            <div style="font-size:12.5px;margin-top:6px;">Sebab: ${esc(modal.cause)}<br/>Kekayaan Akhir: ${rpFull(modal.netWorth)}</div>
           </div>
           <div class="choice-stack">
-            ${children.map((ch) => `<button class="choice-btn" data-heir="${ch.id}">Lanjut Generasi sebagai ${ch.name} (${ch.age} th)</button>`).join('')}
+            ${children.map((ch) => `<button class="choice-btn" data-heir="${esc(ch.id)}">Lanjut Generasi sebagai ${esc(ch.name)} (${ch.age} th)</button>`).join('')}
             <button class="btn-primary" id="btn-newlife">Mulai Kehidupan Baru</button>
           </div>
         </div>

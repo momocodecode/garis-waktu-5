@@ -1,10 +1,10 @@
 // UI Menu HP Realistis Modular (Smartphone Modern)
-import { eraCost, rp, getSeason } from '../data/eras.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
-import { doodleIcon } from './doodle-icons.js?v=v15';
+import { eraCost, rp, getSeason } from '../data/eras.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
+import { doodleIcon } from './doodle-icons.js?v=v45';
 import {
   FOOD_DELIVERY_MENU, RIDE_OPTIONS, PHONE_WALLPAPERS, getOnlineShopCatalogForYear
-} from '../data/phone-apps-data.js?v=v18';
+} from '../data/phone-apps-data.js?v=v45';
 import {
   ensurePhoneState,
   getPhoneAccessStatus,
@@ -26,13 +26,13 @@ import {
   getLokerListings,
   getFoodDeliveryBrand,
   pickAffordablePhonePayMethod
-} from '../engine/phone-engine.js?v=v18';
-import { getBankTxLog } from '../engine/finance-engine.js?v=v13';
-import { ensureCreditState, takeLoanProduct, payLoanInstallment } from '../engine/credit-pinjol-engine.js?v=v13';
-import { getSlikMeta, isModernSmartphoneMeta } from '../data/assets-shop-data.js?v=v13';
-import { getAbroadVisaLabel } from '../data/abroad-jobs-data.js?v=v13';
-import { initiateJobApplication } from '../engine/career-assets-engine.js?v=v13';
-import { renderPhoneSocialOrUtilityView } from './phone-social-views.js?v=v31';
+} from '../engine/phone-engine.js?v=v45';
+import { getBankTxLog } from '../engine/finance-engine.js?v=v45';
+import { ensureCreditState, takeLoanProduct, payLoanInstallment } from '../engine/credit-pinjol-engine.js?v=v45';
+import { getSlikMeta, isModernSmartphoneMeta } from '../data/assets-shop-data.js?v=v45';
+import { getAbroadVisaLabel } from '../data/abroad-jobs-data.js?v=v45';
+import { initiateJobApplication } from '../engine/career-assets-engine.js?v=v45';
+import { renderPhoneSocialOrUtilityView } from './phone-social-views.js?v=v45';
 
 function esc(val) {
   return String(val ?? '')

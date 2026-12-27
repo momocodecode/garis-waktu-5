@@ -1,7 +1,7 @@
 // Mesin Audio Web Audio API Sederhana (Tanpa file eksternal, 100% lokal)
 // Menyediakan efek suara kertas/stempel/pilihan + musik latar lembut pentatonis Nusantara.
 
-import { loadSettings } from '../engine/settings-engine.js?v=v15';
+import { loadSettings } from '../engine/settings-engine.js?v=v45';
 
 let audioCtx = null;
 let musicTimer = null;

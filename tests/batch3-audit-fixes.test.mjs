@@ -1,43 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { ensureYearLedger } from '../engine/finance-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { ensureYearLedger } from '../engine/finance-engine.js?v=v45';
 import {
   ensureFinanceState, openBankAccount, depositToBank, withdrawFromBank,
   processAnnualBankAccount, getLiquidFunds, getYearBreakdown
-} from '../engine/finance-engine.js?v=v13';
+} from '../engine/finance-engine.js?v=v45';
 import {
   ensureLicenseState, issueKtp, startSimExam
-} from '../engine/license-engine.js?v=v13';
+} from '../engine/license-engine.js?v=v45';
 import {
   ensureWniAdultState, isKrisEraActive, processAnnualBpjs,
   resolveDtsenMisclassification, claimJhtBalance, accrueAnnualJht,
   syncSocialMediaState, isFormalJobForBpjsTk, canApplyFlpp
-} from '../engine/wni-adult-engine.js?v=v13';
+} from '../engine/wni-adult-engine.js?v=v45';
 import {
   ensureCreditState, canApproveOfficialCredit, takeLoanProduct,
   processAnnualLoansAndCredit
-} from '../engine/credit-pinjol-engine.js?v=v13';
+} from '../engine/credit-pinjol-engine.js?v=v45';
 import {
   buyShopItem, toggleRentProperty, payPropertyPbb, buyVipPerk,
   cookRecipe, createSocialAccount, postSocialContent, monetizeSocial
-} from '../engine/assets-shop-engine.js?v=v13';
+} from '../engine/assets-shop-engine.js?v=v45';
 import {
   initiateJobApplication, finalizeJobApplication, workAction,
   interactCoworker, firePlayer, begJobBack, sellVehicle,
   tradeGold, investMoney
-} from '../engine/career-assets-engine.js?v=v13';
-import { evaluateLifestyleDecay } from '../engine/lifestyle-decay.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
+} from '../engine/career-assets-engine.js?v=v45';
+import { evaluateLifestyleDecay } from '../engine/lifestyle-decay.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
 
-function makeChar({ birthYear = 2000, age = 26, cash = 20_000_000, bpjs = 'mandiri_aktif', strata = 'menengah' } = {}) {
+function makeChar({ birthYear = 2000, age = 26, cash = 20_000_000, bpjs = 'mandiri_aktif', strata = 'menengah', seed = 20260411 } = {}) {
   const s = createNewGame({
     name: 'Raka Pratama',
     gender: 'L',
     birthYear,
     cityId: 'jakarta',
     religion: 'Islam',
-    mode: 'santai'
+    mode: 'santai',
+    seed
   });
   s.char.age = age;
   s.char.strata = strata;
@@ -330,7 +331,10 @@ test('Batch 3 (pendukung): KRIS 2026 tahunan, menunggak BPJS, bond_penalty, dorm
   assert.equal(tradeGold(sInv, 1).ok, true);
 
   // Karier: luar negeri diblokir untuk kerja domestik, auto NPWP Coretax & ppu, fire/begJobBack simpan kontrak/bpjs
-  const sJob = makeChar({ birthYear: 1998, age: 28, cash: 5_000_000, bpjs: 'mandiri_aktif' });
+  const sJob = makeChar({ birthYear: 1998, age: 28, cash: 5_000_000, bpjs: 'mandiri_aktif', seed: 20260412 });
+  sJob.char.stats.kecerdasan = 92;
+  sJob.char.stats.penampilan = 88;
+  sJob.char.hidden.disiplin = 92;
   sJob.char.licenses.ktp = true;
   sJob.char.licenses.npwp = false;
   sJob.char.country = 'Singapura';
@@ -339,7 +343,7 @@ test('Batch 3 (pendukung): KRIS 2026 tahunan, menunggak BPJS, bond_penalty, dorm
   assert.equal(isFormalJobForBpjsTk({ jobId: 'admin_swasta', sector: 'korporat', title: 'Staf Administrasi', salary: 5_000_000 }), true);
   assert.equal(isFormalJobForBpjsTk({ jobId: 'kasir', sector: 'kuliner', title: 'Kasir / Barista Ritel', salary: 3_500_000 }), false);
   const finRes = finalizeJobApplication(sJob, 'admin_swasta', true);
-  assert.ok(finRes);
+  assert.equal(finRes.ok, true);
   assert.equal(sJob.char.licenses.npwp, true);
   assert.equal(sJob.char.bpjsStatus, 'ppu');
   sJob.career.contractLeft = 2;

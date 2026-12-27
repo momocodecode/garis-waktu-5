@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js';
-import { getLifeStageInfo, renderPortraitSvg, classifyJournalMoment } from '../ui/polaroid-portrait.js';
-import { doodleIcon } from '../ui/doodle-icons.js';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { getLifeStageInfo, renderPortraitSvg, classifyJournalMoment } from '../ui/polaroid-portrait.js?v=v45';
+import { doodleIcon } from '../ui/doodle-icons.js?v=v45';
 
 test('getLifeStageInfo switches cover stage and Sekolah/Karir label accurately across life phases', () => {
   const s = createNewGame({ name: 'Rizky Pratama', gender: 'L', birthYear: 2002, cityId: 'madiun', seed: 101 });

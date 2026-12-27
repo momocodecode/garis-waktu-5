@@ -1,15 +1,15 @@
-import { eraCost, rp } from '../data/eras.js?v=v13';
+import { eraCost, rp } from '../data/eras.js?v=v45';
 import {
   ABROAD_FUNDING_CONSTANTS, TUITION_CONSTANTS, SCHOOL_SELECTION_CONSTANTS
-} from '../data/career-edu-config.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear, getParents, applyStatDelta, canParentsSupport } from './rules.js?v=v13';
-import { addIncome, spendMoney, ensureFinanceState, withdrawFromBank } from './finance-engine.js?v=v13';
-import { evaluateStudyAbroadParentApproval, getParentsSupportCapacity } from './funding.js?v=v13';
-import { grantTrait } from './causal-engine.js?v=v13';
-import { getCountryRule, computePostStudyVisa, computeStudyVisa } from '../data/visa-rules-data.js?v=v13';
-import { buildDependentVisaForPartner } from './partner-engine.js?v=v13';
+} from '../data/career-edu-config.js?v=v45';
+import { clamp, clampFloat, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear, getParents, applyStatDelta, canParentsSupport } from './rules.js?v=v45';
+import { addIncome, spendMoney, ensureFinanceState, withdrawFromBank } from './finance-engine.js?v=v45';
+import { evaluateStudyAbroadParentApproval, getParentsSupportCapacity } from './funding.js?v=v45';
+import { grantTrait } from './causal-engine.js?v=v45';
+import { getCountryRule, computePostStudyVisa, computeStudyVisa } from '../data/visa-rules-data.js?v=v45';
+import { buildDependentVisaForPartner } from './partner-engine.js?v=v45';
 
 export { buildDependentVisaForPartner };
 
@@ -217,7 +217,7 @@ function hasS1Degree(state) {
 function getAdultLiquidCash(state) {
   const cash = Math.max(0, Number(state?.finance?.cash || 0));
   const acc = state?.finance?.bankAccount;
-  const bank = ((state?.char?.age || 0) >= 17 && acc?.opened && acc.type === 'reguler')
+  const bank = ((state?.char?.age || 0) >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant)
     ? Math.max(0, Number(acc.balance || 0))
     : 0;
   return cash + bank;
@@ -516,6 +516,14 @@ export function returnCharacterToIndonesia(state, opts = {}) {
     state.career.isMil = null;
     state.career.isPolitik = false;
     state.career.coworkers = [];
+    state.career.level = 0;
+    state.career.yearsAtLevel = 0;
+    state.career.archetype = null;
+    state.career.spCount = 0;
+    state.career.spKantor = 0;
+    state.career.pendingSituation = null;
+    state.career.pendingChallenge = null;
+    state.career.poachOffer = null;
   }
   if (state.char.bpjsStatus === 'nonaktif_ln') {
     state.char.bpjsStatus = state.char.bpjsStatusPrev || 'tidak_punya';
@@ -968,6 +976,10 @@ export function resolveTuitionArrearsChoice(state, choiceId, opts = {}) {
   }
 
   if (choiceId === 'relief_ukt') {
+    if (arr.reliefTried) {
+      return { ok: false, resolved: false, remaining: amount, msg: 'Pengajuan keringanan SPP/UKT sudah pernah diajukan untuk tagihan ini.' };
+    }
+    arr.reliefTried = true;
     const inst = edu.institusi || {};
     const base = inst.isAbroad
       ? TUITION_CONSTANTS.RELIEF_BASE_CHANCE_ABROAD
@@ -976,7 +988,7 @@ export function resolveTuitionArrearsChoice(state, choiceId, opts = {}) {
         : TUITION_CONSTANTS.RELIEF_BASE_CHANCE_SWASTA;
     const isPrasejahtera = ['miskin', 'menengah_bawah'].includes(state.char.strata);
     const hasOpenParent = getParents(state).some((p) => (p.openMinded ?? 50) >= 50 || (p.closeness ?? 50) >= 65);
-    const chance = clamp(base + (isPrasejahtera ? 0.2 : -0.1) + (hasOpenParent ? 0.08 : -0.05), 0.1, 0.95);
+    const chance = clampFloat(base + (isPrasejahtera ? 0.2 : -0.1) + (hasOpenParent ? 0.08 : -0.05), 0.1, 0.95);
     const approved = opts.forceSuccess !== undefined ? Boolean(opts.forceSuccess) : rng.chance(chance);
     if (approved) {
       const discount = isPrasejahtera ? 0.65 : TUITION_CONSTANTS.RELIEF_DISCOUNT_DEFAULT;
@@ -1039,9 +1051,15 @@ export function resolveTuitionArrearsChoice(state, choiceId, opts = {}) {
       addLog(state, `Aku melunasi sendiri tunggakan SPP/UKT sebesar ${rp(amount)}.`, { tone: 'good' });
       return { ok: true, resolved: true, msg: 'Tunggakan terlunasi dari dana pribadi.' };
     }
-    const hustle = eraCost(TUITION_CONSTANTS.SELF_PARTTIME_EARNING_YEARLY, year);
-    addIncome(state, 'Gaji', 'Usaha mandiri / kerja serabutan bayar SPP/UKT', hustle);
-    applyStatDelta(state, { stres: 10, kesehatan: -4 });
+    if (arr.selfEffortTried && !(opts.takeLoan && (state.char.age || 0) >= 18)) {
+      return { ok: false, resolved: false, remaining: amount, msg: 'Usaha kerja mandiri untuk tunggakan tahun ini sudah dilakukan.' };
+    }
+    if (!arr.selfEffortTried) {
+      arr.selfEffortTried = true;
+      const hustle = eraCost(TUITION_CONSTANTS.SELF_PARTTIME_EARNING_YEARLY, year);
+      addIncome(state, 'Gaji', 'Usaha mandiri / kerja serabutan bayar SPP/UKT', hustle);
+      applyStatDelta(state, { stres: 10, kesehatan: -4 });
+    }
     const nowCash = Math.max(0, state.finance.cash || 0);
     if (nowCash >= amount) {
       spendMoney(state, 'Pendidikan', 'Pelunasan mandiri tunggakan SPP/UKT', amount, { mandatory: true });
@@ -1113,6 +1131,9 @@ export function resolveTuitionArrearsChoice(state, choiceId, opts = {}) {
       edu._heldPromotion = null;
       if (Array.isArray(state.modalQueue)) {
         state.modalQueue = state.modalQueue.filter((m) => m.type !== 'edu_quiz');
+      }
+      if ((edu.region === 'ABROAD' || edu.institusi?.isAbroad) && (state.char.visa?.blockedAccountAmount || 0) > 0) {
+        refundBlockedAccount(state, 'Drop Out tunggakan kuliah');
       }
       applyStatDelta(state, { kebahagiaan: -14, stres: 10, repKeluarga: -12 });
       addLog(state, `Karena tunggakan SPP/UKT tidak teratasi setelah peringatan, aku resmi dijatuhi Drop Out dari ${edu.institusi?.name || edu.jenjangAktif}.`, { tone: 'bad' });

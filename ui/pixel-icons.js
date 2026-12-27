@@ -1,5 +1,5 @@
 // Wrapper kompatibilitas ikon — kini seluruh ikon menggunakan gaya coretan pulpen SVG (Album Kenangan).
-import { doodleIcon, DOODLE_KEYS } from './doodle-icons.js?v=v15';
+import { doodleIcon, DOODLE_KEYS } from './doodle-icons.js?v=v45';
 
 const KEY_SET = new Set(DOODLE_KEYS);
 

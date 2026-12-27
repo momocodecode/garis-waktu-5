@@ -5,14 +5,14 @@
 // - 1–3 kejadian acak setiap naik usia
 // - Rantai dampak tertunda dengan keterangan "Gara-gara keputusanmu di umur X..."
 
-import { PHASE_EVENTS_A } from '../data/phase-events-bank-a.js?v=v15';
-import { PHASE_EVENTS_B, CHAIN_FOLLOWUP_EVENTS } from '../data/phase-events-bank-b.js?v=v15';
-import { eraCost, rp, getCity } from '../data/eras.js?v=v13';
-import { currentYear, getParents, getPartner, applyStatDelta, snapshotMetrics, computeDeltaList, getNpcCallName } from './rules.js?v=v13';
-import { addIncome, spendMoney } from './finance-engine.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { recordDecisionTurnpoint, inferSignalsFromOutcome, addHabitSignals } from './causal-engine.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
+import { PHASE_EVENTS_A } from '../data/phase-events-bank-a.js?v=v45';
+import { PHASE_EVENTS_B, CHAIN_FOLLOWUP_EVENTS } from '../data/phase-events-bank-b.js?v=v45';
+import { eraCost, rp, getCity } from '../data/eras.js?v=v45';
+import { currentYear, getParents, getPartner, applyStatDelta, snapshotMetrics, computeDeltaList, getNpcCallName, isInPrison } from './rules.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney } from './finance-engine.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { recordDecisionTurnpoint, inferSignalsFromOutcome, addHabitSignals } from './causal-engine.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
 
 export const EVENT_PHASES = ['balita', 'sd', 'smp', 'sma', 'kuliah', 'dewasa', 'lansia'];
 export const PHASE_EVENT_COOLDOWN_YEARS = 5;
@@ -211,7 +211,7 @@ function hydrateEventView(state, evObj, chainMeta = null) {
  * 2. Lengkapi dari bank fase aktif dengan cooldown ketat 5 tahun & bobot kontekstual (uang/stat/sifat/relasi/flag)
  */
 export function pickAgeUpEvents(state, opts = {}) {
-  if (!state?.char?.alive) return [];
+  if (!state?.char?.alive || isInPrison(state)) return [];
   ensurePhaseEventState(state);
 
   const rng = getRng(state);
@@ -302,12 +302,20 @@ export function resolveAgeUpChoice(state, evView, choiceIdx) {
     applyStatDelta(state, raw.stats);
   }
 
-  // Terapkan perubahan uang (menggunakan addIncome / spendMoney yang sudah ada)
+  // Terapkan perubahan uang (gunakan spendLiquidMoney untuk usia dewasa + mandatory agar biaya benar-benar dipotong/dicatat utang)
   const scaledCash = choiceView.scaledCash || 0;
+  let paidViaNonCash = 0;
   if (scaledCash > 0) {
     addIncome(state, raw.cashCat || 'Lainnya', evView.title, scaledCash);
   } else if (scaledCash < 0) {
-    spendMoney(state, raw.cashCat || 'Lainnya', evView.title, Math.abs(scaledCash), { allowDebt: true });
+    const costAmt = Math.abs(scaledCash);
+    const bankBefore = Number(state.finance?.bankAccount?.balance || 0);
+    const spender = age >= 17 ? spendLiquidMoney : spendMoney;
+    const payRes = spender(state, raw.cashCat || 'Lainnya', evView.title, costAmt, { mandatory: true });
+    const bankAfter = Number(state.finance?.bankAccount?.balance || 0);
+    if (payRes?.ok && bankBefore > bankAfter) {
+      paidViaNonCash = bankBefore - bankAfter;
+    }
   }
 
   // Terapkan perubahan relasi
@@ -361,7 +369,7 @@ export function resolveAgeUpChoice(state, evView, choiceIdx) {
     tone: d.tone || (d.isBad ? 'bad' : 'good'),
     text: d.text || `${d.label} ${d.diff > 0 ? '+' : ''}${d.diff}`
   }));
-  const cashDiff = (state.finance?.cash ?? 0) - (beforeSnap?.cash ?? 0);
+  const cashDiff = ((state.finance?.cash ?? 0) - (beforeSnap?.cash ?? 0)) - paidViaNonCash;
   if (cashDiff !== 0) {
     deltas.push({
       label: 'Uang',
@@ -381,6 +389,7 @@ export function resolveAgeUpChoice(state, evView, choiceIdx) {
     tone: raw.tone || 'normal',
     originSummary: evView.isChain ? evView.originNote : undefined
   });
+  const originLogId = typeof logEntry === 'string' ? logEntry : (logEntry?.id || null);
 
   // Catat ke Riwayat Keputusan Profil & bentuk sinyal sifat secara alami
   const impactSummary = deltas.length
@@ -392,13 +401,13 @@ export function resolveAgeUpChoice(state, evView, choiceIdx) {
     choiceLabel: choiceView.label,
     age,
     year,
-    originId: logEntry?.id || null,
+    originId: originLogId,
     impact: evView.isChain && evView.originNote ? `${evView.originNote} ${impactSummary}` : impactSummary
   });
 
-  const habitSignals = inferSignalsFromOutcome(evView.title, choiceView.label, raw.stats || {});
+  const habitSignals = inferSignalsFromOutcome(evView.title, choiceView.label, raw);
   if (Object.keys(habitSignals).length > 0) {
-    addHabitSignals(state, habitSignals, { originId: logEntry?.id || null, age, year });
+    addHabitSignals(state, habitSignals, { originId: originLogId, age, year });
   }
 
   return {

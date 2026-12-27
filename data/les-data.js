@@ -31,16 +31,19 @@ export function getGenericCourseTierName(skill = 0) {
   return LES_CONSTANTS.GENERIC_TIERS[getLesTierIndex(skill)];
 }
 
+export const ACADEMIC_LES_CAT_IDS = ['bimbel', 'akademik_dasar'];
+export const SKILL_COURSE_CAT_IDS = ['bahasa', 'musik', 'seni', 'keterampilan', 'memasak', 'olahraga', 'bela_diri'];
+
 export const LES_CATEGORIES = [
-  { id: 'bimbel', name: 'Bimbel', ico: '📚', scheduleGroup: 'les' },
-  { id: 'akademik_dasar', name: 'Akademik Dasar', ico: '✏️', scheduleGroup: 'les' },
-  { id: 'bahasa', name: 'Bahasa', ico: '🌐', scheduleGroup: 'les' },
-  { id: 'musik', name: 'Musik', ico: '🎸', scheduleGroup: 'kursus' },
-  { id: 'seni', name: 'Seni', ico: '🎨', scheduleGroup: 'kursus' },
-  { id: 'keterampilan', name: 'Keterampilan', ico: '💻', scheduleGroup: 'kursus' },
-  { id: 'memasak', name: 'Kelas Memasak', ico: '👨‍🍳', scheduleGroup: 'kursus' },
-  { id: 'olahraga', name: 'Klub Olahraga', ico: '⚽', scheduleGroup: 'kursus' },
-  { id: 'bela_diri', name: 'Bela Diri', ico: '🥋', scheduleGroup: 'kursus' }
+  { id: 'bimbel', name: 'Bimbel', ico: '📚', scheduleGroup: 'les', domain: 'akademik' },
+  { id: 'akademik_dasar', name: 'Akademik Dasar', ico: '✏️', scheduleGroup: 'les', domain: 'akademik' },
+  { id: 'bahasa', name: 'Bahasa', ico: '🌐', scheduleGroup: 'kursus', domain: 'keahlian' },
+  { id: 'musik', name: 'Musik', ico: '🎸', scheduleGroup: 'kursus', domain: 'keahlian' },
+  { id: 'seni', name: 'Seni', ico: '🎨', scheduleGroup: 'kursus', domain: 'keahlian' },
+  { id: 'keterampilan', name: 'Keterampilan', ico: '💻', scheduleGroup: 'kursus', domain: 'keahlian' },
+  { id: 'memasak', name: 'Kelas Memasak', ico: '👨‍🍳', scheduleGroup: 'kursus', domain: 'keahlian' },
+  { id: 'olahraga', name: 'Klub Olahraga', ico: '⚽', scheduleGroup: 'kursus', domain: 'keahlian' },
+  { id: 'bela_diri', name: 'Bela Diri', ico: '🥋', scheduleGroup: 'kursus', domain: 'keahlian' }
 ];
 
 // 2C.2 Bimbel (semua harga per tahun dalam Rupiah)

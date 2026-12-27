@@ -7,21 +7,21 @@ import {
   getCampusTierRule, getMajorAdmissionRule, getCrossTrackPenalty,
   computeMandiriIpiCost, getKedinasanRule, getAbroadAdmissionRule,
   TKA_QUIZ_BANK, UTBK_QUIZ_BANK
-} from '../data/admission-rules-data.js?v=v33';
-import { LES_CATALOG, MAJORS, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v13';
-import { eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear } from './rules.js?v=v13';
-import { evaluateMandiriAbroadGates, getAbroadLivingCostYearly } from './abroad-engine.js?v=v13';
+} from '../data/admission-rules-data.js?v=v45';
+import { LES_CATALOG, MAJORS, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v45';
+import { eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear } from './rules.js?v=v45';
+import { evaluateMandiriAbroadGates, getAbroadLivingCostYearly } from './abroad-engine.js?v=v45';
 import {
   isSchoolAtOriginCity, resolveSchoolCityId, computeHousingCostYearly,
   evaluateOutOfCityParentConsent
-} from './student-housing-engine.js?v=v13';
+} from './student-housing-engine.js?v=v45';
 import {
   getSchoolsForLevel, evaluateSchoolAdmission, enrollInstitution,
   startGapYear, getFamilyYearlyEduBudget, ensureEduState
-} from './education-engine.js?v=v13';
+} from './education-engine.js?v=v45';
 
 function normalCdf(z) {
   const sign = z < 0 ? -1 : 1;

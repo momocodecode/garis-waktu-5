@@ -2,54 +2,55 @@ import {
   SCHOOLS_SD, SCHOOLS_SMP, SCHOOLS_SMA, UNIVERSITIES, MAJORS, getAllowedMajorsForUniversity,
   LES_CATALOG, EKSKUL_CATALOG, EKSKUL_LEVEL_TIERS, LEGACY_EKSKUL_ID_MAP, getEkskulLevelMeta,
   CLIQUES, OLYMPIAD_BRANCHES, QUIZ_BANK, REPORT_SUBJECTS, GRAD_PROGRAMS
-} from '../data/education-data.js?v=v13';
+} from '../data/education-data.js?v=v45';
 import {
   RAPOR_CONSTANTS, EXAM_CONSTANTS, OLYMPIAD_CONSTANTS, SCHOOL_SELECTION_CONSTANTS
-} from '../data/career-edu-config.js?v=v13';
-import { getParentsSupportCapacity } from './funding.js?v=v13';
-import { getEraInfo, eraCost, rp, getCity } from '../data/eras.js?v=v13';
-import { mergeWithNationalSchools } from '../data/schools-national-data.js?v=v13';
+} from '../data/career-edu-config.js?v=v45';
+import { getParentsSupportCapacity } from './funding.js?v=v45';
+import { getEraInfo, eraCost, rp, getCity } from '../data/eras.js?v=v45';
+import { mergeWithNationalSchools } from '../data/schools-national-data.js?v=v45';
 import {
   isSchoolAtOriginCity, evaluateOutOfCityParentConsent,
   computeHousingCostYearly, applyStudentHousingOnEnroll, clearStudentHousingOnLeave,
   resolveSchoolCityId
-} from './student-housing-engine.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
-import { currentYear, getQuotaCount, bumpQuota, canParentsSupport, applyStatDelta, buildParentRefusal, removeIllness, reconcileSharedNpcs } from './rules.js?v=v13';
-import { markActivityDone } from './lifestyle-decay.js?v=v13';
-import { processPayment } from './funding.js?v=v13';
-import { addIncome, spendMoney, spendLiquidMoney, coverShortfallFromAdultBank } from './finance-engine.js?v=v13';
+} from './student-housing-engine.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
+import { currentYear, getQuotaCount, bumpQuota, canParentsSupport, applyStatDelta, buildParentRefusal, removeIllness, reconcileSharedNpcs } from './rules.js?v=v45';
+import { markActivityDone } from './lifestyle-decay.js?v=v45';
+import { processPayment } from './funding.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
 import {
   normalizeCountryName, normalizeDegreeRank, getDegreeTitleSpec, formatNameWithTitles,
   hasDegreeLevel, hasMajorInHistory, hasProfessionCredential, hasAdaptation,
   getEffectiveDegreeHistory, evaluateGradProgramRules, ADAPTATION_CATALOG,
   ADAPTATION_QUIZ_BANK, getMajorRumpun
-} from '../data/degree-career-rules.js?v=v34';
-import { createNpc } from './state.js?v=v13';
-import { SUBJECT_QUIZ_BANK, resolveQuizSubjectKey, getAllowedGradesForEdu } from '../data/subject-quiz-bank.js?v=v13';
-import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v13';
-import { OLYMPIAD_STAGES, OLYMPIAD_LIST, normalizeOlympiadLevel } from '../data/olympiad-data.js?v=v13';
-import { getWeeklySummary } from './schedule-engine.js?v=v13';
-import { hasActiveScheduleGroup } from './les-engine.js?v=v13';
-import { getActiveTraitEffects, grantTrait } from './causal-engine.js?v=v13';
-import { getIqProfile } from './quiz-assist.js?v=v13';
-import { getCrossSectionModifiers, resolvePendingDealsOnReportCard } from './systemic-logic.js?v=v13';
+} from '../data/degree-career-rules.js?v=v45';
+import { createNpc } from './state.js?v=v45';
+import { SUBJECT_QUIZ_BANK, resolveQuizSubjectKey, getAllowedGradesForEdu } from '../data/subject-quiz-bank.js?v=v45';
+import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v45';
+import { OLYMPIAD_STAGES, OLYMPIAD_LIST, normalizeOlympiadLevel } from '../data/olympiad-data.js?v=v45';
+import { getWeeklySummary } from './schedule-engine.js?v=v45';
+import { hasActiveScheduleGroup } from './les-engine.js?v=v45';
+import { getActiveTraitEffects, grantTrait } from './causal-engine.js?v=v45';
+import { getIqProfile } from './quiz-assist.js?v=v45';
+import { getCrossSectionModifiers, resolvePendingDealsOnReportCard } from './systemic-logic.js?v=v45';
+import { ensureFitnessState } from './fitness-engine.js?v=v45';
 import {
   ensureAbroadEduFields, evaluateAbroadTrackEligibility, evaluateMandiriAbroadGates,
   getAbroadLivingCostYearly, relocateCharacterAbroad, resolveBondRuleForTrack,
   depositBlockedAccount, refundBlockedAccount
-} from './abroad-engine.js?v=v13';
-import { getCountryRule } from '../data/visa-rules-data.js?v=v13';
+} from './abroad-engine.js?v=v45';
+import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
 import {
   pickNameProfile, pickInternationalNameProfile, pickDiverseReligionForCity, getNameNickname
-} from '../data/names.js?v=v13';
+} from '../data/names.js?v=v45';
 import {
   YEARLY_STUDY_FOCUS, SD_CLASS_ROLES, CLASS_ROLES, UNI_CLASS_ROLES, getYearlyFocusMeta, setYearlyFocus,
   computeRealisticClassSize, getTeacherReportInfluence, buildTeacherComment,
   buildRankAndRival, computeGpaStanding, buildReportBadges,
   buildParentReportMoment, resolveReportParentChoice, applyReportRemedial
-} from './report-card-engine.js?v=v13';
+} from './report-card-engine.js?v=v45';
 
 export {
   YEARLY_STUDY_FOCUS, SD_CLASS_ROLES, CLASS_ROLES, UNI_CLASS_ROLES, getYearlyFocusMeta, setYearlyFocus,
@@ -318,6 +319,14 @@ export function actionStudyHard(state) {
 }
 
 export function completeStudyMiniGame(state, won, gameLabel) {
+  if (!state?.edu || !['aktif_sekolah', 'aktif_kuliah'].includes(state.edu.statusAktif)) {
+    return { ok: false, msg: 'Sedang tidak menempuh pendidikan aktif.' };
+  }
+  if (!state.quotas) state.quotas = {};
+  if (!state.quotas.edu) state.quotas.edu = {};
+  if (getQuotaCount(state.quotas.edu, 'belajarGiat') >= 2) {
+    return { ok: false, msg: 'Kuota belajar giat tahun ini sudah habis (maksimal 2 kali/tahun).' };
+  }
   bumpQuota(state.quotas.edu, 'belajarGiat');
   markActivityDone(state, 'studyOrRead');
   const mult = getTalentMultiplier(state, 'logika');
@@ -747,7 +756,18 @@ export function actionTrainEkskul(state, ekskulId) {
     if ((nextMeta.level >= 3 || (klub.tahunAktif >= 2 && klub.performa >= 70)) && klub.careerBonus && !state.edu.riwayatEkskul.includes(klub.careerBonus)) {
       state.edu.riwayatEkskul.push(klub.careerBonus);
     }
-    if (klub.cat === 'olahraga') markActivityDone(state, 'exercise');
+    if (klub.cat === 'olahraga') {
+      markActivityDone(state, 'exercise');
+      const ekskulToClub = { futsal: 'futsal', basket: 'basket', bulutangkis: 'bulu_tangkis' };
+      const syncedClubId = ekskulToClub[mappedId];
+      if (syncedClubId) {
+        const fit = ensureFitnessState(state);
+        const rec = fit.clubs[syncedClubId] || { skill: 0, sessions: 0, joinedAge: state.char.age || 0, lastPaidAge: null, regionAchieved: false };
+        rec.skill = clamp((Number(rec.skill) || 0) + Math.max(3, Math.round(4 * mult)), 0, 100);
+        rec.sessions = (Number(rec.sessions) || 0) + 1;
+        fit.clubs[syncedClubId] = rec;
+      }
+    }
     markActivityDone(state, 'social');
     return {
       ok: true,
@@ -1807,11 +1827,23 @@ export function enrollInstitution(state, level, instId, majorId = null, trackId 
     }
   }
 
-  const totalUpfrontNeed = year1MandiriAbroadNeed + ipiSelfNeed + optionalHousingCharge;
-  if (shouldChargeFees && totalUpfrontNeed > 0 && totalLiquidNow < totalUpfrontNeed) {
+  const instRule = isAbroadInst ? getCountryRule(inst.country) : null;
+  const needsBlockedAccount = Boolean(
+    isAbroadInst
+    && instRule?.blockedAccountCost > 0
+    && !pickedTrack?.coversLiving
+    && !opts?.freeTuition
+    && !opts?.bypassBlockedAccount
+  );
+  const blockedAccountNeed = needsBlockedAccount ? Math.max(0, Math.round(instRule.blockedAccountCost || 0)) : 0;
+
+  const totalUpfrontNeed = year1MandiriAbroadNeed + ipiSelfNeed + optionalHousingCharge + blockedAccountNeed;
+  if ((shouldChargeFees || needsBlockedAccount) && totalUpfrontNeed > 0 && totalLiquidNow < totalUpfrontNeed) {
     return {
       ok: false,
-      msg: `Dana tidak cukup untuk biaya masuk${ipiSelfNeed > 0 ? ' & Uang Pangkal (IPI)' : ''} tahun ke-1 (butuh ${rp(totalUpfrontNeed)}, saldo ${rp(totalLiquidNow)}).`
+      msg: needsBlockedAccount
+        ? `Dana likuid (tunai + bank) tidak cukup untuk biaya masuk & deposit Blocked Account ${instRule.name} (butuh ${rp(totalUpfrontNeed)}, saldo ${rp(totalLiquidNow)}).`
+        : `Dana tidak cukup untuk biaya masuk${ipiSelfNeed > 0 ? ' & Uang Pangkal (IPI)' : ''} tahun ke-1 (butuh ${rp(totalUpfrontNeed)}, saldo ${rp(totalLiquidNow)}).`
     };
   }
 
@@ -1847,17 +1879,13 @@ export function enrollInstitution(state, level, instId, majorId = null, trackId 
   }
 
   // Lock #4: Deposit Blocked Account (Sperrkonto) Jerman untuk jalur mandiri tanpa beasiswa biaya hidup penuh
-  const instRule = isAbroadInst ? getCountryRule(inst.country) : null;
-  const needsBlockedAccount = Boolean(
-    isAbroadInst
-    && instRule?.blockedAccountCost > 0
-    && !pickedTrack?.coversLiving
-    && !opts?.freeTuition
-    && !opts?.bypassBlockedAccount
-  );
   if (needsBlockedAccount) {
     const dep = depositBlockedAccount(state, instRule.blockedAccountCost, instRule.name);
-    if (!dep.ok) return dep;
+    if (!dep.ok) {
+      if (year1MandiriAbroadNeed > 0) addIncome(state, 'Pendidikan', `Pengembalian biaya masuk ${inst.name} (Blocked Account gagal)`, year1MandiriAbroadNeed);
+      if (ipiSelfNeed > 0) addIncome(state, 'Pendidikan', `Pengembalian IPI ${inst.name} (Blocked Account gagal)`, ipiSelfNeed);
+      return dep;
+    }
   }
 
   // Simpan metadata pendanaan, region, dan aturan ikatan dinas
@@ -2313,29 +2341,47 @@ export function enrollGradProgram(state, programId, { trackId = null, studyMode 
   const keepJob = Boolean(state.career?.jobId) && mode === 'kelas_malam' && !isAbroadInst;
   const dur = Math.max(1, Number(prog.durationYears || 2));
 
-  // Lock-in #3: Multi-balance pembayaran via spendLiquidMoney (tunai + rekening bank/ATM/M-Banking, anti-minus)
-  if (!freeViaTrack) {
-    const year1Need = prog.annualCost + (isAbroadInst ? prog.livingYearly : 0);
-    if (isAbroadInst) {
-      const gates = evaluateMandiriAbroadGates(state, prog, year);
-      if (!gates.ok) return { ok: false, msg: gates.reason || 'Dana atau restu orang tua belum mencukupi.' };
-    }
-    if (year1Need > 0) {
-      const sp = spendLiquidMoney(state, 'Pendidikan', `Biaya masuk ${prog.name}`, year1Need, { mandatory: false });
-      if (!sp.ok) return sp;
-    }
-  }
-
-  // Deposit Blocked Account Jerman untuk jalur mandiri tanpa beasiswa hidup penuh
+  // Pra-validasi atomik total biaya tahun ke-1 + Deposit Blocked Account Jerman sebelum memotong saldo
   const instRule = isAbroadInst ? getCountryRule(prog.country) : null;
   const needsBlockedAccount = Boolean(
     isAbroadInst
     && instRule?.blockedAccountCost > 0
     && !pickedTrack?.coversLiving
   );
+  const blockedNeed = needsBlockedAccount ? Math.max(0, Math.round(instRule.blockedAccountCost || 0)) : 0;
+  const year1Need = !freeViaTrack ? (prog.annualCost + (isAbroadInst ? prog.livingYearly : 0)) : 0;
+
+  if (!freeViaTrack && isAbroadInst) {
+    const gates = evaluateMandiriAbroadGates(state, prog, year);
+    if (!gates.ok) return { ok: false, msg: gates.reason || 'Dana atau restu orang tua belum mencukupi.' };
+  }
+
+  if (year1Need + blockedNeed > 0) {
+    const bankAvail = (Number(state.char?.age || 0) >= 17 && state.finance?.bankAccount?.opened && state.finance.bankAccount.type === 'reguler' && !state.finance.bankAccount.dormant)
+      ? Math.max(0, Math.round(state.finance.bankAccount.balance || 0))
+      : 0;
+    const liquidAvail = Math.max(0, Math.round(state.finance?.cash || 0)) + bankAvail;
+    if (liquidAvail < year1Need + blockedNeed) {
+      return {
+        ok: false,
+        msg: needsBlockedAccount
+          ? `Dana likuid (tunai + bank) kurang untuk biaya masuk & deposit Blocked Account ${instRule.name} (butuh ${rp(year1Need + blockedNeed)}, saldo ${rp(liquidAvail)}).`
+          : `Dana likuid (tunai + bank) tidak cukup untuk biaya masuk ${prog.name} (butuh ${rp(year1Need)}, saldo ${rp(liquidAvail)}).`
+      };
+    }
+  }
+
+  if (year1Need > 0) {
+    const sp = spendLiquidMoney(state, 'Pendidikan', `Biaya masuk ${prog.name}`, year1Need, { mandatory: false });
+    if (!sp.ok) return sp;
+  }
+
   if (needsBlockedAccount) {
     const dep = depositBlockedAccount(state, instRule.blockedAccountCost, instRule.name);
-    if (!dep.ok) return dep;
+    if (!dep.ok) {
+      if (year1Need > 0) addIncome(state, 'Pendidikan', `Pengembalian biaya masuk ${prog.name} (Blocked Account gagal)`, year1Need);
+      return dep;
+    }
   }
 
   // Beasiswa S1 (KIP-Kuliah/Bidikmisi) tidak terbawa ke Profesi/S2/S3!
@@ -3288,7 +3334,7 @@ export function resolveQuizResult(state, isFinal, correct, total, subjectResults
     if (edu.statusAktif === 'aktif_sekolah' && (edu.nilaiRapor ?? 0) < 45) {
       addLog(state, `Nilai raporku di bawah ambang batas (${edu.nilaiRapor}). Aku harus tinggal kelas satu tahun lagi.`, { tone: 'bad' });
     } else if (edu.statusAktif === 'aktif_kuliah') {
-      const targetDur = Math.max(1, Number(edu.targetDurationYears) || getHigherEduDurationYears(edu.degreeLevel || 'S1', edu.institusi));
+      const targetDur = Math.max(1, Number(edu.targetDurationYears) || getHigherEduDurationYears(edu));
       const maxYears = targetDur + (SCHOOL_SELECTION_CONSTANTS.DEGREE_MAX_EXTRA_YEARS || 3);
       edu.studyYear = Math.max(1, Number(edu.studyYear) || 1) + 1;
       edu.kelasAtauSemester = (edu.studyYear - 1) * 2 + 1;
@@ -3335,7 +3381,7 @@ export function resolveQuizResult(state, isFinal, correct, total, subjectResults
         n.closeness = clamp((n.closeness ?? 60) - 6);
         n.respect = clamp((n.respect ?? 60) - 5);
         n.memories = n.memories || [];
-        n.memories.unshift(`Kecewa karena tidak lulus ujian akhir ${edu.jenjangAktif} (${year})`);
+        n.memories.unshift(`Kecewa karena tidak lulus ujian akhir ${edu.jenjangAktif} (Umur ${state.char?.age ?? 0} th)`);
       });
     state.modalQueue.unshift({ type: 'report_card', report: failReport, _slotKey: failReport.slotKey });
     addLog(state, `Aku hanya menjawab benar ${correct}/${total} pada ujian kelulusan ${edu.jenjangAktif} (minimal ${minPass}) sehingga harus mengulang. Rapor/KHS tetap diterbitkan dan keluarga merasa kecewa.`, { tone: 'bad' });

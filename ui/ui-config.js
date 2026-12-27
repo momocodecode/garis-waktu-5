@@ -9,3 +9,8 @@ export const UI_DEFAULTS = {
   ICON_GRID_SIZE: 12,
   MODAL_SINGLE_MODE: true
 };
+
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (ch) => ESC_MAP[ch]);
+}

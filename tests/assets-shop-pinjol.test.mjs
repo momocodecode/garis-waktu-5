@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { ACTIVITIES_32 } from '../data/activities-data.js?v=v13';
-import { SHOP_STORES } from '../data/assets-shop-data.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { ACTIVITIES_32 } from '../data/activities-data.js?v=v45';
+import { SHOP_STORES } from '../data/assets-shop-data.js?v=v45';
 import {
   ensureCreditState, takeLoanProduct, payLoanInstallment,
   restructureLoan, reportIllegalPinjol, processAnnualLoansAndCredit, resolveCreditIncident
-} from '../engine/credit-pinjol-engine.js?v=v13';
+} from '../engine/credit-pinjol-engine.js?v=v45';
 import {
   buyShopItem, serviceVehicle, sellVehicleItem,
   giftPossessionToNpc, buyPremiumAsset, toggleMuseumDisplay,
   cookRecipe, createSocialAccount, postSocialContent, processAnnualAssetsAndPremium
-} from '../engine/assets-shop-engine.js?v=v13';
-import { getFinanceSnapshot, openBankAccount } from '../engine/finance-engine.js?v=v13';
+} from '../engine/assets-shop-engine.js?v=v45';
+import { getFinanceSnapshot, openBankAccount } from '../engine/finance-engine.js?v=v45';
 
 function makeAdultState(overrides = {}) {
   const s = createNewGame({

@@ -1,36 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame, createNpc } from '../engine/state.js?v=v13';
-import { SeededRNG } from '../engine/rng.js?v=v13';
+import { createNewGame, createNpc } from '../engine/state.js?v=v45';
+import { SeededRNG } from '../engine/rng.js?v=v45';
 import {
   ensureWeeklySchedule,
   getWeeklySummary,
   setScheduleHours,
   applyWeeklyScheduleOnNewYear
-} from '../engine/schedule-engine.js?v=v13';
+} from '../engine/schedule-engine.js?v=v45';
 import {
   applyPartTimeJob,
   quitPartTimeJob,
   runFreelanceGig
-} from '../engine/career-assets-engine.js?v=v13';
+} from '../engine/career-assets-engine.js?v=v45';
 import {
   getNpcInteractionMenu,
   performUniversalRelAction,
   performRoleRelAction
-} from '../engine/relationship-engine.js?v=v13';
+} from '../engine/relationship-engine.js?v=v45';
 import {
   getCrossSectionModifiers,
   evaluateRelationshipNeglect,
   evaluateSocialCircleDynamics,
   getYearsSinceContact
-} from '../engine/systemic-logic.js?v=v13';
+} from '../engine/systemic-logic.js?v=v45';
 import {
   computeStudyMultiplier,
   generateReportCard
-} from '../engine/education-engine.js?v=v13';
-import { canParentsSupport } from '../engine/rules.js?v=v13';
-import { TEEN_JOBS, FREELANCE_GIGS } from '../data/career-assets-data.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
+import { canParentsSupport } from '../engine/rules.js?v=v45';
+import { TEEN_JOBS, FREELANCE_GIGS } from '../data/career-assets-data.js?v=v45';
 
 function makeStudentState(age = 13, opts = {}) {
   const state = createNewGame({

@@ -4,7 +4,7 @@ import {
   ABROAD_COUNTRIES,
   getCountryRule,
   getVisaCategoryBadge
-} from './visa-rules-data.js?v=v13';
+} from './visa-rules-data.js?v=v45';
 
 export const ABROAD_SECTORS = [
   { id: 'semua', label: 'Semua' },

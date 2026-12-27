@@ -1,22 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { migrateState } from '../engine/storage.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { migrateState } from '../engine/storage.js?v=v45';
 import {
   isInPrison, applyPrisonConsequences, normalizeIllnesses,
   hasIllness, addIllness, removeIllness, getIllnessNames,
   reconcileSharedNpcs, currentYear
-} from '../engine/rules.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { popDueDelayedEvents, getStoryEventView, resolveStoryChoice } from '../engine/events-engine.js?v=v13';
-import { resolvePendingDealsOnReportCard } from '../engine/systemic-logic.js?v=v13';
-import { checkAnnualTilang } from '../engine/license-engine.js?v=v13';
-import { buyShopItem, driveVehicle, serviceVehicle, bidAuctionItem } from '../engine/assets-shop-engine.js?v=v13';
-import { runActivityOption, PRISON_ACTIONS, runPrisonAction } from '../engine/activity-engine.js?v=v13';
-import { performRoleRelAction, performUniversalRelAction } from '../engine/relationship-engine.js?v=v13';
-import { getCompactStatItems } from '../ui/sticky-bar.js?v=v15';
-import { CITIES } from '../data/eras.js?v=v13';
+} from '../engine/rules.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { popDueDelayedEvents, getStoryEventView, resolveStoryChoice } from '../engine/events-engine.js?v=v45';
+import { resolvePendingDealsOnReportCard } from '../engine/systemic-logic.js?v=v45';
+import { checkAnnualTilang } from '../engine/license-engine.js?v=v45';
+import { buyShopItem, driveVehicle, serviceVehicle, bidAuctionItem } from '../engine/assets-shop-engine.js?v=v45';
+import { runActivityOption, PRISON_ACTIONS, runPrisonAction } from '../engine/activity-engine.js?v=v45';
+import { performRoleRelAction, performUniversalRelAction } from '../engine/relationship-engine.js?v=v45';
+import { getCompactStatItems } from '../ui/sticky-bar.js?v=v45';
+import { CITIES } from '../data/eras.js?v=v45';
 
 function makeState(opts = {}) {
   return createNewGame({

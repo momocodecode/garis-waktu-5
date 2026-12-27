@@ -1,12 +1,12 @@
-import { SCHEDULE_CONSTANTS, SCHEDULE_CATEGORIES, SCHEDULE_ACTIVITIES } from '../data/schedule-data.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { applyStatDelta } from './rules.js?v=v13';
-import { hasActiveScheduleGroup, getActiveKursusTargets, getActiveLesEntries, addSkillScore, getSkillTierLabel } from './les-engine.js?v=v13';
-import { markActivityDone } from './lifestyle-decay.js?v=v13';
-import { spendMoney } from './finance-engine.js?v=v13';
-import { getSideJobWeeklyHours } from './systemic-logic.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
+import { SCHEDULE_CONSTANTS, SCHEDULE_CATEGORIES, SCHEDULE_ACTIVITIES } from '../data/schedule-data.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { applyStatDelta } from './rules.js?v=v45';
+import { hasActiveScheduleGroup, getActiveKursusTargets, getActiveLesEntries, addSkillScore, getSkillTierLabel } from './les-engine.js?v=v45';
+import { markActivityDone } from './lifestyle-decay.js?v=v45';
+import { spendMoney } from './finance-engine.js?v=v45';
+import { getSideJobWeeklyHours } from './systemic-logic.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
 
 const LANG_LABEL_MAP = {
   inggris: 'Bahasa Inggris',

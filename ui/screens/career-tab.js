@@ -1,30 +1,32 @@
 import {
   CAREER_SECTORS, ADULT_JOBS, STATE_TRACKS, TEEN_JOBS,
   FREELANCE_GIGS, BUSINESS_CATALOG, CERTIFICATIONS
-} from '../../data/career-assets-data.js?v=v13';
+} from '../../data/career-assets-data.js?v=v45';
 import {
   ABROAD_SECTORS, ABROAD_JOBS, getAbroadEconomyProfile, getAbroadVisaLabel, checkAbroadLanguageReq
-} from '../../data/abroad-jobs-data.js?v=v13';
+} from '../../data/abroad-jobs-data.js?v=v45';
 import {
   ensureAbroadEduFields, isCharacterAbroad, canUpgradeToPermanentResident,
   upgradeToPermanentResident, returnCharacterToIndonesia,
   startAusbildungGermany, startWhvAustralia, extendWhvAustralia
-} from '../../engine/abroad-engine.js?v=v13';
-import { getCountryRule, getVisaCategoryBadge } from '../../data/visa-rules-data.js?v=v13';
-import { eraCost, rp } from '../../data/eras.js?v=v13';
-import { currentYear } from '../../engine/rules.js?v=v13';
+} from '../../engine/abroad-engine.js?v=v45';
+import { getCountryRule, getVisaCategoryBadge } from '../../data/visa-rules-data.js?v=v45';
+import { eraCost, rp } from '../../data/eras.js?v=v45';
+import { currentYear } from '../../engine/rules.js?v=v45';
 import {
   getCareerStatusLabel, initiateJobApplication, applyPartTimeJob, quitPartTimeJob,
   initiatePromotion, workAction, takeCertification, enterH1bLottery,
   openBusiness, withdrawBusinessCash, injectBusinessCapital, closeBusiness,
   evaluateJobAcademicEligibility
-} from '../../engine/career-assets-engine.js?v=v13';
+} from '../../engine/career-assets-engine.js?v=v45';
 import {
   FREELANCE_ACADEMIC_RULES, BUSINESS_DEGREE_BONUSES, hasMajorInHistory, hasDegreeLevel, hasProfessionCredential
-} from '../../data/degree-career-rules.js?v=v34';
-import { drawPixelAvatar } from '../pixel-avatar.js?v=v13';
-import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v13';
-import { iconFor, pxIcon } from '../pixel-icons.js?v=v13';
+} from '../../data/degree-career-rules.js?v=v45';
+import { drawPixelAvatar } from '../pixel-avatar.js?v=v45';
+import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
+import { iconFor, pxIcon } from '../pixel-icons.js?v=v45';
+import { renderWorkDashboard } from '../work-dashboard.js?v=v45';
+import { ensureWorkProgressionState } from '../../engine/work-events-engine.js?v=v45';
 
 function barColor(v, invert = false) {
   if (invert) return v >= 75 ? 'var(--stat-red)' : v >= 45 ? 'var(--stat-amber)' : 'var(--stat-green)';
@@ -49,11 +51,16 @@ export function renderCareerPanel(el, state, ctx) {
   }
 
   ensureAbroadEduFields(state);
+  ensureWorkProgressionState(state);
   const abroadNow = isCharacterAbroad(state);
   const econ = abroadNow ? getAbroadEconomyProfile(state.char.country) : null;
   const prCheck = abroadNow ? canUpgradeToPermanentResident(state) : { ok: false, reason: '' };
   if (abroadNow && ctx.jobSub === 'negara') ctx.jobSub = 'bursa';
 
+  if (ctx.jobSub === 'kantor') {
+    ctx.jobSub = c.jobId ? 'aktif' : 'bursa';
+    ctx.workSub = 'lingkaran';
+  }
   if (!ctx.jobSub) {
     ctx.jobSub = age < 18 ? 'sidejob' : (c.jobId ? 'aktif' : 'bursa');
   }
@@ -132,12 +139,12 @@ export function renderCareerPanel(el, state, ctx) {
       ${c.jobId ? `
         <div class="kv-grid" style="margin-top:8px;">
           <div class="kv-box">
-            <div class="kv-k">Performa Kerja</div>
-            <div class="mini-bar"><div class="mini-fill" style="width:${c.performance}%;background:${barColor(c.performance)};"></div></div>
+            <div class="kv-k">Capaian Kerja</div>
+            <div class="mini-bar"><div class="mini-fill" style="width:${c.capaian ?? c.performance}%;background:${barColor(c.capaian ?? c.performance)};"></div></div>
           </div>
           <div class="kv-box">
-            <div class="kv-k">Reputasi Kantor / Stres</div>
-            <div class="kv-v">${state.char.reputation.sekolahKantor}% / ${state.char.hidden.stres}%</div>
+            <div class="kv-k">Portofolio Industri · Stres</div>
+            <div class="kv-v">${c.industryReputation || 0} Poin · ${state.char.hidden.stres}%</div>
           </div>
         </div>
       ` : ''}
@@ -145,9 +152,8 @@ export function renderCareerPanel(el, state, ctx) {
 
     <div class="chip-row">
       ${age >= 18 && c.jobId ? `<button class="chip-btn ${ctx.jobSub === 'aktif' ? 'active' : ''}" data-jsub="aktif">Pekerjaan Aktif</button>` : ''}
-      ${age >= 18 && c.jobId ? `<button class="chip-btn ${ctx.jobSub === 'kantor' ? 'active' : ''}" data-jsub="kantor">Bos & Rekan</button>` : ''}
       ${age >= 18 ? `<button class="chip-btn ${ctx.jobSub === 'bursa' ? 'active' : ''}" data-jsub="bursa">${abroadNow ? 'Bursa Kerja LN' : 'Bursa Kerja'}</button>` : ''}
-      ${age >= 18 && !abroadNow ? `<button class="chip-btn ${ctx.jobSub === 'negara' ? 'active' : ''}" data-jsub="negara">ASN / TNI / Politik</button>` : ''}
+      ${age >= 18 && !abroadNow ? `<button class="chip-btn ${ctx.jobSub === 'negara' ? 'active' : ''}" data-jsub="negara">ASN TNI Politik</button>` : ''}
       <button class="chip-btn ${ctx.jobSub === 'sidejob' ? 'active' : ''}" data-jsub="sidejob">Kerja Sampingan</button>
       <button class="chip-btn ${ctx.jobSub === 'freelance' ? 'active' : ''}" data-jsub="freelance">Freelancer</button>
       ${age >= 18 ? `<button class="chip-btn ${ctx.jobSub === 'diklat' ? 'active' : ''}" data-jsub="diklat">Pelatihan</button>` : ''}
@@ -236,113 +242,7 @@ export function renderCareerPanel(el, state, ctx) {
   const body = el.querySelector('#career-body');
 
   if (ctx.jobSub === 'aktif' && c.jobId) {
-    const nextLvl = c.ladder?.[c.levelIndex + 1] || 'Jabatan Puncak';
-    body.innerHTML = `
-      <div class="menu-list">
-        <button class="menu-row" data-wact="overtime">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('bolt', 16)}</span><span class="menu-label">Kerja Lebih Giat / Lembur</span></div>
-          <span class="chev">${pxIcon('chev', 12)}</span>
-        </button>
-        <button class="menu-row" id="btn-promo">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('chart', 16)}</span><span class="menu-label">Ajukan Promosi (${nextLvl})</span></div>
-          <span class="chev">${pxIcon('chev', 12)}</span>
-        </button>
-        <button class="menu-row" data-wact="raise">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('cash', 16)}</span><span class="menu-label">Minta Kenaikan Gaji</span></div>
-          <span class="chev">${pxIcon('chev', 12)}</span>
-        </button>
-        <button class="menu-row" data-wact="leave">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('plant', 16)}</span><span class="menu-label">Ambil Cuti Tahunan</span></div>
-          <span class="tag-pill mint">Stres−</span>
-        </button>
-        <button class="menu-row" data-wact="retire">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('shield', 16)}</span><span class="menu-label">Ajukan Pensiun</span></div>
-          <span class="tag-pill">56+ th / 20 th</span>
-        </button>
-        <button class="menu-row" data-wact="resign">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('door', 16)}</span><span class="menu-label">Ajukan Resign</span></div>
-          <span class="tag-pill red">Keluar</span>
-        </button>
-      </div>
-      ${c.history?.length ? `
-        <div class="section-bar"><span class="section-title">Riwayat Karier</span></div>
-        <div class="panel-card" style="font-size:12px;">
-          ${c.history.slice(-5).reverse().map((h) => `<div>• ${h.title} — ${h.company} (${h.years} th)${h.fired ? ' [PHK]' : ''}</div>`).join('')}
-        </div>
-      ` : ''}
-    `;
-    body.querySelector('#btn-promo').addEventListener('click', () => {
-      ctx.confirmAction({
-        category: 'PROMOSI KARIER', ribbonTone: 'mint', ico: 'chart',
-        title: `Ajukan Promosi ke ${nextLvl}`,
-        prompt: 'Ikuti evaluasi syarat dan uji kompetensi profesi?',
-        cost: 0, cta: 'Mulai Evaluasi Promosi',
-        onConfirm: () => initiatePromotion(state)
-      });
-    });
-    body.querySelectorAll('[data-wact]').forEach((b) => b.addEventListener('click', () => {
-      const k = b.dataset.wact;
-      const lblMap = { overtime: 'Kerja Lembur', raise: 'Minta Kenaikan Gaji', leave: 'Ambil Cuti Tahunan', retire: 'Ajukan Pensiun', resign: 'Ajukan Resign' };
-      ctx.confirmAction({
-        category: 'PEKERJAAN', ribbonTone: k === 'resign' ? 'red' : '',
-        ico: 'career', title: lblMap[k], prompt: `Lakukan "${lblMap[k]}" hari ini?`,
-        cost: 0, cta: lblMap[k], onConfirm: () => workAction(state, k)
-      });
-    }));
-  }
-
-  else if (ctx.jobSub === 'kantor' && c.jobId) {
-    const boss = (c.coworkers || []).find((x) => x.isBoss);
-    const peers = (c.coworkers || []).filter((x) => !x.isBoss);
-    body.innerHTML = `
-      <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-        <span>Catatan HRD / Kepegawaian</span>
-        <span class="tag-pill ${c.spKantor >= 2 ? 'red' : c.spKantor === 1 ? 'amber' : 'mint'}">SP ${c.spKantor || 0}/3</span>
-      </div>
-      ${boss ? `
-        <div class="section-bar"><span class="section-title">Atasan Langsung</span></div>
-        <div class="menu-list">
-          <button class="npc-row" data-cw="${boss.id}">
-            <div class="avatar-frame sm"><canvas data-cwcv="${boss.id}"></canvas></div>
-            <div class="npc-info">
-              <div class="npc-name">${boss.name} <span class="tag-pill amber">Bos</span></div>
-              <div class="npc-role">${boss.job} · ${boss.trait}</div>
-              <div class="mini-bar"><div class="mini-fill" style="width:${boss.closeness}%;background:${barColor(boss.closeness)};"></div></div>
-            </div>
-            <span class="chev">${pxIcon('chev', 12)}</span>
-          </button>
-        </div>
-      ` : ''}
-      <div class="section-bar"><span class="section-title">Rekan Sekantor</span></div>
-      <div class="menu-list">
-        ${peers.map((p) => {
-          const linked = (state.npcs || []).find((n) => n.id === p.id) || null;
-          const badge = linked?.group === 'partner'
-            ? '<span class="tag-pill mint">Pacar</span>'
-            : linked?.isBestFriend
-              ? '<span class="tag-pill cyan">Sahabat</span>'
-              : linked
-                ? '<span class="tag-pill mint">Teman</span>'
-                : '';
-          return `
-          <button class="npc-row" data-cw="${p.id}">
-            <div class="avatar-frame sm"><canvas data-cwcv="${p.id}"></canvas></div>
-            <div class="npc-info">
-              <div class="npc-name">${p.name} ${badge}</div>
-              <div class="npc-role">${p.job} · ${p.trait}</div>
-              <div class="mini-bar"><div class="mini-fill" style="width:${p.closeness}%;background:${barColor(p.closeness)};"></div></div>
-            </div>
-            <span class="chev">${pxIcon('chev', 12)}</span>
-          </button>`;
-        }).join('')}
-      </div>`;
-    body.querySelectorAll('[data-cwcv]').forEach((cv) => {
-      const cw = c.coworkers.find((x) => x.id === cv.dataset.cwcv);
-      if (cw) drawPixelAvatar(cv, cw);
-    });
-    body.querySelectorAll('[data-cw]').forEach((b) => b.addEventListener('click', () => {
-      ctx.openModal({ type: 'coworker_modal', cwId: b.dataset.cw });
-    }));
+    renderWorkDashboard(body, state, ctx);
   }
 
   else if (ctx.jobSub === 'bursa') {

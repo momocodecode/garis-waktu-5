@@ -1,13 +1,13 @@
-import { rp } from '../../data/eras.js?v=v13';
-import { getLifestyleById } from '../../data/finance-data.js?v=v13';
-import { getSlikMeta, RECIPES_CATALOG } from '../../data/assets-shop-data.js?v=v13';
-import { currentYear } from '../../engine/rules.js?v=v13';
-import { ensureFinanceState, getFinanceSnapshot, isLivingWithParents, payAutoDebt } from '../../engine/finance-engine.js?v=v13';
-import { ensureCreditState } from '../../engine/credit-pinjol-engine.js?v=v13';
-import { askParentVehicle } from '../../engine/career-assets-engine.js?v=v13';
-import { syncPhoneOwnership } from '../../engine/phone-engine.js?v=v18';
-import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v13';
-import { pxIcon, vehicleIcon } from '../pixel-icons.js?v=v13';
+import { rp } from '../../data/eras.js?v=v45';
+import { getLifestyleById } from '../../data/finance-data.js?v=v45';
+import { getSlikMeta, RECIPES_CATALOG } from '../../data/assets-shop-data.js?v=v45';
+import { currentYear } from '../../engine/rules.js?v=v45';
+import { ensureFinanceState, getFinanceSnapshot, isLivingWithParents, payAutoDebt } from '../../engine/finance-engine.js?v=v45';
+import { ensureCreditState } from '../../engine/credit-pinjol-engine.js?v=v45';
+import { askParentVehicle } from '../../engine/career-assets-engine.js?v=v45';
+import { syncPhoneOwnership } from '../../engine/phone-engine.js?v=v45';
+import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
+import { pxIcon, vehicleIcon } from '../pixel-icons.js?v=v45';
 
 function condColor(val) {
   const n = Math.max(0, Math.min(100, Math.round(val ?? 95)));

@@ -2,7 +2,7 @@
  * Garis Hidup — Engine Pasangan, Gerbang Lokasi LDR, Reunion, Boyong Pasangan, & Selingkuh Dua Arah
  * Bebas DOM & bebas impor relationship-engine / abroad-engine (mencegah circular dependency).
  */
-import { eraCost, rp, getCity } from '../data/eras.js?v=v13';
+import { eraCost, rp, getCity } from '../data/eras.js?v=v45';
 import {
   PARTNER_QUOTAS,
   LDR_ACTIONS,
@@ -20,18 +20,18 @@ import {
   PARTNER_AFFAIR_HINT_MESSAGES,
   TEEN_JEALOUSY_TEMPLATES,
   PHYSICAL_ACTIONS_BLOCKED_IN_LDR
-} from '../data/partner-interactions-data.js?v=v13';
-import { getCountryRule } from '../data/visa-rules-data.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
+} from '../data/partner-interactions-data.js?v=v45';
+import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
 import {
   currentYear, getQuotaCount, bumpQuota, applyStatDelta,
   getParents, getPartner, isInPrison, getNpcCallName, getNpcBarLabel
-} from './rules.js?v=v13';
-import { spendMoney, withdrawFromBank } from './finance-engine.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { markNpcContact } from './systemic-logic.js?v=v13';
-import { createNpc } from './state.js?v=v13';
+} from './rules.js?v=v45';
+import { spendMoney, withdrawFromBank } from './finance-engine.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { markNpcContact } from './systemic-logic.js?v=v45';
+import { createNpc } from './state.js?v=v45';
 
 function isAbroadPlayer(state) {
   return Boolean(state?.char?.country && state.char.country !== 'Indonesia');
@@ -406,11 +406,12 @@ export function bookPartnerReunion(state, npcId, activityChoice = 'dinner') {
   npc.closeness = clamp((npc.closeness ?? 50) + act.closeness);
   npc.trust = clamp((npc.trust ?? 50) + 8);
   npc.stress = clamp((npc.stress ?? 30) - 8);
-  npc.memories.unshift(`Reunion tatap muka (${act.label}) tahun ${year}`);
+  npc.memories = npc.memories || [];
+  npc.memories.unshift(`Reunion tatap muka (${act.label}) (Umur ${state.char?.age ?? 0} th)`);
   applyStatDelta(state, { kebahagiaan: act.happy, stres: -8 });
   setStage(state, 'alun_alun', 'happy', `Reunion dengan ${npc.name}`, npc.id);
 
-  const body = `Tiket ${isInternational ? 'internasional' : 'domestik'} (${rp(cost)}) berhasil dipesan! Kamu bertemu langsung dengan ${npc.name} di ${toLabel} dan menikmati ${act.label.toLowerCase()}. Selama tahun ${year}, seluruh aksi tatap muka kembali terbuka!`;
+  const body = `Tiket ${isInternational ? 'internasional' : 'domestik'} (${rp(cost)}) berhasil dipesan! Kamu bertemu langsung dengan ${npc.name} di ${toLabel} dan menikmati ${act.label.toLowerCase()}. Selama tahun ini, seluruh aksi tatap muka kembali terbuka!`;
   addLog(state, `Aku terbang ${isInternational ? 'lintas negara' : 'lintas kota'} (${rp(cost)}) untuk Reunion bersama ${npc.name}. Kami melepas rindu dengan ${act.label.toLowerCase()}.`, { tone: 'good' });
   return {
     ok: true,
@@ -767,11 +768,9 @@ export function relocatePartnerToPlayer(state, npcId, opts = {}) {
   const pCall = getNpcCallName(state, npc);
 
   const info = computePartnerRelocationChance(state, npc);
-  if (info.costInfo.cost > 0) {
-    const sp = spendMoney(state, 'Gaya Hidup', `Biaya tiket & pindahan ${pCall} ke ${info.costInfo.targetLabel}`, info.costInfo.cost, { mandatory: false });
-    if (!sp.ok) {
-      return { ok: false, msg: sp.msg, resultCard: partnerCard(state, npc, 'Kas Tidak Cukup', sp.msg, { ribbonTone: 'red', ico: 'warn' }) };
-    }
+  if (info.costInfo.cost > 0 && Math.max(0, Math.round(state.finance?.cash || 0)) < info.costInfo.cost) {
+    const msg = `Uang kas belum cukup untuk biaya pindahan (butuh ${rp(info.costInfo.cost)}).`;
+    return { ok: false, msg, resultCard: partnerCard(state, npc, 'Kas Tidak Cukup', msg, { ribbonTone: 'red', ico: 'warn' }) };
   }
 
   const accepted = opts.forceAccept === true ? true : opts.forceAccept === false ? false : rng.chance(info.chance);
@@ -789,6 +788,13 @@ export function relocatePartnerToPlayer(state, npcId, opts = {}) {
       msg: reason,
       resultCard: partnerCard(state, npc, 'Belum Bersedia Pindah', reason, { ribbonTone: 'amber', ico: 'map' })
     };
+  }
+
+  if (info.costInfo.cost > 0) {
+    const sp = spendMoney(state, 'Gaya Hidup', `Biaya tiket & pindahan ${pCall} ke ${info.costInfo.targetLabel}`, info.costInfo.cost, { mandatory: false });
+    if (!sp.ok) {
+      return { ok: false, msg: sp.msg, resultCard: partnerCard(state, npc, 'Kas Tidak Cukup', sp.msg, { ribbonTone: 'red', ico: 'warn' }) };
+    }
   }
 
   const targetCountry = state.char.country || 'Indonesia';

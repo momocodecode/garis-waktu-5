@@ -1,28 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { resetAnnualQuotas } from '../engine/rules.js?v=v13';
-import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { resetAnnualQuotas } from '../engine/rules.js?v=v45';
+import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
 import {
   ABROAD_COUNTRIES, getCountryRule, computeStudyVisa, computePostStudyVisa
-} from '../data/visa-rules-data.js?v=v13';
-import { EMIGRATION_COUNTRIES } from '../data/activities-data.js?v=v13';
-import { UNIVERSITIES } from '../data/education-data.js?v=v13';
+} from '../data/visa-rules-data.js?v=v45';
+import { EMIGRATION_COUNTRIES } from '../data/activities-data.js?v=v45';
+import { UNIVERSITIES } from '../data/education-data.js?v=v45';
 import {
   ensureAbroadEduFields, depositBlockedAccount, refundBlockedAccount,
   relocateCharacterAbroad, returnCharacterToIndonesia,
   canUpgradeToPermanentResident, upgradeToPermanentResident,
   resolveAbroadGraduationDecision, startAusbildungGermany,
   startWhvAustralia, extendWhvAustralia
-} from '../engine/abroad-engine.js?v=v13';
+} from '../engine/abroad-engine.js?v=v45';
 import {
   initiateJobApplication, finalizeJobApplication, enterH1bLottery,
   firePlayer, workAction
-} from '../engine/career-assets-engine.js?v=v13';
-import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v13';
-import { getLokerListings } from '../engine/phone-engine.js?v=v13';
+} from '../engine/career-assets-engine.js?v=v45';
+import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v45';
+import { getLokerListings } from '../engine/phone-engine.js?v=v45';
 
 function makeAdultState(opts = {}) {
   const s = createNewGame({ name: 'Budi Uji', gender: 'L', cityId: 'jakarta', startYear: opts.startYear || 2004 });

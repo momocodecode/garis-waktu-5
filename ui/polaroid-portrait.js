@@ -1,7 +1,7 @@
 // Generator Foto Polaroid Karakter & Momen Bergaya Gambar Tangan (SVG Datar, Tanpa Gradasi)
 // Berubah otomatis mengikuti usia, jenjang pendidikan, pekerjaan, gender, kulit, rambut, dan ekspresi.
 
-import { SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v13';
+import { SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v45';
 
 const INK = '#1C2566';
 

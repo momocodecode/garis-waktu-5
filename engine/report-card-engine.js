@@ -1,8 +1,8 @@
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear, applyStatDelta, getNpcCallName } from './rules.js?v=v13';
-import { RAPOR_CONSTANTS } from '../data/career-edu-config.js?v=v13';
-import { getPrimaryGivenName } from '../data/names.js?v=v13';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear, applyStatDelta, getNpcCallName } from './rules.js?v=v45';
+import { RAPOR_CONSTANTS } from '../data/career-edu-config.js?v=v45';
+import { getPrimaryGivenName } from '../data/names.js?v=v45';
 
 export const YEARLY_STUDY_FOCUS = [
   {
@@ -365,7 +365,7 @@ export function resolveReportParentChoice(state, choiceId) {
       parent.trust = clamp((parent.trust ?? 60) - 12);
       parent.closeness = clamp((parent.closeness ?? 60) - 8);
       parent.memories = parent.memories || [];
-      parent.memories.unshift(`Marah karena rapor disembunyikan (${currentYear(state)})`);
+      parent.memories.unshift(`Marah karena rapor disembunyikan (Umur ${state.char?.age ?? 0} th)`);
     }
     pm.resolvedText = `Ketahuan! ${pm.parentRole} menemukan rapormu di dasar tas. Kepercayaan mereka turun drastis.`;
     addLog(state, `Aku nekat menyembunyikan rapor, tetapi ketahuan oleh ${pm.parentRole}. Rumah jadi tegang.`, { tone: 'bad' });

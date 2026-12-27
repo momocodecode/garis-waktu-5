@@ -5,7 +5,7 @@
 // 4. Syarat akademik seluruh pekerjaan (ADULT_JOBS, STATE_TRACKS, ABROAD_JOBS, FREELANCE_GIGS, BUSINESS_CATALOG)
 // Zero circular imports: hanya mengimpor getCountryRule dari visa-rules-data.js.
 
-import { getCountryRule } from './visa-rules-data.js?v=v13';
+import { getCountryRule } from './visa-rules-data.js?v=v45';
 
 export const CLINICAL_PROF_HINT = 'Wajib lulus Profesi terlebih dahulu di Tab Sekolah → Lanjut Studi';
 

@@ -1,17 +1,17 @@
-import { MAJORS, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v13';
-import { rp } from '../data/eras.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
+import { MAJORS, getAllowedMajorsForUniversity } from '../data/education-data.js?v=v45';
+import { rp } from '../data/eras.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
 import {
   getSchoolsForLevel, evaluateSchoolAdmission, enrollInstitution,
   startGapYear, clearEkskulOnLeave
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   getHousingOptionsForSchool, getDefaultHousingForSchool,
   changeStudentHousing, isSchoolAtOriginCity, getActiveStudentHousing
-} from '../engine/student-housing-engine.js?v=v13';
-import { addLog } from '../engine/journal.js?v=v13';
-import { pxIcon } from './pixel-icons.js?v=v13';
-import { renderRegionFilterChipsHtml, getRegionTabForSchool } from './abroad-emigration-ui.js?v=v13';
+} from '../engine/student-housing-engine.js?v=v45';
+import { addLog } from '../engine/journal.js?v=v45';
+import { pxIcon } from './pixel-icons.js?v=v45';
+import { renderRegionFilterChipsHtml, getRegionTabForSchool } from './abroad-emigration-ui.js?v=v45';
 
 const SCHOOL_TYPE_LABELS = {
   negeri: 'Negeri',

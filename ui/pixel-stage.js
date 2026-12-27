@@ -1,5 +1,5 @@
-import { drawPixelAvatar } from './pixel-avatar.js?v=v13';
-import { drawCanvasPixelIcon } from './pixel-icons.js?v=v13';
+import { drawPixelAvatar } from './pixel-avatar.js?v=v45';
+import { drawCanvasPixelIcon } from './pixel-icons.js?v=v45';
 
 const bgCache = {};
 let animFrame = 0;

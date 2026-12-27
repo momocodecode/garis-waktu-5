@@ -3,16 +3,16 @@ import {
   VIP_PERKS_CATALOG, RECIPES_CATALOG, LOAN_PRODUCTS, getSlikMeta,
   ELECTRONICS_SUBCATEGORIES, PHONE_TIER_LABELS, PHONE_OS_LABELS,
   isElectronicsItemInEra, isPhonePossession, resolvePhoneMeta, formatPhoneShortSpec, isModernSmartphoneMeta
-} from '../data/assets-shop-data.js?v=v13';
-import { LIFESTYLE_TIERS, getLifestyleById } from '../data/finance-data.js?v=v13';
-import { eraCost, rp, getEraInfo } from '../data/eras.js?v=v13';
-import { currentYear, getParents } from '../engine/rules.js?v=v13';
-import { ensureFinanceState, getFinanceSnapshot, getLiquidFunds, getAvailablePaymentMethods, isLivingWithParents, setLifestyle, openBankAccount, depositToBank, withdrawFromBank } from '../engine/finance-engine.js?v=v13';
-import { claimJhtBalance } from '../engine/wni-adult-engine.js?v=v13';
+} from '../data/assets-shop-data.js?v=v45';
+import { LIFESTYLE_TIERS, getLifestyleById } from '../data/finance-data.js?v=v45';
+import { eraCost, rp, getEraInfo } from '../data/eras.js?v=v45';
+import { currentYear, getParents } from '../engine/rules.js?v=v45';
+import { ensureFinanceState, getFinanceSnapshot, getLiquidFunds, getAvailablePaymentMethods, isLivingWithParents, setLifestyle, openBankAccount, depositToBank, withdrawFromBank } from '../engine/finance-engine.js?v=v45';
+import { claimJhtBalance } from '../engine/wni-adult-engine.js?v=v45';
 import {
   ensureCreditState, canApproveOfficialCredit, takeLoanProduct,
   payLoanInstallment, restructureLoan, reportIllegalPinjol, resolveCreditIncident
-} from '../engine/credit-pinjol-engine.js?v=v13';
+} from '../engine/credit-pinjol-engine.js?v=v45';
 import {
   getStoreById, getShopItem, getInstallmentPreview, buyShopItem,
   serviceVehicle, driveVehicle, sellVehicleItem,
@@ -21,10 +21,11 @@ import {
   pawnPossession, sellPossession, bidAuctionItem,
   buyPremiumAsset, managePremiumAsset, buyVipPerk,
   cookRecipe
-} from '../engine/assets-shop-engine.js?v=v13';
-import { setActivePhone, getPhoneAccessStatus } from '../engine/phone-engine.js?v=v18';
-import { tradeGold, investMoney } from '../engine/career-assets-engine.js?v=v13';
-import { pxIcon, vehicleIcon, propertyIcon } from './pixel-icons.js?v=v13';
+} from '../engine/assets-shop-engine.js?v=v45';
+import { setActivePhone, getPhoneAccessStatus } from '../engine/phone-engine.js?v=v45';
+import { tradeGold, investMoney } from '../engine/career-assets-engine.js?v=v45';
+import { pxIcon, vehicleIcon, propertyIcon } from './pixel-icons.js?v=v45';
+import { esc } from './ui-config.js?v=v45';
 
 function condColor(val) {
   const n = Math.max(0, Math.min(100, Math.round(val ?? 95)));
@@ -763,7 +764,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                           </div>
                         </div>
                       </div>
-                      <div style="font-size:11.5px;color:var(--text-muted);margin:6px 0 8px;line-height:1.4;">${eraBlocked ? 'Baru tersedia mulai era 2018+.' : p.desc}</div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin:6px 0 8px;line-height:1.4;">${p.desc}</div>
                       <button class="${pid === 'pinjol_ilegal' ? 'btn-danger' : 'btn-sec'}" style="width:100%;" data-take-loan="${pid}" ${eraBlocked ? 'disabled' : ''}>
                         Ajukan ${p.name}
                       </button>
@@ -1024,17 +1025,17 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <button class="bl-close-x" id="am-close" style="color:var(--text-main);border-color:var(--border);background:var(--bg-card-2);">×</button>
           </div>
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
-            Barang: <strong>${item.name}</strong>${item.isFake ? ' · <span style="color:var(--danger);">Awas ketahuan KW!</span>' : ''}
+            Barang: <strong>${esc(item.name)}</strong>${item.isFake ? ' · <span style="color:var(--danger);">Awas ketahuan KW!</span>' : ''}
           </div>
           <div class="modal-scroll">
             ${candidates.length ? `
               <div class="menu-list">
                 ${candidates.map((n) => `
-                  <button class="menu-row assets-row" data-gift-to="${n.id}">
+                  <button class="menu-row assets-row" data-gift-to="${esc(n.id)}">
                     <div class="menu-left">
                       <span class="menu-ico">${pxIcon('gift', 16)}</span>
                       <div class="assets-row-text">
-                        <div class="menu-label">${n.name} (${n.role})</div>
+                        <div class="menu-label">${esc(n.name)} (${esc(n.role)})</div>
                         <div class="assets-row-sub">Kedekatan ${n.closeness}%</div>
                       </div>
                     </div>

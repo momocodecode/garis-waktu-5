@@ -1,40 +1,44 @@
-import { getCity, getEraInfo, eraCost, rp } from '../data/eras.js?v=v13';
-import { pickNameProfile } from '../data/names.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
-import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, canParentsSupport, getNpcCallName } from './rules.js?v=v13';
-import { firePlayer } from './career-assets-engine.js?v=v13';
-import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v13';
-import { checkAnnualTilang } from './license-engine.js?v=v13';
-import { applyWeeklyScheduleOnNewYear } from './schedule-engine.js?v=v13';
-import { expireAnnualLesOnNewYear, captureLastYearLesBeforeExpire } from './les-engine.js?v=v13';
-import { ensureFinanceState, ensureYearLedger, addIncome, spendMoney, applyAnnualLifestyle, finalizeYearSummary, getFinanceSnapshot, processAnnualBankAccount, coverShortfallFromAdultBank } from './finance-engine.js?v=v13';
-import { queueEducationTurnModals, applyAnnualEkskulProgress } from './education-engine.js?v=v13';
-import { pickAnnualEventsForTurn, triggerRandomAnnualScenario, applyPendingPreTurnConsequences } from './events-engine.js?v=v13';
-import { evaluateLifestyleDecay } from './lifestyle-decay.js?v=v13';
-import { createNpc } from './state.js?v=v13';
-import { addToCemetery } from './storage.js?v=v13';
-import { applyAnnualCityEffect, getActiveTraitEffects, addHabitSignal } from './causal-engine.js?v=v13';
+import { getCity, getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
+import { pickNameProfile } from '../data/names.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage, pickVariedTemplate, resolveAnnualOpenerPoolKey } from './journal.js?v=v45';
+import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, canParentsSupport, getNpcCallName } from './rules.js?v=v45';
+import { firePlayer } from './career-assets-engine.js?v=v45';
+import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v45';
+import { checkAnnualTilang } from './license-engine.js?v=v45';
+import { applyWeeklyScheduleOnNewYear } from './schedule-engine.js?v=v45';
+import { expireAnnualLesOnNewYear, captureLastYearLesBeforeExpire } from './les-engine.js?v=v45';
+import { ensureFinanceState, ensureYearLedger, addIncome, spendMoney, applyAnnualLifestyle, finalizeYearSummary, getFinanceSnapshot, processAnnualBankAccount, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
+import { queueEducationTurnModals, applyAnnualEkskulProgress } from './education-engine.js?v=v45';
+import { pickAnnualEventsForTurn, triggerRandomAnnualScenario, applyPendingPreTurnConsequences } from './events-engine.js?v=v45';
+import { evaluateLifestyleDecay } from './lifestyle-decay.js?v=v45';
+import { createNpc } from './state.js?v=v45';
+import { addToCemetery } from './storage.js?v=v45';
+import { applyAnnualCityEffect, getActiveTraitEffects, addHabitSignal } from './causal-engine.js?v=v45';
 import {
   ensureSystemicState, evaluateRelationshipNeglect,
   evaluateSocialCircleDynamics, getCrossSectionModifiers
-} from './systemic-logic.js?v=v13';
-import { ensureCreditState, processAnnualLoansAndCredit } from './credit-pinjol-engine.js?v=v13';
-import { processAnnualAssetsAndPremium } from './assets-shop-engine.js?v=v13';
-import { processAnnualFuturePlans } from './future-plans-engine.js?v=v13';
-import { TUITION_CONSTANTS } from '../data/career-edu-config.js?v=v13';
-import { ensureAbroadEduFields, isCharacterAbroad, returnCharacterToIndonesia, setActiveVisa } from './abroad-engine.js?v=v13';
-import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v13';
-import { getCountryRule } from '../data/visa-rules-data.js?v=v13';
-import { BUSINESS_DEGREE_BONUSES, hasMajorInHistory, hasDegreeLevel } from '../data/degree-career-rules.js?v=v34';
+} from './systemic-logic.js?v=v45';
+import { ensureCreditState, processAnnualLoansAndCredit } from './credit-pinjol-engine.js?v=v45';
+import { processAnnualAssetsAndPremium } from './assets-shop-engine.js?v=v45';
+import { processAnnualFuturePlans } from './future-plans-engine.js?v=v45';
+import { TUITION_CONSTANTS } from '../data/career-edu-config.js?v=v45';
+import { ensureAbroadEduFields, isCharacterAbroad, returnCharacterToIndonesia, setActiveVisa } from './abroad-engine.js?v=v45';
+import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
+import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
+import { BUSINESS_DEGREE_BONUSES, hasMajorInHistory, hasDegreeLevel } from '../data/degree-career-rules.js?v=v45';
 import {
   ensureWniAdultState, computeAnnualPbb, processAnnualBpjs,
   isFormalJobForBpjsTk, accrueAnnualJht, getJpPensionAge, computeAnnualPph21
-} from './wni-adult-engine.js?v=v13';
-import { processAnnualPhoneTurn } from './phone-engine.js?v=v18';
-import { evaluateAnnualNpcEvolution } from './npc-evolution.js?v=v13';
-import { evaluateAnnualPartnerCheating, getPartnerLocationStatus } from './partner-engine.js?v=v13';
-import { processAnnualStudentHousing } from './student-housing-engine.js?v=v13';
+} from './wni-adult-engine.js?v=v45';
+import { processAnnualPhoneTurn } from './phone-engine.js?v=v45';
+import { evaluateAnnualNpcEvolution } from './npc-evolution.js?v=v45';
+import { evaluateAnnualPartnerCheating, getPartnerLocationStatus } from './partner-engine.js?v=v45';
+import { processAnnualStudentHousing } from './student-housing-engine.js?v=v45';
+import { runAnnualWorkCycle } from './work-events-engine.js?v=v45';
+import { processAnnualSocialMaintenance } from './social-interaction-engine.js?v=v45';
+import { processAnnualFitnessTurn } from './fitness-engine.js?v=v45';
+import { processAnnualStatRebalance, resetAnnualStatGain } from './stat-balance-engine.js?v=v45';
 
 function getIbu(s) { return s.npcs.find((n) => n.group === 'parents' && n.gender === 'P' && n.alive) || null; }
 function getAyah(s) { return s.npcs.find((n) => n.group === 'parents' && n.gender === 'L' && n.alive) || null; }
@@ -260,12 +264,29 @@ export function advanceTurn(state) {
   const year = currentYear(state);
   const era = getEraInfo(year);
   resetAnnualQuotas(state);
+  resetAnnualStatGain(state);
   ensureSystemicState(state);
   if (!state.char.brainrotReadThisYear) state.char.brainrotStreak = 0;
   state.char.brainrotReadThisYear = false;
 
   // Simpan status tahanan SEBELUM dikurangi 1 agar tahun terakhir tahanan tetap terkunci
   const imprisonedNow = isInPrison(state);
+
+  // Pembuka Tahun Kontekstual (Annual Vibe Opener — anti-repetisi, bebas tahun kalender)
+  const openerPartner = getPartner(state);
+  const openerIsLdr = Boolean(openerPartner && openerPartner.alive && !getPartnerLocationStatus(state, openerPartner).sameLoc);
+  const openerPool = resolveAnnualOpenerPoolKey(state, { inPrison: imprisonedNow, isLdrPartner: openerIsLdr });
+  const openerText = pickVariedTemplate(state, openerPool, {
+    age,
+    country: state.char.country || 'Indonesia',
+    cityName: getCity(state.char.cityId)?.name || 'kotaku',
+    season: getSeason(year, state.char.ageMonths, state.char.religion),
+    partnerName: openerPartner ? getNpcCallName(state, openerPartner) : 'pasangan',
+    campusName: state.edu?.institusi?.name || state.edu?.jenjangAktif || 'kampus',
+    schoolName: state.edu?.institusi?.name || state.edu?.jenjangAktif || 'sekolah',
+    jobTitle: state.career?.title || 'pekerja'
+  }, rng);
+  if (openerText) addLog(state, openerText, { tone: imprisonedNow || state.char.isBurnout ? 'warn' : 'normal' });
 
   // Update stage background naturally by age & status
   if (imprisonedNow) {
@@ -485,28 +506,49 @@ export function advanceTurn(state) {
       }
     }
     const pnsBup = state.career.bup || 58;
-    if (state.career.isAsn === 'cpns' && age >= pnsBup) {
+    const hasS1ForRetire = /(S1|Kedinasan|D4|Profesi|S2|S3|Doktor|Magister)/i.test(state.edu?.ijazahTertinggi || '')
+      || (state.edu?.ijazahList || []).some((x) => /(S1|Kedinasan|D4|Profesi|S2|S3|Doktor|Magister)/i.test(x || ''));
+    const finalizeAutoRetirement = (retireTitle, pensionMonthly) => {
       retiredThisTurn = true;
+      if (!Array.isArray(state.career.history)) state.career.history = [];
+      state.career.history.push({ title: state.career.title, company: state.career.company, years: state.career.years || 0, postS1: hasS1ForRetire, retired: true });
       state.career.retired = true;
-      state.career.pension = Math.round(state.career.salary * 0.55);
+      state.career.pension = pensionMonthly;
       state.career.jobId = null;
-      state.career.title = 'Pensiunan PNS';
+      state.career.title = retireTitle;
+      state.career.company = null;
       state.career.salary = 0;
+      state.career.isAsn = null;
+      state.career.asnProbation = false;
+      state.career.isMil = null;
+      state.career.isPolitik = false;
+      state.career.coworkers = [];
+      state.career.spKantor = 0;
+      state.career.spCount = 0;
+      state.career.pendingSituation = null;
+      state.career.pendingChallenge = null;
+      state.career.poachOffer = null;
+      if ((!state.char.country || state.char.country === 'Indonesia') && state.char.bpjsStatus === 'ppu') {
+        state.char.bpjsStatus = 'mandiri_aktif';
+      }
+    };
+    if (state.career.isAsn === 'cpns' && age >= pnsBup) {
+      const pnsPension = Math.round(state.career.salary * 0.55);
+      finalizeAutoRetirement('Pensiunan PNS', pnsPension);
       addLog(state, `Memasuki usia ${pnsBup} tahun (BUP), aku resmi purna tugas sebagai PNS dengan uang pensiun ${rp(state.career.pension)}/bulan.`, { tone: 'good' });
     }
     const jpAge = getJpPensionAge(closedYear);
-    if (!state.career.isAsn && !state.career.retired && isFormalJobForBpjsTk(state.career) && age >= jpAge) {
-      retiredThisTurn = true;
-      state.career.retired = true;
-      state.career.pension = Math.round(state.career.salary * 0.25);
-      state.career.jobId = null;
-      state.career.title = 'Pensiunan Swasta (JP BPJS TK)';
-      state.career.salary = 0;
+    if (!retiredThisTurn && !state.career.isAsn && !state.career.retired && isFormalJobForBpjsTk(state.career) && age >= jpAge) {
+      const jpPension = Math.round(state.career.salary * 0.25);
+      finalizeAutoRetirement('Pensiunan Swasta (JP BPJS TK)', jpPension);
       addLog(state, `Memasuki usia pensiun JP BPJS TK (${jpAge} tahun), aku resmi pensiun dengan manfaat berkala ${rp(state.career.pension)}/bulan.`, { tone: 'good' });
     }
   }
   if (state.career.pension > 0 && !retiredThisTurn) {
     addIncome(state, 'Gaji', 'Uang pensiun tahunan', state.career.pension * 12, { year: closedYear });
+  }
+  if (!imprisonedNow && !retiredThisTurn) {
+    runAnnualWorkCycle(state);
   }
 
   if (!imprisonedNow) {
@@ -764,9 +806,11 @@ export function advanceTurn(state) {
     const curVisaCat = state.char.visa?.category || 'none';
     const isTemporaryVisa = ['post_study_open', 'post_study_limited', 'whv', 'grace_period'].includes(curVisaCat)
       || state.char.visaStatus === 'post_study';
+    const curCountryRule = getCountryRule(state.char.country);
+    const isUsOptVisa = curCountryRule?.id === 'us' || state.char.visa?.code === 'OPT';
     const activeRoleSafe = curVisaCat === 'whv'
       ? false // WHV tetap menghitung mundur walau bekerja
-      : Boolean(state.career?.jobId && state.career.isAbroadJob && !state.career.isRemote && curVisaCat === 'post_study_open'); // OPT tetap berjalan mundur tapi ditangani terpisah di bawah
+      : Boolean(isUsOptVisa && state.career?.jobId && state.career.isAbroadJob && !state.career.isRemote && curVisaCat === 'post_study_open'); // Hanya AS OPT yang memakai narasi khusus lotre H-1B
 
     const shouldTickVisa = !ausbildungCompletedThisTurn
       && isCharacterAbroad(state)
@@ -812,6 +856,9 @@ export function advanceTurn(state) {
     }
   }
 
+  // Siklus tahunan Hub Kebugaran (perpanjang Gym anti-minus, Latihan Rutin anti-dobel, reset kuota & nutrisi)
+  processAnnualFitnessTurn(state, closedYear, { inPrison: imprisonedNow });
+
   // Finalisasi Ringkasan Keuangan Tahun Lalu & buka buku tahun baru dengan saldo awal === saldo akhir!
   const yrSum = finalizeYearSummary(state, closedYear);
   const nextRec = ensureYearLedger(state, year);
@@ -820,9 +867,16 @@ export function advanceTurn(state) {
     nextRec.closingBalance = yrSum.closingBalance;
   }
   if (yrSum && (yrSum.totalIn > 0 || yrSum.totalOut > 0 || yrSum.debtAdded > 0)) {
-    const topTxt = yrSum.topExpenseCat ? ` · Terbesar: ${yrSum.topExpenseCat} (${rp(yrSum.topExpenseAmt)})` : '';
-    const debtTxt = yrSum.debtAdded > 0 ? ` · Masuk Utang: ${rp(yrSum.debtAdded)}` : '';
-    addLog(state, `Ringkasan keuangan Umur ${Math.max(0, state.char.age - 1)}: Masuk ${rp(yrSum.totalIn)} · Keluar ${rp(yrSum.totalOut)}${topTxt}${debtTxt}.`);
+    const topNote = yrSum.topExpenseCat ? ` (pos terbesar: ${yrSum.topExpenseCat} ${rp(yrSum.topExpenseAmt)})` : '';
+    const debtNote = yrSum.debtAdded > 0 ? `, dengan tambahan utang ${rp(yrSum.debtAdded)}` : '';
+    const finTxt = pickVariedTemplate(state, 'finance_summary', {
+      closedAge: Math.max(0, state.char.age - 1),
+      totalIn: rp(yrSum.totalIn),
+      totalOut: rp(yrSum.totalOut),
+      topNote,
+      debtNote
+    }, rng);
+    addLog(state, finTxt);
   }
 
   // Step 8: Pregnancy delivery
@@ -1004,45 +1058,28 @@ export function advanceTurn(state) {
   // Step 9.1: Siklus tahunan HP (sinkronisasi kepemilikan, pesan masuk & reset kuota)
   processAnnualPhoneTurn(state, year);
 
+  // Step 9.15: Reset pereda poin interaksi tahunan & jalankan Jaga Relasi Otomatis sebelum cek relasi terabaikan
+  processAnnualSocialMaintenance(state);
+
   // Step 9.2: Timbal Balik Lintas Bagian — Hubungan renggang bila lama tak disapa
   evaluateRelationshipNeglect(state);
 
-  // Update total anggaran orang tua dari penghasilan aktif mereka
+  // Update total anggaran orang tua dari penghasilan aktif mereka (otomatis 0 bila sudah tiada/tanpa penghasilan)
   const liveParentIncome = state.npcs.filter((n) => n.group === 'parents' && n.alive).reduce((a, p) => a + (p.monthlySalary || 0), 0);
-  if (liveParentIncome > 0) state.finance.parentBudgetYearly = liveParentIncome * 12;
+  state.finance.parentBudgetYearly = liveParentIncome * 12;
 
   // Step 9.5: Penurunan status kebiasaan & dampak tahunan kota domisili (kota nonaktif di penjara)
   evaluateLifestyleDecay(state);
   if (!imprisonedNow) applyAnnualCityEffect(state);
 
-  // Step 9.6: Hedonic Treadmill — peluruhan alami lembut hanya jika stat sangat tinggi & jarang dirawat
-  const ld = state.char.lastDone || {};
-  const closedAge = Math.max(0, age - 1);
-  const hadLeisureRecently = (ld.leisure ?? -99) >= closedAge || (state.weeklySchedule?.hobi || 0) >= 5;
-  if (state.char.stats.kebahagiaan > 90 && !hadLeisureRecently) {
-    const drop = rng.int(1, 2);
-    state.char.stats.kebahagiaan = clamp(state.char.stats.kebahagiaan - drop, 0, 100);
-  }
-  const studiedRecently = ['aktif_sekolah', 'aktif_kuliah'].includes(state.edu?.statusAktif)
-    || (ld.studyOrRead ?? -99) >= closedAge;
-  if (state.char.stats.kecerdasan > 80 && !studiedRecently) {
-    state.char.stats.kecerdasan = clamp(state.char.stats.kecerdasan - rng.int(1, 2), 0, 100);
-  }
-  const groomedRecently = (ld.grooming ?? -99) >= closedAge;
-  if (state.char.stats.penampilan > 75 && !groomedRecently) {
-    state.char.stats.penampilan = clamp(state.char.stats.penampilan - 2, 0, 100);
-  }
-
-  // Step 10: Player Health, Aging & Mortality
+  // Step 9.6 & Step 10: Rebalancing Stat Tahunan (usia, stres, burnout, utang, sosial, hedonic, kebugaran pasif, & penyakit)
   const traitFx = getActiveTraitEffects(state);
-  const agingDrop = age > 42 ? -(age - 42) / 22 : 0;
-  const effectiveStressMult = traitFx.stressMult * (state.char.hidden.stres >= 75 ? (traitFx.crisisStressMult || 1.0) : 1.0);
-  const stressPenalty = state.char.hidden.stres > 75 ? Math.round(-3 * effectiveStressMult) : 0;
-  if (traitFx.reluctantToAskHelp && state.char.hidden.stres >= 75) {
-    state.char.hidden.stres = clamp(state.char.hidden.stres + 2);
-  }
-  const illnessPenalty = state.char.illnesses.length * -4;
-  state.char.stats.kesehatan = clamp(state.char.stats.kesehatan + agingDrop + stressPenalty + illnessPenalty + rng.int(-2, 2));
+  processAnnualStatRebalance(state, {
+    rng,
+    inPrison: imprisonedNow,
+    closedAge: Math.max(0, age - 1),
+    traitFx
+  });
   state.char.avgHealthSum += state.char.stats.kesehatan;
   state.char.avgHealthCount += 1;
 

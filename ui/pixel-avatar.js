@@ -1,4 +1,4 @@
-import { SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v13';
+import { SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v45';
 
 export function drawPixelAvatar(canvas, charOrNpc, opts = {}) {
   if (!canvas || !charOrNpc) return;

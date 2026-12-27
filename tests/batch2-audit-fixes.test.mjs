@@ -1,29 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
 import {
   getFinanceSnapshot, openBankAccount, depositToBank, ensureYearLedger
-} from '../engine/finance-engine.js?v=v13';
+} from '../engine/finance-engine.js?v=v45';
 import {
   enrollInstitution, evaluateSchoolAdmission, evaluateAltTrack,
   isScholarshipValidForSchool, queueEducationTurnModals, ensureSchoolSocial
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   resolveAbroadGraduationDecision, resolveTuitionArrearsChoice,
   getEffectivePostS1WorkYears, triggerBondBreachPenalty
-} from '../engine/abroad-engine.js?v=v13';
+} from '../engine/abroad-engine.js?v=v45';
 import {
   isSameLocationWithNpc, performUniversalRelAction,
   performRoleRelAction, spendTimeWithAll
-} from '../engine/relationship-engine.js?v=v13';
-import { runActivityOption, getActivitySubOptions } from '../engine/activity-engine.js?v=v13';
+} from '../engine/relationship-engine.js?v=v45';
+import { runActivityOption, getActivitySubOptions } from '../engine/activity-engine.js?v=v45';
 import {
   resolveStoryChoice, pickAnnualEventsForTurn,
   pickPreTurnQuestions, applyPendingPreTurnConsequences
-} from '../engine/events-engine.js?v=v13';
-import { UNIVERSITIES } from '../data/education-data.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
+} from '../engine/events-engine.js?v=v45';
+import { UNIVERSITIES } from '../data/education-data.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
 
 function makeAdult(overrides = {}) {
   const s = createNewGame({

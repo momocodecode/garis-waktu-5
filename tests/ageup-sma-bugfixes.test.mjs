@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { enrollInstitution, getSchoolsForLevel, resolveQuizResult } from '../engine/education-engine.js?v=v13';
-import { acceptPlanSelectionOffer, ensurePlansState, needsSmaGraduationForOffer } from '../engine/future-plans-engine.js?v=v13';
-import { renderActiveModal } from '../ui/modals.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { enrollInstitution, getSchoolsForLevel, resolveQuizResult } from '../engine/education-engine.js?v=v45';
+import { acceptPlanSelectionOffer, ensurePlansState, needsSmaGraduationForOffer } from '../engine/future-plans-engine.js?v=v45';
+import { renderActiveModal } from '../ui/modals.js?v=v45';
 
 function makeFakeDomEnv() {
   const listeners = new Map();

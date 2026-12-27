@@ -1,10 +1,10 @@
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { pickRandomName, NPC_TRAITS, SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v13';
-import { rp } from '../data/eras.js?v=v13';
-import { addIncome } from './finance-engine.js?v=v13';
-import { getNpcCallName, isFamilyKinshipNpc } from './rules.js?v=v13';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { pickRandomName, NPC_TRAITS, SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v45';
+import { rp } from '../data/eras.js?v=v45';
+import { addIncome } from './finance-engine.js?v=v45';
+import { getNpcCallName, isFamilyKinshipNpc } from './rules.js?v=v45';
 
 function bumpStat(state, key, delta) {
   if (!delta) return;

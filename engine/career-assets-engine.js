@@ -2,39 +2,40 @@ import {
   ADULT_JOBS, STATE_TRACKS, TEEN_JOBS, FREELANCE_GIGS,
   BUSINESS_CATALOG, CERTIFICATIONS, PROMO_QUIZ_BANK, INTERVIEW_QUESTIONS,
   COWORKER_TRAITS, VEHICLES, PROPERTIES
-} from '../data/career-assets-data.js?v=v13';
-import { getCity, getEraInfo, eraCost, rp } from '../data/eras.js?v=v13';
-import { pickRandomName } from '../data/names.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
+} from '../data/career-assets-data.js?v=v45';
+import { getCity, getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
+import { pickRandomName } from '../data/names.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
 import {
   currentYear, getQuotaCount, bumpQuota, canParentsSupport,
   getParents, applyStatDelta, buildParentRefusal, isGoodPersonality,
   checkRepeatInteractionAnger, isBothAdults, isInPrison, reconcileSharedNpcs
-} from './rules.js?v=v13';
-import { processPayment } from './funding.js?v=v13';
-import { addIncome, spendMoney, spendLiquidMoney } from './finance-engine.js?v=v13';
-import { hasSim, getSimMeta, checkSkckEligibility } from './license-engine.js?v=v13';
-import { markActivityDone } from './lifestyle-decay.js?v=v13';
-import { createAvatar } from './state.js?v=v13';
-import { getActiveTraitEffects } from './causal-engine.js?v=v13';
-import { ensureWeeklySchedule } from './schedule-engine.js?v=v13';
-import { getCrossSectionModifiers } from './systemic-logic.js?v=v13';
-import { takeLoanProduct, payLoanInstallment, createInstallmentLoan, canApproveOfficialCredit, ensureCreditState } from './credit-pinjol-engine.js?v=v13';
-import { getSlikMeta } from '../data/assets-shop-data.js?v=v13';
-import { isDoxxedActive, isFormalJobForBpjsTk, registerNpwpCoretax, claimJhtBalance } from './wni-adult-engine.js?v=v13';
-import { performRoleRelAction } from './relationship-engine.js?v=v13';
+} from './rules.js?v=v45';
+import { processPayment } from './funding.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney, getLiquidFunds } from './finance-engine.js?v=v45';
+import { hasSim, getSimMeta, checkSkckEligibility } from './license-engine.js?v=v45';
+import { markActivityDone } from './lifestyle-decay.js?v=v45';
+import { createAvatar } from './state.js?v=v45';
+import { getActiveTraitEffects } from './causal-engine.js?v=v45';
+import { ensureWeeklySchedule } from './schedule-engine.js?v=v45';
+import { getCrossSectionModifiers } from './systemic-logic.js?v=v45';
+import { takeLoanProduct, payLoanInstallment, createInstallmentLoan, canApproveOfficialCredit, ensureCreditState } from './credit-pinjol-engine.js?v=v45';
+import { getSlikMeta } from '../data/assets-shop-data.js?v=v45';
+import { isDoxxedActive, isFormalJobForBpjsTk, registerNpwpCoretax, claimJhtBalance } from './wni-adult-engine.js?v=v45';
+import { performRoleRelAction } from './relationship-engine.js?v=v45';
 import {
   ABROAD_JOBS, getAbroadEconomyProfile, checkAbroadLanguageReq, pickInternationalName
-} from '../data/abroad-jobs-data.js?v=v13';
+} from '../data/abroad-jobs-data.js?v=v45';
 import {
   ensureAbroadEduFields, isCharacterAbroad, applyLpdpPermitOrExemption, setActiveVisa
-} from './abroad-engine.js?v=v13';
-import { getCountryRule } from '../data/visa-rules-data.js?v=v13';
+} from './abroad-engine.js?v=v45';
+import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
 import {
   evaluateJobAcademicRules, hasDegreeLevel, hasMajorInHistory, hasProfessionCredential,
   FREELANCE_ACADEMIC_RULES
-} from '../data/degree-career-rules.js?v=v34';
+} from '../data/degree-career-rules.js?v=v45';
+import { syncCareerOnJobStart, ensureWorkProgressionState } from './work-events-engine.js?v=v45';
 
 export function evaluateJobAcademicEligibility(state, job) {
   return evaluateJobAcademicRules(state, job);
@@ -285,6 +286,16 @@ export function finalizeJobApplication(state, jobId, answeredWell) {
   if (state.edu.riwayatEkskul?.includes('asn_korporat') && (job.isAsn || job.sector === 'korporat')) chance += 0.12;
   if (state.edu.riwayatEkskul?.includes('it_startup') && job.id === 'swe') chance += 0.12;
   if (state.edu.riwayatEkskul?.includes('atlet_tni') && job.isMil) chance += 0.14;
+  if (job.isMil) {
+    const clubMax = Math.max(0, ...Object.values(state.fitness?.clubs || {}).map((r) => Number(r?.skill || 0)));
+    const martialMax = Math.max(0, ...Object.values(state.char?.skills?.martial || {}).map((v) => Number(v || 0)));
+    const physBonus = Math.min(0.1, (Math.max(clubMax, martialMax) >= 40 ? 0.05 : 0) + (Math.max(clubMax, martialMax) >= 65 ? 0.05 : 0));
+    chance += physBonus;
+  }
+  const instMax = Math.max(0, ...Object.values(state.char?.skills?.instruments || {}).map((v) => Number(v || 0)));
+  if (instMax >= 50 && (job.sector === 'kreatif' || job.cat === 'hiburan' || job.id === 'musisi')) {
+    chance += 0.06;
+  }
 
   let jalurAlmamater = false;
   if (state.edu.kaderisasiAlumni?.aktif && rng.chance(0.24)) {
@@ -454,6 +465,7 @@ export function finalizeJobApplication(state, jobId, answeredWell) {
   }
   reconcileSharedNpcs(state);
   ensureWeeklySchedule(state);
+  syncCareerOnJobStart(state, { startLevel: (state.career.levelIndex || 0) + 1 });
   setStage(state, 'kantor', 'work', startTitle);
   const almaTxt = jalurAlmamater ? ` Berkat jaringan ${state.edu.kaderisasiAlumni.nama} (Jalur Almamater), prosesku jauh lebih mulus.` : '';
   const netParts = [];
@@ -621,7 +633,19 @@ export function runFreelanceGig(state, gigId, rateMult = 1.0, hours = null) {
   const dur = gig.hourly
     ? clamp(Math.round(Number(hours) || gig.defaultHours || 2), gig.minHours || 1, gig.maxHours || 6)
     : 1;
-  const unitPay = eraCost(Math.round(gig.basePay * mult * flMult), year);
+  let hobbyMult = 1;
+  let hobbyNote = '';
+  if (gig.id === 'fl_rumput' && Number(state.char?.skills?.gardening || 0) >= 40) {
+    hobbyMult = 1.15;
+    hobbyNote = ' (Bonus Keahlian Berkebun +15%)';
+  } else if (gig.id === 'fl_les' && (state.char?.ownedBooks?.length || 0) >= 3) {
+    hobbyMult = 1.15;
+    hobbyNote = ' (Bonus Wawasan Literasi +15%)';
+  } else if (gig.id === 'fl_desain' && Number(state.char?.hidden?.kreativitas || 0) >= 70) {
+    hobbyMult = 1.1;
+    hobbyNote = ' (Bonus Kreativitas +10%)';
+  }
+  const unitPay = eraCost(Math.round(gig.basePay * mult * flMult * hobbyMult), year);
   const pay = gig.hourly ? unitPay * dur : unitPay;
 
   // Semakin banyak order lepas / padat kegiatan -> stres makin naik (tidak mengunci jadwal mingguan)
@@ -644,12 +668,12 @@ export function runFreelanceGig(state, gigId, rateMult = 1.0, hours = null) {
   addIncome(state, 'Gaji', `Freelancer: ${gig.title}`, pay);
   applyStatDelta(state, { stres: 3 + busyExtraStress, kebahagiaan: 2 });
   const detailTxt = gig.hourly ? `${dur} jam × ${rp(unitPay)}/jam = ${rp(pay)}` : rp(pay);
-  addLog(state, `Order freelancer ${gig.title} selesai (${detailTxt}) tanpa mengikat jadwal mingguan.`, { tone: 'good' });
+  addLog(state, `Order freelancer ${gig.title} selesai (${detailTxt})${hobbyNote} tanpa mengikat jadwal mingguan.`, { tone: 'good' });
   return {
     ok: true,
     resultCard: {
       title: 'Order Freelancer Selesai!',
-      body: `Kamu menuntaskan ${gig.title} dan dibayar tunai ${detailTxt}.`,
+      body: `Kamu menuntaskan ${gig.title} dan dibayar tunai ${detailTxt}.${hobbyNote}`,
       barLabel: 'Stres',
       barValue: state.char.hidden.stres
     }
@@ -740,7 +764,8 @@ export function resolvePromotionQuiz(state, correct) {
     if (boss) {
       boss.closeness = clamp(boss.closeness + 12);
       boss.respect = clamp((boss.respect ?? 60) + 12);
-      boss.memories.unshift(`Lulus sempurna uji promosi ke ${c.title} (${currentYear(state)})`);
+      boss.memories = boss.memories || [];
+      boss.memories.unshift(`Lulus sempurna uji promosi ke ${c.title} (Umur ${state.char?.age ?? 0} th)`);
     }
     applyStatDelta(state, { kebahagiaan: 12, repSekolah: 10 });
     if (c.fameAtTop && c.levelIndex >= c.ladder.length - 1) {
@@ -831,9 +856,9 @@ export function workAction(state, type) {
   }
 
   if (type === 'raise') {
+    if (c.isAsn || c.isMil) return { ok: false, msg: 'Gaji ASN/TNI/Polri mengikuti kenaikan pangkat berkala & promosi golongan.' };
     if ((state.quotas.raise || 0) >= 1) return { ok: false, msg: 'Maksimal 1× minta naik gaji per tahun.' };
     state.quotas.raise = 1;
-    if (c.isAsn || c.isMil) return { ok: false, msg: 'Gaji ASN/TNI/Polri mengikuti kenaikan pangkat berkala & promosi golongan.' };
     if (c.performance >= 72 && rng.chance(0.62)) {
       const inc = Math.round(c.salary * 0.12);
       c.salary += inc;
@@ -899,6 +924,8 @@ export function workAction(state, type) {
     c.isAsn = null; c.asnProbation = false; c.isMil = null; c.isPolitik = false;
     c.isAbroadJob = false; c.abroadCountry = null; c.isRemote = false; c.lpdpExemptEligible = false;
     c.coworkers = [];
+    c.spKantor = 0; c.spCount = 0; c.pendingSituation = null; c.pendingChallenge = null; c.poachOffer = null;
+    ensureWorkProgressionState(state);
     if (wasAbroadNonRemote && isCharacterAbroad(state) && state.char.visa?.category === 'work_sponsored') {
       setActiveVisa(state, {
         code: 'Grace Period',
@@ -947,6 +974,7 @@ export function takeCertification(state, certId, payment = {}) {
   if (!pay.ok) return pay;
   if (!Array.isArray(state.career.certifications)) state.career.certifications = [];
   state.career.certifications.push(cert.id);
+  state.career.industryReputation = clamp((Number(state.career.industryReputation) || 0) + 5, 0, 100);
   applyStatDelta(state, { kecerdasan: 4, disiplin: 4 });
   addLog(state, `Aku menyelesaikan ${cert.name} (${pay.label})! Pintu promosi jabatan lebih tinggi kini terbuka.`, { tone: 'good' });
   return {
@@ -980,15 +1008,18 @@ export function interactCoworker(state, cwId, action) {
     return { ok: false, msg: 'Interaksi romantis hanya untuk usia 18 tahun ke atas.', resultCard: { title: 'Belum Memenuhi Syarat Usia', ribbonTone: 'amber', ico: 'lock', body: 'Interaksi romantis hanya tersedia jika kedua karakter berusia 18 tahun ke atas.' } };
   }
 
-  // Validasi & potong biaya dulu untuk aksi berbayar agar gagal bayar tidak menghanguskan kuota!
+  // Cek kecukupan dana dulu sebelum cek kesal, lalu potong uang hanya jika rekan tidak menolak!
   if (action === 'lunch' || action === 'coffee') {
     const cost = eraCost(action === 'lunch' ? 45000 : 30000, year);
-    const spMeal = spendLiquidMoney(state, 'Gaya Hidup', `${action === 'lunch' ? 'Makan siang' : 'Ngopi'} bersama ${cw.name}`, cost, { mandatory: false });
-    if (!spMeal.ok) {
+    if (getLiquidFunds(state).total < cost) {
       return { ok: false, msg: `Kas & saldo rekening tidak cukup (${rp(cost)}). Pilih opsi "Bawa bekal / ikut ngobrol saja" yang gratis.`, freeAlternative: 'bring_lunch' };
     }
     const angryCw = checkRepeatInteractionAnger(state, cw, `cw_${action}`, cwLabels[action] || action);
     if (angryCw) return angryCw;
+    const spMeal = spendLiquidMoney(state, 'Gaya Hidup', `${action === 'lunch' ? 'Makan siang' : 'Ngopi'} bersama ${cw.name}`, cost, { mandatory: false });
+    if (!spMeal.ok) {
+      return { ok: false, msg: `Kas & saldo rekening tidak cukup (${rp(cost)}). Pilih opsi "Bawa bekal / ikut ngobrol saja" yang gratis.`, freeAlternative: 'bring_lunch' };
+    }
     setStage(state, 'kantor', 'chat', `${cw.name} (${cw.role})`);
     markActivityDone(state, 'social');
     cw.closeness = clamp(cw.closeness + (action === 'lunch' ? 8 : 6));
@@ -999,10 +1030,13 @@ export function interactCoworker(state, cwId, action) {
 
   if (action === 'arisan') {
     const cost = eraCost(120000, year);
-    const spAr = spendLiquidMoney(state, 'Gaya Hidup', 'Arisan / patungan kantor', cost, { mandatory: false });
-    if (!spAr.ok) return spAr;
+    if (getLiquidFunds(state).total < cost) {
+      return { ok: false, msg: `Kas & saldo rekening tidak cukup (${rp(cost)}).` };
+    }
     const angryCw = checkRepeatInteractionAnger(state, cw, `cw_${action}`, cwLabels[action] || action);
     if (angryCw) return angryCw;
+    const spAr = spendLiquidMoney(state, 'Gaya Hidup', 'Arisan / patungan kantor', cost, { mandatory: false });
+    if (!spAr.ok) return spAr;
     setStage(state, 'kantor', 'chat', `${cw.name} (${cw.role})`);
     markActivityDone(state, 'social');
     state.career.coworkers.filter((x) => !x.isBoss).forEach((x) => { x.closeness = clamp(x.closeness + 6); });
@@ -1137,6 +1171,8 @@ export function firePlayer(state, reason) {
   c.isAsn = null; c.asnProbation = false; c.contractLeft = 0; c.golongan = null; c.isMil = null; c.isPolitik = false;
   c.isAbroadJob = false; c.abroadCountry = null; c.isRemote = false; c.lpdpExemptEligible = false;
   c.coworkers = [];
+  c.spKantor = 0; c.spCount = 0; c.pendingSituation = null; c.pendingChallenge = null; c.poachOffer = null;
+  ensureWorkProgressionState(state);
   if (wasAbroadNonRemote && isCharacterAbroad(state) && (state.char.visaStatus === 'work' || state.char.visa?.category === 'work_sponsored')) {
     setActiveVisa(state, {
       code: 'Grace Period',
@@ -1158,39 +1194,44 @@ export function firePlayer(state, reason) {
 }
 
 export function begJobBack(state, oldJob) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa memohon kembali bekerja saat menjalani masa tahanan.' };
+  const targetJob = oldJob || state.career?.firedLastJob;
+  if (!targetJob || !targetJob.jobId) return { ok: false, msg: 'Tidak ada data pekerjaan sebelumnya untuk dimohon kembali.' };
+  if (state.career?.jobId) return { ok: false, msg: 'Kamu sudah memiliki pekerjaan aktif saat ini.' };
   const rng = getRng(state);
+  state.career.firedLastJob = null;
   if (rng.chance(0.24)) {
-    state.career.jobId = oldJob.jobId;
-    state.career.title = oldJob.title;
-    state.career.company = oldJob.company;
-    state.career.salary = Math.round(oldJob.salary * 0.9);
-    state.career.sector = oldJob.sector;
-    state.career.cat = oldJob.cat;
-    state.career.ladder = oldJob.ladder || [oldJob.title];
-    state.career.promoRules = oldJob.promoRules || [];
-    state.career.quizCat = oldJob.quizCat || 'korporat';
-    state.career.levelIndex = oldJob.levelIndex || 0;
-    state.career.isAsn = oldJob.isAsn || null;
-    state.career.asnProbation = Boolean(oldJob.asnProbation);
-    state.career.contractLeft = oldJob.contractLeft || 0;
-    state.career.golongan = oldJob.golongan || null;
-    state.career.isMil = oldJob.isMil || null;
-    state.career.isPolitik = Boolean(oldJob.isPolitik);
-    state.career.bup = oldJob.bup || 58;
-    state.career.reqMotor = Boolean(oldJob.reqMotor);
+    state.career.jobId = targetJob.jobId;
+    state.career.title = targetJob.title;
+    state.career.company = targetJob.company;
+    state.career.salary = Math.round(targetJob.salary * 0.9);
+    state.career.sector = targetJob.sector;
+    state.career.cat = targetJob.cat;
+    state.career.ladder = targetJob.ladder || [targetJob.title];
+    state.career.promoRules = targetJob.promoRules || [];
+    state.career.quizCat = targetJob.quizCat || 'korporat';
+    state.career.levelIndex = targetJob.levelIndex || 0;
+    state.career.isAsn = targetJob.isAsn || null;
+    state.career.asnProbation = Boolean(targetJob.asnProbation);
+    state.career.contractLeft = targetJob.contractLeft || 0;
+    state.career.golongan = targetJob.golongan || null;
+    state.career.isMil = targetJob.isMil || null;
+    state.career.isPolitik = Boolean(targetJob.isPolitik);
+    state.career.bup = targetJob.bup || 58;
+    state.career.reqMotor = Boolean(targetJob.reqMotor);
     state.career.spKantor = 2;
     state.career.performance = 55;
-    state.career.blacklist = state.career.blacklist.filter((x) => x !== oldJob.jobId);
-    state.career.coworkers = generateCoworkers(state, oldJob.company, Boolean(oldJob.isMil));
-    if ((!state.char.country || state.char.country === 'Indonesia') && (oldJob.bpjsStatus === 'ppu' || isFormalJobForBpjsTk(state.career))) {
+    state.career.blacklist = state.career.blacklist.filter((x) => x !== targetJob.jobId);
+    state.career.coworkers = generateCoworkers(state, targetJob.company, Boolean(targetJob.isMil));
+    if ((!state.char.country || state.char.country === 'Indonesia') && (targetJob.bpjsStatus === 'ppu' || isFormalJobForBpjsTk(state.career))) {
       state.char.bpjsStatus = 'ppu';
     }
     reconcileSharedNpcs(state);
-    addLog(state, `Keajaiban! Setelah aku memohon maaf dengan tulus, bos memberiku kesempatan terakhir di ${oldJob.company} (SP 2 aktif).`, { tone: 'good' });
-    return { ok: true, resultCard: { title: 'Diterima Kembali!', body: `Bos melunak dan memberimu kesempatan terakhir di ${oldJob.company}.`, barLabel: 'Performa Kerja', barValue: 55 } };
+    addLog(state, `Keajaiban! Setelah aku memohon maaf dengan tulus, bos memberiku kesempatan terakhir di ${targetJob.company} (SP 2 aktif).`, { tone: 'good' });
+    return { ok: true, resultCard: { title: 'Diterima Kembali!', body: `Bos melunak dan memberimu kesempatan terakhir di ${targetJob.company}.`, barLabel: 'Performa Kerja', barValue: 55 } };
   }
   applyStatDelta(state, { kebahagiaan: -8, stres: 6 });
-  addLog(state, `Permohonanku ditolak mentah-mentah. Aku pulang membawa kardus barang kerjaku dari ${oldJob.company}.`, { tone: 'bad' });
+  addLog(state, `Permohonanku ditolak mentah-mentah. Aku pulang membawa kardus barang kerjaku dari ${targetJob.company}.`, { tone: 'bad' });
   return { ok: false, resultCard: { title: 'Permohonan Ditolak', body: 'Keputusan pemecatan sudah final. Cari peluang kerja baru.', barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
 }
 
@@ -1219,6 +1260,7 @@ export function openBusiness(state, bizId) {
 }
 
 export function withdrawBusinessCash(state, bizId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const biz = state.career.businesses.find((b) => b.id === bizId);
   if (!biz || biz.cashBox <= 0) return { ok: false, msg: 'Kas usaha masih kosong.' };
   const amt = biz.cashBox;
@@ -1229,6 +1271,7 @@ export function withdrawBusinessCash(state, bizId) {
 }
 
 export function injectBusinessCapital(state, bizId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const biz = state.career.businesses.find((b) => b.id === bizId);
   if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
   const amt = eraCost(5000000, currentYear(state));
@@ -1242,6 +1285,7 @@ export function injectBusinessCapital(state, bizId) {
 }
 
 export function closeBusiness(state, bizId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const idx = state.career.businesses.findIndex((b) => b.id === bizId);
   if (idx < 0) return { ok: false, msg: 'Usaha tidak ditemukan.' };
   const biz = state.career.businesses.splice(idx, 1)[0];
@@ -1326,6 +1370,7 @@ export function askParentVehicle(state, kind) {
 }
 
 export function buyVehicle(state, vehId, payment = {}) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa membeli kendaraan saat menjalani masa tahanan.' };
   const v = VEHICLES.find((x) => x.id === vehId);
   if (!v) return { ok: false, msg: 'Kendaraan tidak ditemukan.' };
   if (state.char.age < v.minAge) return { ok: false, msg: `Beli kendaraan baru terbuka usia ${v.minAge}+ tahun.` };
@@ -1402,19 +1447,21 @@ export function tradeGold(state, grams) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa bertransaksi emas saat menjalani masa tahanan.' };
   if (state.char.age < 18) return { ok: false, msg: 'Investasi emas terbuka usia 18+.' };
   if (!state.char.licenses?.ktp) return { ok: false, msg: 'Wajib memiliki e-KTP terlebih dahulu untuk transaksi emas resmi.' };
-  if (!state.finance?.bankAccount?.opened || state.finance.bankAccount.type !== 'reguler') {
-    return { ok: false, msg: 'Wajib memiliki rekening bank reguler dewasa untuk transaksi emas.' };
+  if (!state.finance?.bankAccount?.opened || state.finance.bankAccount.type !== 'reguler' || state.finance.bankAccount.dormant) {
+    return { ok: false, msg: 'Wajib memiliki rekening bank reguler dewasa yang aktif untuk transaksi emas.' };
   }
+  const gNum = Number(grams);
+  if (!Number.isFinite(gNum) || gNum === 0) return { ok: false, msg: 'Jumlah gram emas tidak valid.' };
   const pricePerGram = eraCost(1450000, currentYear(state));
-  if (grams > 0) {
-    const cost = pricePerGram * grams;
-    const spGold = spendLiquidMoney(state, 'Lainnya', `Beli ${grams}g emas batangan`, cost, { mandatory: false });
+  if (gNum > 0) {
+    const cost = pricePerGram * gNum;
+    const spGold = spendLiquidMoney(state, 'Lainnya', `Beli ${gNum}g emas batangan`, cost, { mandatory: false });
     if (!spGold.ok) return spGold;
-    state.finance.goldGrams += grams;
-    addLog(state, `Aku membeli ${grams} gram emas batangan (${rp(cost)}).`, { tone: 'good' });
+    state.finance.goldGrams += gNum;
+    addLog(state, `Aku membeli ${gNum} gram emas batangan (${rp(cost)}).`, { tone: 'good' });
     return { ok: true, resultCard: { title: 'Beli Emas', body: `Total simpanan emasmu sekarang ${state.finance.goldGrams} gram.`, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin } };
   }
-  const sellG = Math.min(state.finance.goldGrams, Math.abs(grams));
+  const sellG = Math.min(state.finance.goldGrams, Math.abs(gNum));
   if (sellG <= 0) return { ok: false, msg: 'Tidak punya emas.' };
   const gain = Math.round(pricePerGram * sellG * 0.96);
   state.finance.goldGrams -= sellG;
@@ -1427,15 +1474,18 @@ export function investMoney(state, type, amount) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa bertransaksi investasi saat menjalani masa tahanan.' };
   if (state.char.age < 18) return { ok: false, msg: 'Investasi terbuka usia 18+.' };
   if (!state.char.licenses?.ktp) return { ok: false, msg: 'Wajib memiliki e-KTP terlebih dahulu untuk membuka investasi resmi.' };
-  if (!state.finance?.bankAccount?.opened || state.finance.bankAccount.type !== 'reguler') {
-    return { ok: false, msg: 'Wajib memiliki rekening bank reguler dewasa untuk berinvestasi.' };
+  if (!state.finance?.bankAccount?.opened || state.finance.bankAccount.type !== 'reguler' || state.finance.bankAccount.dormant) {
+    return { ok: false, msg: 'Wajib memiliki rekening bank reguler dewasa yang aktif untuk berinvestasi.' };
   }
   ensureCreditState(state);
   const year = currentYear(state);
   const labels = { deposito: 'Deposito Bank', reksadana: 'Reksadana', saham: 'Saham IDX', sbn: 'SBN / ORI Negara' };
-  const lbl = labels[type] || type.toUpperCase();
-  if (amount > 0) {
-    const amt = eraCost(amount, year);
+  if (!labels[type]) return { ok: false, msg: 'Instrumen investasi tidak dikenal.' };
+  const numAmount = Number(amount);
+  if (!Number.isFinite(numAmount) || numAmount === 0) return { ok: false, msg: 'Nominal investasi tidak valid.' };
+  const lbl = labels[type];
+  if (numAmount > 0) {
+    const amt = eraCost(numAmount, year);
     const spInv = spendLiquidMoney(state, 'Lainnya', `Setor investasi ${lbl}`, amt, { mandatory: false });
     if (!spInv.ok) return spInv;
     state.finance.investments[type] = (state.finance.investments[type] || 0) + amt;

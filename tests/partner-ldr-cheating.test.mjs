@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { migrateState } from '../engine/storage.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { migrateState } from '../engine/storage.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
 import {
   performUniversalRelAction,
   performRoleRelAction,
   isSameLocationWithNpc
-} from '../engine/relationship-engine.js?v=v13';
+} from '../engine/relationship-engine.js?v=v45';
 import {
   getPartnerLocationStatus,
   getPartnerActionMenu,
@@ -22,9 +22,9 @@ import {
   evaluateAnnualPartnerCheating,
   resolvePartnerAffairEvent,
   triggerTeenJealousyDrama
-} from '../engine/partner-engine.js?v=v13';
-import { buildDependentVisaForPartner, returnCharacterToIndonesia } from '../engine/abroad-engine.js?v=v13';
-import { generateIncomingMessages, replyChatMessage } from '../engine/phone-engine.js?v=v18';
+} from '../engine/partner-engine.js?v=v45';
+import { buildDependentVisaForPartner, returnCharacterToIndonesia } from '../engine/abroad-engine.js?v=v45';
+import { generateIncomingMessages, replyChatMessage } from '../engine/phone-engine.js?v=v45';
 
 function makeAdultWithPartner({
   playerCountry = 'Indonesia',

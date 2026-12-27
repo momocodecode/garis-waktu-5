@@ -1,10 +1,11 @@
-import { GAMEPLAY_B2_CONSTANTS } from '../data/gameplay-config.js?v=v13';
-import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v13';
-import { getPrimaryGivenName } from '../data/names.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { spendMoney, addIncome } from './finance-engine.js?v=v13';
-import { getCrossSectionModifiers } from './systemic-logic.js?v=v13';
+import { GAMEPLAY_B2_CONSTANTS } from '../data/gameplay-config.js?v=v45';
+import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
+import { getPrimaryGivenName } from '../data/names.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { spendMoney, addIncome } from './finance-engine.js?v=v45';
+import { getCrossSectionModifiers } from './systemic-logic.js?v=v45';
+import { applyBalancedStatDelta, recordAnnualStatGain } from './stat-balance-engine.js?v=v45';
 
 export function currentYear(state) {
   return state.char.birthYear + state.char.age;
@@ -326,7 +327,7 @@ export function checkRepeatInteractionAnger(state, npc, actionKey, actionLabel =
     npc.closeness = clamp((npc.closeness ?? 50) + penalty);
     npc.stress = clamp((npc.stress ?? 30) + 8);
     npc.memories = npc.memories || [];
-    npc.memories.unshift(`Marah karena terus mengulang ${actionLabel.toLowerCase()} (${currentYear(state)})`);
+    npc.memories.unshift(`Marah karena terus mengulang ${actionLabel.toLowerCase()} (Umur ${state.char?.age ?? 0} th)`);
     applyStatDelta(state, { stres: 3, kebahagiaan: -3 });
     addLog(state, `${callName} marah karena aku mengulang interaksi yang sama (${actionLabel}) di tahun ini. Hubungan turun ${Math.abs(penalty)}.`, { tone: 'bad' });
     return {
@@ -561,13 +562,6 @@ export function evaluateRestu(state, partner) {
 
 const DAMPED_MAIN_STATS = new Set(['kebahagiaan', 'kesehatan', 'kecerdasan', 'penampilan']);
 
-function applyDiminishingGain(currentVal, rawGain) {
-  if (rawGain <= 0) return rawGain;
-  if (currentVal < 80) return rawGain;
-  if (currentVal < 92) return Math.max(1, Math.round(rawGain * 0.75));
-  return Math.max(1, Math.round(rawGain * 0.5));
-}
-
 function hasHeavyHappinessBurden(state) {
   const stressVal = state.char?.hidden?.stres ?? 0;
   const stressExtreme = stressVal >= 85;
@@ -602,18 +596,29 @@ export function applyStatDelta(state, deltas = {}, opts = {}) {
   for (const [k, rawVal] of Object.entries(deltas)) {
     let v = Number(rawVal) || 0;
     if (k in s) {
+      const prevVal = s[k];
       if (v > 0 && !isMilestone && DAMPED_MAIN_STATS.has(k)) {
         if (k === 'kebahagiaan' && funRepeatCount >= 4) {
           v = funRepeatCount <= 5 ? Math.max(1, Math.round(v * 0.5)) : 1;
         }
-        v = applyDiminishingGain(s[k], v);
-        if (k === 'kebahagiaan' && burdened) {
+        v = applyBalancedStatDelta(state, k, prevVal, v, opts);
+        if (k === 'kebahagiaan' && burdened && prevVal < 100) {
           v = Math.max(1, Math.round(v * 0.5));
         }
       }
-      s[k] = clamp(s[k] + v, 0, 100);
+      s[k] = clamp(prevVal + v, 0, 100);
+      if (!isMilestone && v > 0 && s[k] > prevVal) {
+        recordAnnualStatGain(state, k, s[k] - prevVal);
+      }
     } else if (k in h) {
-      h[k] = clamp(h[k] + v, 0, 100);
+      const prevVal = h[k];
+      if (v > 0 && !isMilestone && (k === 'atletisme' || k === 'disiplin')) {
+        v = applyBalancedStatDelta(state, k, prevVal, v, opts);
+      }
+      h[k] = clamp(prevVal + v, 0, 100);
+      if (!isMilestone && v > 0 && (k === 'atletisme' || k === 'disiplin') && h[k] > prevVal) {
+        recordAnnualStatGain(state, k, h[k] - prevVal);
+      }
     } else if (k === 'repKeluarga') state.char.reputation.keluarga = clamp(state.char.reputation.keluarga + v, 0, 100);
     else if (k === 'repSekolah') state.char.reputation.sekolahKantor = clamp(state.char.reputation.sekolahKantor + v, 0, 100);
     else if (k === 'repKampung') state.char.reputation.kampung = clamp(state.char.reputation.kampung + v, 0, 100);

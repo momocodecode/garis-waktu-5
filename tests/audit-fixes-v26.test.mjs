@@ -4,32 +4,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { SeededRNG } from '../engine/rng.js?v=v13';
-import { currentYear, requestBpjsOrSktm } from '../engine/rules.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { SeededRNG } from '../engine/rng.js?v=v45';
+import { currentYear, requestBpjsOrSktm } from '../engine/rules.js?v=v45';
 import {
   ensureFinanceState, getFinanceSnapshot, openBankAccount,
   depositToBank, withdrawFromBank
-} from '../engine/finance-engine.js?v=v13';
-import { getPhoneBadgeCount, ensurePhoneState } from '../engine/phone-engine.js?v=v18';
-import { advanceTurn, computeRibbon } from '../engine/time-loop.js?v=v13';
-import { actionJoinEkskul, queueEducationTurnModals } from '../engine/education-engine.js?v=v13';
-import { resolveTuitionArrearsChoice } from '../engine/abroad-engine.js?v=v13';
-import { SD_CLASS_ROLES, buildReportBadges } from '../engine/report-card-engine.js?v=v13';
-import { classifyJournalMoment } from '../ui/polaroid-portrait.js?v=v15';
-import { takeLoanProduct } from '../engine/credit-pinjol-engine.js?v=v13';
-import { addHabitSignals } from '../engine/causal-engine.js?v=v13';
-import { evaluateSocialCircleDynamics } from '../engine/systemic-logic.js?v=v13';
-import { pickNameProfile, CULTURAL_NAME_POOLS } from '../data/names.js?v=v13';
-import { matchesScenarioCondition } from '../engine/events-engine.js?v=v13';
-import { matchesPhaseEventCond } from '../engine/phase-events-engine.js?v=v13';
-import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v13';
-import { PHASE_EVENTS_A } from '../data/phase-events-bank-a.js?v=v13';
-import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v13';
-import { evaluatePlan } from '../engine/future-plans-engine.js?v=v13';
-import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v13';
-import { issueKtp } from '../engine/license-engine.js?v=v13';
-import { buyShopItem } from '../engine/assets-shop-engine.js?v=v13';
+} from '../engine/finance-engine.js?v=v45';
+import { getPhoneBadgeCount, ensurePhoneState } from '../engine/phone-engine.js?v=v45';
+import { advanceTurn, computeRibbon } from '../engine/time-loop.js?v=v45';
+import { actionJoinEkskul, queueEducationTurnModals } from '../engine/education-engine.js?v=v45';
+import { resolveTuitionArrearsChoice } from '../engine/abroad-engine.js?v=v45';
+import { SD_CLASS_ROLES, buildReportBadges } from '../engine/report-card-engine.js?v=v45';
+import { classifyJournalMoment } from '../ui/polaroid-portrait.js?v=v45';
+import { takeLoanProduct } from '../engine/credit-pinjol-engine.js?v=v45';
+import { addHabitSignals } from '../engine/causal-engine.js?v=v45';
+import { evaluateSocialCircleDynamics } from '../engine/systemic-logic.js?v=v45';
+import { pickNameProfile, CULTURAL_NAME_POOLS } from '../data/names.js?v=v45';
+import { matchesScenarioCondition } from '../engine/events-engine.js?v=v45';
+import { matchesPhaseEventCond } from '../engine/phase-events-engine.js?v=v45';
+import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v45';
+import { PHASE_EVENTS_A } from '../data/phase-events-bank-a.js?v=v45';
+import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v45';
+import { evaluatePlan } from '../engine/future-plans-engine.js?v=v45';
+import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v45';
+import { issueKtp } from '../engine/license-engine.js?v=v45';
+import { buyShopItem } from '../engine/assets-shop-engine.js?v=v45';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');

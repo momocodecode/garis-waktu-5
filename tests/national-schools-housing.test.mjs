@@ -1,24 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { CITIES, getCity } from '../data/eras.js?v=v13';
-import { ABROAD_COUNTRIES } from '../data/visa-rules-data.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { CITIES, getCity } from '../data/eras.js?v=v45';
+import { ABROAD_COUNTRIES } from '../data/visa-rules-data.js?v=v45';
 import {
   getSchoolsForLevel, evaluateSchoolAdmission, enrollInstitution,
   actionRequestDropOut, generateAutoReportCard
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   getHousingOptionsForSchool, changeStudentHousing, processAnnualStudentHousing,
   clearStudentHousingOnLeave, computeHousingCostYearly, isSchoolAtOriginCity,
   evaluateOutOfCityParentConsent
-} from '../engine/student-housing-engine.js?v=v13';
-import { getWeeklySummary, setScheduleHours, applyWeeklyScheduleOnNewYear } from '../engine/schedule-engine.js?v=v13';
-import { applyAnnualLifestyle, openBankAccount, depositToBank } from '../engine/finance-engine.js?v=v13';
-import { isSameLocationWithNpc } from '../engine/partner-engine.js?v=v13';
-import { finalizeJobApplication } from '../engine/career-assets-engine.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { renderEduSchoolPickerModal } from '../ui/edu-school-picker.js?v=v13';
+} from '../engine/student-housing-engine.js?v=v45';
+import { getWeeklySummary, setScheduleHours, applyWeeklyScheduleOnNewYear } from '../engine/schedule-engine.js?v=v45';
+import { applyAnnualLifestyle, openBankAccount, depositToBank } from '../engine/finance-engine.js?v=v45';
+import { isSameLocationWithNpc } from '../engine/partner-engine.js?v=v45';
+import { finalizeJobApplication } from '../engine/career-assets-engine.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { renderEduSchoolPickerModal } from '../ui/edu-school-picker.js?v=v45';
 
 function makeStudentState({
   age = 15,

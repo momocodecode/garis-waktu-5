@@ -1,5 +1,5 @@
 // Katalog data aplikasi Menu HP & Ekosistem Era Modern (Kloter 3)
-import { ELECTRONICS_PHONES, formatPhoneShortSpec, PHONE_TIER_LABELS } from './assets-shop-data.js?v=v13';
+import { ELECTRONICS_PHONES, formatPhoneShortSpec, PHONE_TIER_LABELS } from './assets-shop-data.js?v=v45';
 
 export const PHONE_APPS = [
   {

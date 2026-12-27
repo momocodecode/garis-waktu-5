@@ -1,14 +1,14 @@
-import { rp } from '../data/eras.js?v=v13';
+import { rp } from '../data/eras.js?v=v45';
 import {
   getEffectiveDegreeHistory,
   formatNameWithTitles
-} from '../data/degree-career-rules.js?v=v34';
+} from '../data/degree-career-rules.js?v=v45';
 import {
   getAvailableAdaptations,
   pickAdaptationQuiz,
   runAdaptationProcess
-} from '../engine/education-engine.js?v=v13';
-import { pxIcon } from './pixel-icons.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
+import { pxIcon } from './pixel-icons.js?v=v45';
 
 function esc(val) {
   return String(val ?? '')

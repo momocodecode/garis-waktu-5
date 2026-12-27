@@ -1,17 +1,17 @@
 // UI Modular Langkah 2: Penjurusan SMA (IPA/IPS), Kuis TKA & UTBK, Formulir Multi-Slot, Persimpangan Lulus SMA & Roadmap SIAP/BELUM
 // Dirancang ramah mobile 390px & Mode Modern Abadi (hanya menampilkan Umur, tanpa tahun kalender).
 
-import { rp } from '../data/eras.js?v=v13';
-import { getAllowedMajorsForUniversity } from '../data/education-data.js?v=v13';
-import { isDomesticPtn, isDomesticPts } from '../data/admission-rules-data.js?v=v33';
-import { currentYear } from '../engine/rules.js?v=v13';
-import { addLog } from '../engine/journal.js?v=v13';
+import { rp } from '../data/eras.js?v=v45';
+import { getAllowedMajorsForUniversity } from '../data/education-data.js?v=v45';
+import { isDomesticPtn, isDomesticPts } from '../data/admission-rules-data.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
+import { addLog } from '../engine/journal.js?v=v45';
 import {
   getSchoolsForLevel, clearEkskulOnLeave, getFamilyYearlyEduBudget
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   getHousingOptionsForSchool, getDefaultHousingForSchool, isSchoolAtOriginCity
-} from '../engine/student-housing-engine.js?v=v13';
+} from '../engine/student-housing-engine.js?v=v45';
 import {
   ensureAdmissionFields, getEffectiveTrackLabel, setSmaTrack,
   pickAdmissionQuizQuestions, computeTkaScore, computeUtbkScore,
@@ -21,11 +21,11 @@ import {
   evaluateSmaChance, evaluateCollegeChance, computeCombinedChance,
   validateCollegeFormSlots, evaluateMultiSlotAdmission,
   enrollFromAdmissionOffer, getEstimatedHousingCostForOffer
-} from '../engine/admission-engine.js?v=v33';
-import { getRng } from '../engine/rng.js?v=v13';
-import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v13';
-import { evaluatePlan } from '../engine/future-plans-engine.js?v=v13';
-import { pxIcon } from './pixel-icons.js?v=v13';
+} from '../engine/admission-engine.js?v=v45';
+import { getRng } from '../engine/rng.js?v=v45';
+import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v45';
+import { evaluatePlan } from '../engine/future-plans-engine.js?v=v45';
+import { pxIcon } from './pixel-icons.js?v=v45';
 
 function toneColor(tone) {
   if (tone === 'mint') return 'var(--mint, #10b981)';

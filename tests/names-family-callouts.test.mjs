@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getNameNickname, getPrimaryGivenName, pickNameProfile } from '../data/names.js?v=v13';
-import { SeededRNG } from '../engine/rng.js?v=v13';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { getNpcCallName, getNpcBarLabel, checkRepeatInteractionAnger, buildParentRefusal } from '../engine/rules.js?v=v13';
-import { performBabyOrToddlerAction, performUniversalRelAction, performRoleRelAction } from '../engine/relationship-engine.js?v=v13';
-import { getStoryEventView } from '../engine/events-engine.js?v=v13';
-import { migrateState } from '../engine/storage.js?v=v13';
+import { getNameNickname, getPrimaryGivenName, pickNameProfile } from '../data/names.js?v=v45';
+import { SeededRNG } from '../engine/rng.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { getNpcCallName, getNpcBarLabel, checkRepeatInteractionAnger, buildParentRefusal } from '../engine/rules.js?v=v45';
+import { performBabyOrToddlerAction, performUniversalRelAction, performRoleRelAction } from '../engine/relationship-engine.js?v=v45';
+import { getStoryEventView } from '../engine/events-engine.js?v=v45';
+import { migrateState } from '../engine/storage.js?v=v45';
 
 function makeBaseState() {
   return createNewGame({

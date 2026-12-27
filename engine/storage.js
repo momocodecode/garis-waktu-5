@@ -1,7 +1,7 @@
-import { ensureCausalState } from './causal-engine.js?v=v13';
-import { normalizeIllnesses, reconcileSharedNpcs } from './rules.js?v=v13';
-import { getNameNickname } from '../data/names.js?v=v13';
-import { EKSKUL_CATALOG, LEGACY_EKSKUL_ID_MAP, getEkskulLevelMeta } from '../data/education-data.js?v=v13';
+import { ensureCausalState } from './causal-engine.js?v=v45';
+import { normalizeIllnesses, reconcileSharedNpcs } from './rules.js?v=v45';
+import { getNameNickname } from '../data/names.js?v=v45';
+import { EKSKUL_CATALOG, LEGACY_EKSKUL_ID_MAP, getEkskulLevelMeta } from '../data/education-data.js?v=v45';
 
 const memFallback = {};
 

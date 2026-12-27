@@ -6,16 +6,16 @@
 // 4. Data (Auto-save, 3 slot kehidupan, ekspor/impor save, mulai hidup baru, hapus data + konfirmasi wajib)
 // 5. Bantuan (Cara main, arti tiap stat, versi, kredit)
 
-import { rp } from '../data/eras.js?v=v13';
+import { rp } from '../data/eras.js?v=v45';
 import {
   listSlots, getCemetery, deleteSlot, saveSlot, SLOT_KEYS, CEMETERY_KEY, THEME_KEY, SafeStorage, migrateState
-} from '../engine/storage.js?v=v13';
+} from '../engine/storage.js?v=v45';
 import {
   loadSettings, updateSettings, validateImportedSave, SETTINGS_KEY
-} from '../engine/settings-engine.js?v=v15';
-import { addIncome } from '../engine/finance-engine.js?v=v13';
-import { renderModalStickyStatusHtml } from './sticky-bar.js?v=v15';
-import { playClick, playGood, syncMusicPlayback, stopMusic } from './sound-engine.js?v=v15';
+} from '../engine/settings-engine.js?v=v45';
+import { addIncome } from '../engine/finance-engine.js?v=v45';
+import { renderModalStickyStatusHtml } from './sticky-bar.js?v=v45';
+import { playClick, playGood, syncMusicPlayback, stopMusic } from './sound-engine.js?v=v45';
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));

@@ -1,11 +1,11 @@
-import { LOAN_PRODUCTS, getSlikMeta } from '../data/assets-shop-data.js?v=v13';
-import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear, applyStatDelta, getParents, isInPrison, getNpcCallName } from './rules.js?v=v13';
-import { ensureFinanceState, addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { syncSocialMediaState } from './wni-adult-engine.js?v=v13';
+import { LOAN_PRODUCTS, getSlikMeta } from '../data/assets-shop-data.js?v=v45';
+import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear, applyStatDelta, getParents, isInPrison, getNpcCallName } from './rules.js?v=v45';
+import { ensureFinanceState, addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
 
 export function ensureCreditState(state) {
   const fin = ensureFinanceState(state);
@@ -368,12 +368,13 @@ function applyIllegalDoxxingDamage(state, ln) {
   sm.doxxedUntilYear = currentYear(state) + 2;
   const affectedNames = [];
 
+  const ageLbl = `Umur ${state.char?.age ?? 0} th`;
   const parents = getParents(state);
   parents.forEach((p) => {
     p.closeness = clamp(p.closeness - 10);
     p.stress = clamp((p.stress ?? 30) + 14);
     p.memories = p.memories || [];
-    p.memories.unshift(`Diteror penagih pinjol ilegal gara-gara utangku (${currentYear(state)})`);
+    p.memories.unshift(`Diteror penagih pinjol ilegal gara-gara utangku (${ageLbl})`);
     affectedNames.push(getNpcCallName(state, p));
   });
 
@@ -381,7 +382,7 @@ function applyIllegalDoxxingDamage(state, ln) {
   friends.forEach((f) => {
     f.closeness = clamp(f.closeness - 12);
     f.memories = f.memories || [];
-    f.memories.unshift(`Dihubungi penagih pinjol ilegal tentang utangku (${currentYear(state)})`);
+    f.memories.unshift(`Dihubungi penagih pinjol ilegal tentang utangku (${ageLbl})`);
     affectedNames.push(f.name);
   });
 
@@ -455,19 +456,22 @@ export function processAnnualLoansAndCredit(state, closedYear) {
     const cat = ln.kind === 'kpr' ? 'Properti dan KPR' : ln.kind === 'leasing' ? 'Kendaraan' : 'Lainnya';
 
     if (getLiquidFunds(state).total >= due) {
-      spendLiquidMoney(state, cat, `Cicilan tahunan ${ln.label}`, due, { mandatory: false, year: closedYear });
-      ln.amount = Math.max(0, ln.amount - due);
-      ln.tenorLeft = Math.max(0, (ln.tenorLeft || 1) - 1);
-      ln.missedCount = 0;
-      if (ln.amount <= 0) {
-        toRemove.add(ln.id);
-        addLog(state, `Cicilan ${ln.label} resmi lunas tahun ini!`, { tone: 'good' });
+      const sp = spendLiquidMoney(state, cat, `Cicilan tahunan ${ln.label}`, due, { mandatory: false, year: closedYear });
+      if (sp.ok) {
+        ln.amount = Math.max(0, ln.amount - due);
+        ln.tenorLeft = Math.max(0, (ln.tenorLeft || 1) - 1);
+        ln.missedCount = 0;
+        if (ln.amount <= 0) {
+          toRemove.add(ln.id);
+          addLog(state, `Cicilan ${ln.label} resmi lunas tahun ini!`, { tone: 'good' });
+        }
+        continue;
       }
-      continue;
     }
 
     // 3. GAGAL BAYAR / TELAT CICILAN!
     ln.missedCount = (ln.missedCount || 0) + 1;
+    const inPrison = isInPrison(state);
 
     if (ln.reportsSlik) {
       anyOfficialMissed = true;
@@ -489,47 +493,51 @@ export function processAnnualLoansAndCredit(state, closedYear) {
         originSummary: 'Gagal bayar cicilan resmi menurunkan kolektibilitas SLIK OJK'
       });
 
-      if (ln.kind === 'leasing' && ln.missedCount >= 2 && ln.linkedAssetId) {
-        state.modalQueue.push({
-          type: 'leasing_repo_incident',
-          loanId: ln.id,
-          due,
-          assetId: ln.linkedAssetId,
-          assetName: ln.linkedAssetName || ln.label
-        });
-      } else if (ln.kind === 'kpr' && ln.missedCount >= 3 && ln.linkedAssetId) {
-        state.modalQueue.push({
-          type: 'kpr_foreclosure_incident',
-          loanId: ln.id,
-          due,
-          assetId: ln.linkedAssetId,
-          assetName: ln.linkedAssetName || ln.label
-        });
-      } else {
-        state.modalQueue.push({
-          type: 'debt_collector_incident',
-          loanId: ln.id,
-          loanLabel: ln.label,
-          kind: ln.kind,
-          due,
-          remaining: ln.amount,
-          slikCol: fin.slikCol,
-          canRestructure: !ln.restructured
-        });
+      if (!inPrison) {
+        if (ln.kind === 'leasing' && ln.missedCount >= 2 && ln.linkedAssetId) {
+          state.modalQueue.push({
+            type: 'leasing_repo_incident',
+            loanId: ln.id,
+            due,
+            assetId: ln.linkedAssetId,
+            assetName: ln.linkedAssetName || ln.label
+          });
+        } else if (ln.kind === 'kpr' && ln.missedCount >= 3 && ln.linkedAssetId) {
+          state.modalQueue.push({
+            type: 'kpr_foreclosure_incident',
+            loanId: ln.id,
+            due,
+            assetId: ln.linkedAssetId,
+            assetName: ln.linkedAssetName || ln.label
+          });
+        } else {
+          state.modalQueue.push({
+            type: 'debt_collector_incident',
+            loanId: ln.id,
+            loanLabel: ln.label,
+            kind: ln.kind,
+            due,
+            remaining: ln.amount,
+            slikCol: fin.slikCol,
+            canRestructure: !ln.restructured
+          });
+        }
       }
     } else {
       // PINJOL ILEGAL: tidak lapor SLIK OJK, bunga/denda liar tanpa batas, teror sebar data!
       ln.amount = Math.round(ln.amount * 1.25);
       const dmg = applyIllegalDoxxingDamage(state, ln);
-      state.modalQueue.push({
-        type: 'pinjol_illegal_doxxing',
-        loanId: ln.id,
-        loanLabel: ln.label,
-        principal: ln.principal,
-        remaining: ln.amount,
-        affectedNames: dmg.affectedNames,
-        bossWarn: dmg.bossWarn
-      });
+      if (!inPrison) {
+        state.modalQueue.push({
+          type: 'pinjol_illegal_doxxing',
+          loanId: ln.id,
+          loanLabel: ln.label,
+          principal: ln.principal,
+          remaining: ln.amount,
+          affectedNames: dmg.affectedNames,
+          bossWarn: dmg.bossWarn
+        });
+      }
     }
   }
 

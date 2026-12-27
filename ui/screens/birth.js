@@ -1,10 +1,11 @@
-import { CITIES, RELIGIONS, STRATA, getCity, rp } from '../../data/eras.js?v=v13';
-import { pickRandomName, SKIN_TONES, HAIR_COLORS } from '../../data/names.js?v=v13';
-import { pickBirthQuiz, evaluateBirthQuiz } from '../../data/birth-quiz-data.js?v=v13';
-import { SeededRNG } from '../../engine/rng.js?v=v13';
-import { getIqProfile, DEFAULT_IQ_MIN, DEFAULT_IQ_MAX } from '../../engine/quiz-assist.js?v=v13';
-import { drawPixelAvatar } from '../pixel-avatar.js?v=v13';
-import { pxIcon } from '../pixel-icons.js?v=v13';
+import { CITIES, RELIGIONS, STRATA, getCity, rp } from '../../data/eras.js?v=v45';
+import { pickRandomName, SKIN_TONES, HAIR_COLORS } from '../../data/names.js?v=v45';
+import { pickBirthQuiz, evaluateBirthQuiz } from '../../data/birth-quiz-data.js?v=v45';
+import { SeededRNG } from '../../engine/rng.js?v=v45';
+import { getIqProfile, DEFAULT_IQ_MIN, DEFAULT_IQ_MAX } from '../../engine/quiz-assist.js?v=v45';
+import { drawPixelAvatar } from '../pixel-avatar.js?v=v45';
+import { pxIcon } from '../pixel-icons.js?v=v45';
+import { esc } from '../ui-config.js?v=v45';
 
 function renderCityCardHtml(city) {
   if (!city) return '';
@@ -37,7 +38,16 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
   const rng = new SeededRNG(Date.now());
   const birthCities = CITIES.filter((c) => c.birthSelectable !== false);
   if (!draft.cityId) draft.cityId = birthCities[0]?.id || 'jakarta';
+  if (!draft.startStage) draft.startStage = 'birth';
   if (!draft.name) draft.name = pickRandomName(rng, draft.gender, draft.birthYear, { cityId: draft.cityId, religion: draft.religion || undefined });
+
+  const startStageOptions = [
+    { id: 'birth', label: 'Lahir', age: 0, desc: 'Mulai dari bayi' },
+    { id: 'sd', label: 'Masuk SD', age: 6, desc: 'Pilih SD langsung' },
+    { id: 'smp', label: 'Masuk SMP', age: 12, desc: 'Lulus SD, pilih SMP' },
+    { id: 'sma', label: 'Masuk SMA', age: 15, desc: 'Lulus SMP, SPMB SMA' }
+  ];
+  const activeStage = startStageOptions.find((o) => o.id === draft.startStage) || startStageOptions[0];
 
   if (draft._quiz) {
     const qz = draft._quiz;
@@ -64,7 +74,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
             <strong>Bakat masih tersimpan</strong><br/>
             Potensi bakat yang terbentuk dari tes insting akan terbuka seiring sekolah, les, dan kegiatanmu nanti.
           </div>
-          <button class="btn-primary" id="q-launch">Mulai Hidup sebagai ${draft.name}</button>
+          <button class="btn-primary" id="q-launch">Mulai Hidup (${activeStage.label}) sebagai ${esc(draft.name)}</button>
         </div>`;
       container.querySelector('#q-back').addEventListener('click', () => { draft._quiz = null; renderBirthScreen(container, draft, onStart, onCancel); });
       container.querySelector('#q-launch').addEventListener('click', () => {
@@ -119,7 +129,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
 
   container.innerHTML = `
     <div class="top-bar">
-      <div class="pixel-title" style="font-size:14px;">Catatan Kelahiran</div>
+      <div class="pixel-title" style="font-size:14px;">Catatan Awal Karakter</div>
       ${onCancel ? `<button class="btn-sec" id="b-cancel">Kembali</button>` : ''}
     </div>
     <div class="birth-wrap">
@@ -128,7 +138,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
           <div class="avatar-frame lg"><canvas id="birth-av"></canvas></div>
           <div style="flex:1;min-width:0;">
             <div style="font-weight:800;font-size:14px;">Penampilan Awal</div>
-            <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Warna kulit &amp; rambut bayi</div>
+            <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Warna kulit &amp; rambut (${activeStage.age} th)</div>
             <div class="swatch-row" style="margin-top:6px;">
               ${SKIN_TONES.map((s) => `<button class="swatch ${draft.avatar.skin === s.id ? 'active' : ''}" style="background:${s.base}" data-bskin="${s.id}" aria-label="Kulit ${s.id}"></button>`).join('')}
             </div>
@@ -139,9 +149,26 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
         </div>
 
         <div class="form-row">
-          <label class="form-label" for="b-name">Nama Bayi</label>
+          <label class="form-label">Titik Mulai Kehidupan</label>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            ${startStageOptions.map((opt) => {
+              const isSel = draft.startStage === opt.id;
+              return `
+                <button type="button" class="seg-btn ${isSel ? 'active' : ''}" data-bstage="${opt.id}" style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:9px 10px;gap:2px;height:auto;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;">
+                    <span style="font-weight:800;font-size:13px;">${opt.label}</span>
+                    <span style="font-size:11px;font-weight:700;opacity:0.85;">${opt.age} th</span>
+                  </div>
+                  <span style="font-size:11px;opacity:0.8;font-weight:500;">${opt.desc}</span>
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label" for="b-name">Nama Karakter</label>
           <div class="input-group">
-            <input class="text-input" id="b-name" value="${draft.name}" placeholder="Ketik nama bayi..." />
+            <input class="text-input" id="b-name" value="${esc(draft.name)}" placeholder="Ketik nama..." />
             <button class="btn-sec" id="b-rand-name">${pxIcon('dice', 14)} Acak</button>
           </div>
         </div>
@@ -155,7 +182,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
         </div>
 
         <div class="form-row">
-          <label class="form-label" for="b-city">Kota / Desa Lahir</label>
+          <label class="form-label" for="b-city">Kota atau Desa Asal</label>
           <select class="select-input" id="b-city">
             ${birthCities.map((c) => `<option value="${c.id}" ${c.id === draft.cityId ? 'selected' : ''}>${c.name}</option>`).join('')}
           </select>
@@ -193,7 +220,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
             <select class="select-input" id="b-ori">
               <option value="alami" ${draft.orientation === 'alami' ? 'selected' : ''}>Alami (Pubertas)</option>
               <option value="Heteroseksual" ${draft.orientation === 'Heteroseksual' ? 'selected' : ''}>Heteroseksual</option>
-              <option value="Gay/Lesbian" ${draft.orientation === 'Gay/Lesbian' ? 'selected' : ''}>Gay / Lesbian</option>
+              <option value="Gay/Lesbian" ${draft.orientation === 'Gay/Lesbian' ? 'selected' : ''}>Gay atau Lesbian</option>
               <option value="Biseksual" ${draft.orientation === 'Biseksual' ? 'selected' : ''}>Biseksual</option>
             </select>
           </div>
@@ -203,7 +230,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
           <button class="btn-sec" id="b-quiz" style="width:100%;border-color:var(--accent);color:var(--accent);">${pxIcon('brain', 15)} Tes IQ &amp; Bakat Awal</button>
           <div class="seg-row">
             <button class="btn-sec" id="b-rand-all">${pxIcon('dice', 14)} Acak Semua</button>
-            <button class="btn-primary" id="b-start">Mulai Langsung</button>
+            <button class="btn-primary" id="b-start">Mulai (${activeStage.label})</button>
           </div>
           <div class="birth-iq-note">
             Tanpa tes awal, IQ dimulai pada kisaran standar ${DEFAULT_IQ_MIN}–${DEFAULT_IQ_MAX}. Jika IQ tinggi dari hasil tes, ujian memberi waktu ekstra dan petunjuk logika singkat.
@@ -212,7 +239,7 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
       </div>
     </div>`;
 
-  drawPixelAvatar(container.querySelector('#birth-av'), { age: 0, gender: draft.gender, avatar: draft.avatar });
+  drawPixelAvatar(container.querySelector('#birth-av'), { age: activeStage.age, gender: draft.gender, avatar: draft.avatar });
 
   const syncInputs = () => {
     draft.name = container.querySelector('#b-name').value;
@@ -236,6 +263,9 @@ export function renderBirthScreen(container, draft, onStart, onCancel) {
     draft.name = pickRandomName(new SeededRNG(Date.now() + Math.random() * 9999), draft.gender, draft.birthYear, { cityId: draft.cityId, religion: draft.religion || undefined });
     renderBirthScreen(container, draft, onStart, onCancel);
   });
+  container.querySelectorAll('[data-bstage]').forEach((b) => b.addEventListener('click', () => {
+    syncInputs(); draft.startStage = b.dataset.bstage || 'birth'; renderBirthScreen(container, draft, onStart, onCancel);
+  }));
   container.querySelectorAll('[data-bg]').forEach((b) => b.addEventListener('click', () => {
     syncInputs(); draft.gender = b.dataset.bg; renderBirthScreen(container, draft, onStart, onCancel);
   }));

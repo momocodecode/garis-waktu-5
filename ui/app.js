@@ -1,30 +1,30 @@
-import { ageLabel, rp } from '../data/eras.js?v=v13';
-import { SafeStorage, SLOT_KEYS, THEME_KEY, loadSlot, saveSlot } from '../engine/storage.js?v=v13';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { pickAgeUpEvents } from '../engine/phase-events-engine.js?v=v15';
+import { ageLabel, rp } from '../data/eras.js?v=v45';
+import { SafeStorage, SLOT_KEYS, THEME_KEY, loadSlot, saveSlot } from '../engine/storage.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { pickAgeUpEvents } from '../engine/phase-events-engine.js?v=v45';
 import {
   loadSettings, updateSettings, resolveEffectiveTheme, getTextScaleForSize, ensureLegacySaveInSlot1
-} from '../engine/settings-engine.js?v=v15';
-import { syncMusicPlayback } from './sound-engine.js?v=v15';
-import { getCompactStatItems, statBarColor } from './sticky-bar.js?v=v15';
-import { computeDeltaList } from '../engine/rules.js?v=v13';
-import { getWeeklySummary } from '../engine/schedule-engine.js?v=v13';
-import { addIncome, getFinanceSnapshot } from '../engine/finance-engine.js?v=v13';
-import { stopStageLoop } from './pixel-stage.js?v=v13';
-import { doodleIcon } from './doodle-icons.js?v=v15';
-import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v15';
+} from '../engine/settings-engine.js?v=v45';
+import { syncMusicPlayback } from './sound-engine.js?v=v45';
+import { getCompactStatItems, statBarColor } from './sticky-bar.js?v=v45';
+import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v45';
+import { getWeeklySummary } from '../engine/schedule-engine.js?v=v45';
+import { addIncome, getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
+import { stopStageLoop } from './pixel-stage.js?v=v45';
+import { doodleIcon } from './doodle-icons.js?v=v45';
+import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v45';
 import {
   captureVisualSnapshot, computeVisualDeltas, getTabSlideDirection,
   createAnimationSession, animateCashRoll, animateStatDeltas,
   runYearTurnAnimation, runTabSlideAnimation, bindGlobalTactileAndSkip
-} from './album-animator.js?v=v15';
-import { UI_DEFAULTS } from './ui-config.js?v=v13';
-import { renderBirthScreen } from './screens/birth.js?v=v13';
-import { renderJournalTab, renderSchoolCareerTab, renderAssetsTab, renderRelTab, renderActivitiesTab } from './screens/tabs.js?v=v13';
-import { renderActiveModal, isMandatoryModal } from './modals.js?v=v25';
-import { renderPhoneModal } from './phone-modals.js?v=v29';
-import { ensurePhoneState, getPhoneBadgeCount } from '../engine/phone-engine.js?v=v18';
+} from './album-animator.js?v=v45';
+import { UI_DEFAULTS, esc } from './ui-config.js?v=v45';
+import { renderBirthScreen } from './screens/birth.js?v=v45';
+import { renderJournalTab, renderSchoolCareerTab, renderAssetsTab, renderRelTab, renderActivitiesTab } from './screens/tabs.js?v=v45';
+import { renderActiveModal, isMandatoryModal } from './modals.js?v=v45';
+import { renderPhoneModal } from './phone-modals.js?v=v45';
+import { ensurePhoneState, getPhoneBadgeCount } from '../engine/phone-engine.js?v=v45';
 
 let animSession = createAnimationSession();
 
@@ -34,7 +34,7 @@ const toastRoot = document.getElementById('toast-root');
 
 function makeDefaultBirthDraft() {
   return {
-    name: '', gender: 'L', birthYear: 2026, cityId: 'madiun',
+    name: '', gender: 'L', birthYear: 2026, cityId: 'madiun', startStage: 'birth',
     strata: '', religion: '', mode: 'santai', orientation: 'alami',
     avatar: { skin: 'sawo_muda', hairColor: 'hitam', hairStyle: 'lurus', headgear: 'none', glasses: false }
   };
@@ -51,6 +51,7 @@ const ctx = {
   schedCat: null,
   lesCat: null,
   jobSub: null,
+  workSub: 'agenda',
   jobSector: 'semua',
   _lastViewKey: '',
   _lastJournalCount: 0,
@@ -212,6 +213,13 @@ const ctx = {
     }
     ctx.tempModal = { type: 'action_confirm', ...cfg };
     ctx.renderModalOnly();
+  },
+  runAction(fn, npcId = null) {
+    if (typeof fn !== 'function') return null;
+    const beforeSnap = ctx.state ? snapshotMetrics(ctx.state, npcId) : null;
+    const res = fn();
+    ctx.showActionOutcome(res, beforeSnap);
+    return res;
   },
   showActionOutcome(res, beforeSnap = null) {
     if (!res) { ctx.save(); render(); return; }
@@ -464,10 +472,10 @@ function render() {
       <div class="cover-spine-bar" aria-hidden="true"></div>
       <div class="album-top-sticky" data-sticky-status="1">
         <header class="album-header">
-          <button class="album-profile-btn" id="btn-prof" aria-label="Profil ${c.name}">
+          <button class="album-profile-btn" id="btn-prof" aria-label="Profil ${esc(c.name)}">
             ${portraitHtml}
             <div class="album-id-text">
-              <div class="album-char-name">${c.name}</div>
+              <div class="album-char-name">${esc(c.name)}</div>
               <div class="album-char-meta">${c.age < 1 ? ageLabel(c.age, c.ageMonths) : `${c.age} th`}</div>
             </div>
           </button>
@@ -669,7 +677,7 @@ function render() {
     });
   } catch (err) {
     console.error(err);
-    appEl.innerHTML = `<div class="panel-card" style="margin:20px;"><strong>Terjadi Kesalahan Render</strong><pre style="white-space:pre-wrap;font-size:11px;">${String(err?.stack || err)}</pre><button class="btn-primary" onclick="location.reload()">Muat Ulang</button></div>`;
+    appEl.innerHTML = `<div class="panel-card" style="margin:20px;"><strong>Terjadi Kesalahan Render</strong><pre style="white-space:pre-wrap;font-size:11px;">${esc(err?.stack || err)}</pre><button class="btn-primary" onclick="location.reload()">Muat Ulang</button></div>`;
   }
 }
 
@@ -764,7 +772,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!refreshing) { refreshing = true; window.location.reload(); }
   });
-  navigator.serviceWorker.register('./sw.js?v=v36').then((reg) => {
+  navigator.serviceWorker.register('./sw.js?v=v45').then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }

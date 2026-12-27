@@ -1,8 +1,8 @@
 // Mesin Sebab-Akibat, Sifat Karakter, Kebiasaan, dan Dampak Kota Tahunan.
-import { getCity } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear, applyStatDelta } from './rules.js?v=v13';
+import { getCity } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear, applyStatDelta } from './rules.js?v=v45';
 
 export const TRAIT_CATALOG = {
   jujur: {

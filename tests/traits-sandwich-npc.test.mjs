@@ -1,27 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
-import { getRng } from '../engine/rng.js?v=v13';
-import { addIncome } from '../engine/finance-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
+import { getRng } from '../engine/rng.js?v=v45';
+import { addIncome } from '../engine/finance-engine.js?v=v45';
 import {
   TRAIT_CATALOG,
   grantTrait,
   getActiveTraitEffects,
   recordHealthyBoundary
-} from '../engine/causal-engine.js?v=v13';
+} from '../engine/causal-engine.js?v=v45';
 import {
   findSandwichDependent,
   getSandwichTriggerChance,
   getStoryEventView,
   resolveStoryChoice
-} from '../engine/events-engine.js?v=v13';
+} from '../engine/events-engine.js?v=v45';
 import {
   ensureNpcEvolutionFields,
   evolveSingleNpc,
   NPC_TRAIT_COOLDOWN_YEARS
-} from '../engine/npc-evolution.js?v=v13';
+} from '../engine/npc-evolution.js?v=v45';
 
 function makeAdultState(seed = 77) {
   const s = createNewGame({ name: 'Rina', gender: 'P', birthYear: 1996, cityId: 'bandung', strata: 'menengah', mode: 'santai', seed });

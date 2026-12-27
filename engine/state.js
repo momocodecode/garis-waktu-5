@@ -1,12 +1,13 @@
-import { CITIES, STRATA, RELIGIONS, BALI_CASTES, getCity, getEraInfo, eraCost } from '../data/eras.js?v=v13';
+import { CITIES, STRATA, RELIGIONS, BALI_CASTES, getCity, getEraInfo, eraCost } from '../data/eras.js?v=v45';
 import {
   pickRandomName, pickGivenName, pickNameProfile, getNameNickname, NPC_TRAITS, PARENTING_STYLES, PARENT_JOBS,
   SKIN_TONES, HAIR_COLORS, HAIR_STYLES
-} from '../data/names.js?v=v13';
-import { SeededRNG, clamp } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { DEFAULT_IQ_MIN, DEFAULT_IQ_MAX } from './quiz-assist.js?v=v13';
-import { ensureCausalState, grantTrait } from './causal-engine.js?v=v13';
+} from '../data/names.js?v=v45';
+import { SeededRNG, clamp } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { DEFAULT_IQ_MIN, DEFAULT_IQ_MAX } from './quiz-assist.js?v=v45';
+import { ensureCausalState, grantTrait } from './causal-engine.js?v=v45';
+import { ensureFitnessState } from './fitness-engine.js?v=v45';
 
 const TALENT_KEYS = ['logika', 'bahasa', 'seni', 'musik', 'olahraga', 'sosial', 'keterampilan'];
 
@@ -115,7 +116,11 @@ export function createNpc(rng, cfg) {
     lastTraitChangeYear: cfg.lastTraitChangeYear ?? null,
     genes: cfg.genes || makeTalentGenes(rng),
     avatar: cfg.avatar || createAvatar(rng, gender),
-    memories: cfg.memories || []
+    memories: cfg.memories || [],
+    discoveredTastes: cfg.discoveredTastes && typeof cfg.discoveredTastes === 'object' ? { ...cfg.discoveredTastes } : {},
+    autoMaintain: ['mati', 'santai', 'hangat'].includes(cfg.autoMaintain) ? cfg.autoMaintain : 'mati',
+    lastInteraction: cfg.lastInteraction || null,
+    interactionsThisYear: Number(cfg.interactionsThisYear || 0)
   };
 }
 
@@ -433,7 +438,8 @@ export function createNewGame(config = {}) {
       timeMachineLeft: mode === 'santai' ? 3 : 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      generation: config.generation || 1
+      generation: config.generation || 1,
+      recentJournalKeys: []
     },
     char: {
       name,
@@ -544,7 +550,8 @@ export function createNewGame(config = {}) {
       brainrotReadThisYear: false,
       activeDeals: [],
       cheatedCount: 0,
-      flags: []
+      flags: [],
+      annualStatGain: {}
     },
     plans: {
       pinnedIds: [],
@@ -641,6 +648,23 @@ export function createNewGame(config = {}) {
       certifications: [],
       blacklist: [],
       spKantor: 0,
+      spCount: 0,
+      archetype: null,
+      level: 0,
+      yearsAtLevel: 0,
+      capaian: 65,
+      pengaruh: 25,
+      integritas: clamp(rng.int(55, 85)),
+      industryReputation: 0,
+      workIntensity: 'standar',
+      meritToken: false,
+      poachOffer: null,
+      pendingSituation: null,
+      pendingChallenge: null,
+      actionQuota: 2,
+      compReviewUsed: false,
+      promoUsed: false,
+      lastEvalSummary: null,
       firedLastJob: null,
       history: [],
       businesses: [],
@@ -668,9 +692,13 @@ export function createNewGame(config = {}) {
     pendingPreTurnAnswers: [],
     snapshots: [],
     quotas: { act: {}, npc: {}, npcActionMap: {}, edu: {}, coworker: {}, pet: {}, phone: {}, babyTotal: 0, jobApply: 0, raise: 0, overtime: 0, promo: 0, freelance: 0, boss: 0, studyGame: 0, lesPractice: {}, spendAll: 0, askMoney: {}, reconcile: {} },
+    social: { lastResetAge: 0, totalInteractions: 0, categoryCounts: {}, lastAutoReport: [] },
     favorites: ['doctor', 'pray', 'mind_body', 'accessories'],
     stage: { bg: 'kamar_bayi', anim: 'baby', partnerId: actualMom ? 'npc_ibu' : 'npc_ayah', caption: 'Kamar Bayi', collapsed: false }
   };
+
+  // Sinkronkan integritas karier awal dengan integritas karakter
+  state.career.integritas = state.char.hidden.integritas;
 
   // Rich first-person birth paragraph
   const rumahTxt = housing === 'kontrak' ? 'sebuah rumah kontrakan sederhana' : housing === 'numpang_mertua' ? 'rumah keluarga besar kakek-nenek' : 'rumah keluarga sendiri';
@@ -718,5 +746,209 @@ export function createNewGame(config = {}) {
     debtAdded: 0,
     entries: []
   };
+
+  if (config.startStage && config.startStage !== 'birth') {
+    applyStartingStage(state, config.startStage);
+  }
+  ensureFitnessState(state);
   return state;
 }
+
+export const STARTING_STAGES = [
+  { id: 'birth', label: 'Lahir', age: 0, shortDesc: 'Mulai dari bayi' },
+  { id: 'sd', label: 'Masuk SD', age: 6, shortDesc: 'Langsung pilih SD' },
+  { id: 'smp', label: 'Masuk SMP', age: 12, shortDesc: 'Lulus SD, pilih SMP' },
+  { id: 'sma', label: 'Masuk SMA', age: 15, shortDesc: 'Lulus SMP, SPMB SMA' }
+];
+
+function computeStartingPredicate(score) {
+  const n = Number(score) || 75;
+  if (n >= 90) return 'Sangat Memuaskan';
+  if (n >= 80) return 'Memuaskan';
+  if (n >= 70) return 'Baik';
+  return 'Cukup';
+}
+
+function buildStartingDiploma(state, { level, schoolName, avgScore, graduatedAge }) {
+  state.edu.diplomaSeq = (Number(state.edu.diplomaSeq) || 1000) + 1;
+  const seq = state.edu.diplomaSeq;
+  return {
+    id: `deg_start_${level.toLowerCase()}_${seq}`,
+    serialNo: `IJ-${3000 + seq}`,
+    level,
+    majorId: null,
+    majorLabel: level === 'SD' ? 'Sekolah Dasar' : 'Sekolah Menengah Pertama',
+    programId: null,
+    titleCode: '',
+    titleFullName: '',
+    titlePosition: null,
+    campusId: `start_${level.toLowerCase()}_${state.char.cityId || 'id'}`,
+    campusName: schoolName,
+    country: 'Indonesia',
+    isAbroad: false,
+    gpaOrAvg: avgScore,
+    predicate: computeStartingPredicate(avgScore),
+    graduatedAge,
+    displayNameWithTitles: state.char.name
+  };
+}
+
+export function applyStartingStage(state, startStage = 'birth') {
+  if (!state || !state.char) return state;
+  const stageKey = String(startStage || 'birth').toLowerCase();
+  const stageAgeMap = { sd: 6, smp: 12, sma: 15 };
+  const startAge = stageAgeMap[stageKey];
+  if (!startAge) return state;
+
+  const rng = new SeededRNG((state.rngState || 1337) ^ (startAge * 2654435761));
+  const city = getCity(state.char.cityId);
+  const strataObj = STRATA.find((s) => s.id === state.char.strata) || STRATA[2];
+  const smarts = clamp(Number(state.char.stats?.kecerdasan) || 60, 20, 99);
+
+  // 1. Geser usia karakter & status domisili keluarga
+  state.char.age = startAge;
+  state.char.ageMonths = 0;
+  state.char.originCityId = state.char.cityId;
+  state.char.livingWithParents = true;
+  state.meta = state.meta || {};
+  state.meta.startStage = stageKey;
+
+  // 2. Geser usia seluruh NPC keluarga agar selisih usia tetap realistis
+  if (Array.isArray(state.npcs)) {
+    state.npcs.forEach((npc) => {
+      if (!npc) return;
+      if (npc.group === 'pets') {
+        npc.age = Math.min(13, (Number(npc.age) || 1) + Math.min(startAge, 6));
+      } else {
+        npc.age = (Number(npc.age) || 0) + startAge;
+      }
+    });
+  }
+
+  // Pastikan struktur pendidikan siap
+  state.edu = state.edu || {};
+  if (!Array.isArray(state.edu.degreeHistory)) state.edu.degreeHistory = [];
+  if (!Array.isArray(state.edu.ijazahList)) state.edu.ijazahList = [];
+  if (!Array.isArray(state.modalQueue)) state.modalQueue = [];
+
+  // Sinkronisasi panggung visual & jadwal dasar usia sekolah
+  state.stage = {
+    bg: 'rumah_pagi',
+    anim: 'idle',
+    partnerId: state.npcs?.find((n) => n.id === 'npc_ibu')?.id || state.npcs?.find((n) => n.id === 'npc_ayah')?.id || null,
+    caption: stageKey === 'sd' ? 'Siap Masuk SD' : stageKey === 'smp' ? 'Lulus SD' : 'Lulus SMP',
+    collapsed: false
+  };
+
+  if (stageKey === 'sd') {
+    state.weeklySchedule = {
+      version: 2, tidur: 63, belajar_mandiri: 5, les: 0, ekskul: 0, keluarga: 12, teman: 10, ibadah: 5, olahraga: 6, hobi: 7, kursus: 0, kerja_sampingan: 0, kursusTarget: null
+    };
+    state.edu.statusAktif = 'paud_tk';
+    state.edu.jenjangAktif = 'PAUD';
+    state.edu.keaktifanPaud = clamp(64 + Math.round((smarts - 55) * 0.25), 55, 92);
+
+    addLog(
+      state,
+      `Usia 6 tahun: masa balitaku di ${city.name} berlalu dengan hangat bersama keluarga. Setelah bermain dan belajar dasar di PAUD, kini tiba waktuku memilih Sekolah Dasar.`,
+      { tone: 'good' }
+    );
+    state.modalQueue.push({
+      type: 'edu_transition',
+      nextLevel: 'SD',
+      title: 'Pilih Sekolah Dasar'
+    });
+  } else if (stageKey === 'smp') {
+    const sdAvg = clamp(Math.round(69 + (smarts - 50) * 0.42 + rng.int(-3, 4)), 68, 96);
+    const sdName = `SD Negeri 1 ${city.name}`;
+    const sdDip = buildStartingDiploma(state, { level: 'SD', schoolName: sdName, avgScore: sdAvg, graduatedAge: 12 });
+    state.edu.degreeHistory.push(sdDip);
+    state.edu.ijazahTertinggi = 'SD';
+    if (!state.edu.ijazahList.includes('SD')) state.edu.ijazahList.push('SD');
+    state.edu.statusAktif = 'lulus_sd';
+    state.edu.jenjangAktif = 'Lulus SD';
+    state.edu.kelasAtauSemester = 6;
+    state.edu.nilaiRapor = sdAvg;
+    state.edu.institusi = { id: sdDip.campusId, name: sdName, level: 'SD', type: 'negeri', cityId: city.id };
+
+    state.weeklySchedule = {
+      version: 2, tidur: 56, belajar_mandiri: 10, les: 0, ekskul: 4, keluarga: 8, teman: 8, ibadah: 5, olahraga: 6, hobi: 6, kursus: 0, kerja_sampingan: 0, kursusTarget: null
+    };
+
+    const pocketMoney = Math.round(clamp(75000 * (strataObj.mult || 1), 60000, 400000));
+    state.finance.cash = Math.max(Number(state.finance.cash) || 0, pocketMoney);
+    state.char.languages.inggris = Math.max(Number(state.char.languages?.inggris) || 0, clamp(8 + Math.round(smarts * 0.1), 10, 22));
+
+    addLog(
+      state,
+      `Usia 12 tahun: aku baru saja menamatkan pendidikan di ${sdName} dengan rata-rata rapor ${sdAvg} (${sdDip.predicate}). Ijazah SD sudah tersimpan di Arsip Ijazah, dan kini aku bersiap memilih SMP.`,
+      { tone: 'good' }
+    );
+    state.modalQueue.push({
+      type: 'edu_transition',
+      nextLevel: 'SMP',
+      title: 'Pilih Sekolah Menengah Pertama'
+    });
+  } else if (stageKey === 'sma') {
+    const sdAvg = clamp(Math.round(69 + (smarts - 50) * 0.40 + rng.int(-3, 4)), 68, 95);
+    const smpAvg = clamp(Math.round(70 + (smarts - 50) * 0.44 + rng.int(-3, 4)), 68, 96);
+    const sdName = `SD Negeri 1 ${city.name}`;
+    const smpName = `SMP Negeri 1 ${city.name}`;
+
+    const sdDip = buildStartingDiploma(state, { level: 'SD', schoolName: sdName, avgScore: sdAvg, graduatedAge: 12 });
+    const smpDip = buildStartingDiploma(state, { level: 'SMP', schoolName: smpName, avgScore: smpAvg, graduatedAge: 15 });
+    state.edu.degreeHistory.push(sdDip, smpDip);
+    state.edu.ijazahTertinggi = 'SMP';
+    if (!state.edu.ijazahList.includes('SD')) state.edu.ijazahList.push('SD');
+    if (!state.edu.ijazahList.includes('SMP')) state.edu.ijazahList.push('SMP');
+    state.edu.statusAktif = 'lulus_smp';
+    state.edu.jenjangAktif = 'Lulus SMP';
+    state.edu.kelasAtauSemester = 9;
+    state.edu.nilaiRapor = smpAvg;
+    state.edu.institusi = { id: smpDip.campusId, name: smpName, level: 'SMP', type: 'negeri', cityId: city.id };
+
+    // Hitung skor TKA awal realistis untuk SPMB SMA
+    const tkaScore = clamp(Math.round(smpAvg * 0.62 + smarts * 0.34 + rng.int(-4, 4)), 56, 96);
+    state.edu.tkaScore = tkaScore;
+    state.edu.tkaTakenAge = 15;
+
+    state.weeklySchedule = {
+      version: 2, tidur: 54, belajar_mandiri: 12, les: 0, ekskul: 5, keluarga: 7, teman: 8, ibadah: 5, olahraga: 6, hobi: 6, kursus: 0, kerja_sampingan: 0, kursusTarget: null
+    };
+
+    // Beri dasar bahasa, 1 hobi ringan, & tabungan pelajar (SimPel)
+    state.char.languages.inggris = Math.max(Number(state.char.languages?.inggris) || 0, clamp(14 + Math.round(smarts * 0.14), 16, 30));
+    state.char.skills = state.char.skills || { jogging: 0, gym: 0, meditation: 0, gardening: 0, martial: {}, instruments: {}, cooking: {}, otherCourses: {} };
+    state.char.skills.jogging = Math.max(Number(state.char.skills.jogging) || 0, 14);
+    state.char.skills.instruments = state.char.skills.instruments || {};
+    state.char.skills.instruments.gitar = Math.max(Number(state.char.skills.instruments.gitar) || 0, 12);
+
+    const cashPocket = Math.round(clamp(150000 * (strataObj.mult || 1), 120000, 650000));
+    const simpelBalance = Math.round(clamp(300000 * (strataObj.mult || 1), 200000, 1500000));
+    state.finance.cash = Math.max(Number(state.finance.cash) || 0, cashPocket);
+    state.finance.bankAccount = state.finance.bankAccount || {
+      active: true,
+      tier: 'simpel',
+      bankName: 'Bank Pelajar SimPel',
+      balance: simpelBalance,
+      openedAge: 13
+    };
+
+    addLog(
+      state,
+      `Usia 15 tahun: masa SD di ${sdName} dan SMP di ${smpName} telah kutuntaskan dengan rata-rata rapor akhir ${smpAvg} serta skor TKA ${tkaScore}. Dengan tabungan pelajar SimPel dan bekal bahasa dasar, saatnya mengisi Formulir SPMB SMA 3 Pilihan.`,
+      { tone: 'good' }
+    );
+    state.modalQueue.push({
+      type: 'edu_transition',
+      nextLevel: 'SMA',
+      title: 'Formulir SPMB SMA 3 Pilihan'
+    });
+  }
+
+  state.rngState = rng.state;
+  return state;
+}
+
+export { createNewGame as createInitialState };
+

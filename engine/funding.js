@@ -1,7 +1,7 @@
-import { rp } from '../data/eras.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { getParents, buildParentRefusal, currentYear, getNpcCallName } from './rules.js?v=v13';
-import { spendMoney, withdrawFromBank, spendWithPaymentMethod, recordBankTx } from './finance-engine.js?v=v13';
+import { rp } from '../data/eras.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { getParents, buildParentRefusal, currentYear, getNpcCallName } from './rules.js?v=v45';
+import { spendMoney, withdrawFromBank, spendWithPaymentMethod, recordBankTx } from './finance-engine.js?v=v45';
 
 function getAdultBankBalance(state) {
   const acc = state?.finance?.bankAccount;
@@ -71,7 +71,7 @@ export function defyParentPurchase(state, cost, requestLabel = 'Barang', categor
     p.stress = clamp((p.stress ?? 30) + 10);
     p.respect = clamp((p.respect ?? 60) - 8);
     if (!Array.isArray(p.memories)) p.memories = [];
-    p.memories.unshift(`Nekat tetap membeli ${requestLabel} tanpa izin (${currentYear(state)})`);
+    p.memories.unshift(`Nekat tetap membeli ${requestLabel} tanpa izin (Umur ${state.char?.age ?? 0} th)`);
   });
   state.char.stats.kebahagiaan = clamp((state.char.stats.kebahagiaan ?? 60) + PURCHASE_CONSTANTS.DEFY_HAPPY_PENALTY);
   state.char.reputation.keluarga = clamp((state.char.reputation.keluarga ?? 60) - 8);
@@ -267,7 +267,8 @@ export function processPayment(state, cost, mode, selfAmount = 0, requestLabel =
     parents[0].respect = clamp((parents[0].respect ?? 60) - 2);
   } else if (effectiveMode === 'split') {
     parents[0].respect = clamp((parents[0].respect ?? 60) + 2);
-    parents[0].memories.unshift(`Bagi dua untuk ${requestLabel} (${currentYear(state)})`);
+    if (!Array.isArray(parents[0].memories)) parents[0].memories = [];
+    parents[0].memories.unshift(`Bagi dua untuk ${requestLabel} (Umur ${state.char?.age ?? 0} th)`);
   }
 
   const label = needParent === 0

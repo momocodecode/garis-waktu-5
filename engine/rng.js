@@ -2,6 +2,12 @@ export function clamp(val, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(val)));
 }
 
+export function clampFloat(val, min = 0, max = 1) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
 export class SeededRNG {
   constructor(seed) {
     this.state = (Number(seed) >>> 0) || 123456789;

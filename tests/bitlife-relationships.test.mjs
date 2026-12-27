@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { ensureSchoolSocial, enrollInstitution } from '../engine/education-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { ensureSchoolSocial, enrollInstitution } from '../engine/education-engine.js?v=v45';
 import {
   findAnyNpcById,
   performRoleRelAction,
   canAskOutNpc,
   resolveFriendRequest
-} from '../engine/relationship-engine.js?v=v13';
-import { generateCoworkers, interactCoworker } from '../engine/career-assets-engine.js?v=v13';
-import { evaluateRelationshipNeglect, evaluateSocialCircleDynamics } from '../engine/systemic-logic.js?v=v13';
+} from '../engine/relationship-engine.js?v=v45';
+import { generateCoworkers, interactCoworker } from '../engine/career-assets-engine.js?v=v45';
+import { evaluateRelationshipNeglect, evaluateSocialCircleDynamics } from '../engine/systemic-logic.js?v=v45';
 
 function makeState(overrides = {}) {
   const s = createNewGame({

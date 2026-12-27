@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { createNewGame, createNpc } from '../engine/state.js?v=v13';
-import { isValidDatingPair, isBothAdults } from '../engine/rules.js?v=v13';
-import { SeededRNG } from '../engine/rng.js?v=v13';
-import { performRoleRelAction } from '../engine/relationship-engine.js?v=v13';
-import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v13';
-import { renderActiveModal, isMandatoryModal, MANDATORY_MODAL_TYPES } from '../ui/modals.js?v=v13';
+import { createNewGame, createNpc } from '../engine/state.js?v=v45';
+import { isValidDatingPair, isBothAdults } from '../engine/rules.js?v=v45';
+import { SeededRNG } from '../engine/rng.js?v=v45';
+import { performRoleRelAction } from '../engine/relationship-engine.js?v=v45';
+import { getActivitySubOptions, runActivityOption } from '../engine/activity-engine.js?v=v45';
+import { renderActiveModal, isMandatoryModal, MANDATORY_MODAL_TYPES } from '../ui/modals.js?v=v45';
 
 function makeChar({ age = 15, birthYear = 2005, gender = 'L', name = 'Raka Pratama' } = {}) {
   const s = createNewGame({

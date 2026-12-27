@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNewGame } from '../engine/state.js';
+import { createNewGame } from '../engine/state.js?v=v45';
 import {
   captureVisualSnapshot, computeVisualDeltas, getTabSlideDirection, createAnimationSession
-} from '../ui/album-animator.js';
+} from '../ui/album-animator.js?v=v45';
 
 test('computeVisualDeltas tracks stat gains/losses with reversed Stres polarity and cash delta', () => {
   const s = createNewGame({ name: 'Rizky Pratama', gender: 'L', birthYear: 2002, cityId: 'madiun', seed: 505 });

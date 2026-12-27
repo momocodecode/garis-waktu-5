@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getEraInfo, eraCost } from '../data/eras.js?v=v13';
-import { ELECTRONICS_PHONES, LEGACY_PHONE_ALIASES, resolvePhoneMeta, isPhoneInEra } from '../data/assets-shop-data.js?v=v13';
-import { getOnlineShopCatalogForYear } from '../data/phone-apps-data.js?v=v18';
-import { createNewGame } from '../engine/state.js?v=v13';
-import { computeLpdpBondRule } from '../engine/abroad-engine.js?v=v13';
-import { isKrisEraActive, getJpPensionAge, getWelfareSystemLabel } from '../engine/wni-adult-engine.js?v=v13';
-import { computePostStudyVisa } from '../data/visa-rules-data.js?v=v13';
+import { getEraInfo, eraCost } from '../data/eras.js?v=v45';
+import { ELECTRONICS_PHONES, LEGACY_PHONE_ALIASES, resolvePhoneMeta, isPhoneInEra } from '../data/assets-shop-data.js?v=v45';
+import { getOnlineShopCatalogForYear } from '../data/phone-apps-data.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { computeLpdpBondRule } from '../engine/abroad-engine.js?v=v45';
+import { isKrisEraActive, getJpPensionAge, getWelfareSystemLabel } from '../engine/wni-adult-engine.js?v=v45';
+import { computePostStudyVisa } from '../data/visa-rules-data.js?v=v45';
 
 test('eraCost konstan tanpa inflasi di seluruh rentang tahun internal', () => {
   const base = eraCost(100_000, 2026);

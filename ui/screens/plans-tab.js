@@ -1,14 +1,14 @@
-import { PLAN_PHASES, FOREIGN_LANGUAGES } from '../../data/future-plans-data.js?v=v13';
-import { rp } from '../../data/eras.js?v=v13';
+import { PLAN_PHASES, FOREIGN_LANGUAGES } from '../../data/future-plans-data.js?v=v45';
+import { rp } from '../../data/eras.js?v=v45';
 import {
   ensurePlansState, MAX_PINNED_PLANS, getLanguageSummary,
   setExtraLanguageFocus, togglePinnedPlan, getVisiblePlans,
   registerForPlanSelection, acceptPlanSelectionOffer, getMenuFocusHints,
   needsSmaGraduationForOffer
-} from '../../engine/future-plans-engine.js?v=v13';
-import { hasEduLevel } from '../../engine/career-assets-engine.js?v=v13';
-import { snapshotMetrics } from '../../engine/rules.js?v=v13';
-import { pxIcon } from '../pixel-icons.js?v=v13';
+} from '../../engine/future-plans-engine.js?v=v45';
+import { hasEduLevel } from '../../engine/career-assets-engine.js?v=v45';
+import { snapshotMetrics } from '../../engine/rules.js?v=v45';
+import { pxIcon } from '../pixel-icons.js?v=v45';
 
 /**
  * Strip petunjuk halus yang muncul di menu lain saat pemain mengunci 1-2 Target Fokus

@@ -1,22 +1,22 @@
-import { eraCost, getEraInfo, rp, getCity } from '../data/eras.js?v=v13';
-import { GAMEPLAY_B2_CONSTANTS, getAgeGroupId } from '../data/gameplay-config.js?v=v13';
-import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v13';
-import { PRE_TURN_QUESTIONS } from '../data/preturn-questions-data.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog, setStage } from './journal.js?v=v13';
-import { isCharacterAbroad, isInAbroadCollege, isInDomesticCollege } from './abroad-engine.js?v=v13';
+import { eraCost, getEraInfo, rp, getCity } from '../data/eras.js?v=v45';
+import { GAMEPLAY_B2_CONSTANTS, getAgeGroupId } from '../data/gameplay-config.js?v=v45';
+import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v45';
+import { PRE_TURN_QUESTIONS } from '../data/preturn-questions-data.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
+import { isCharacterAbroad, isInAbroadCollege, isInDomesticCollege } from './abroad-engine.js?v=v45';
 import {
   currentYear, applyStatDelta, getParents, getPartner,
   isInPrison, applyPrisonConsequences, hasIllness, addIllness, removeIllness, getNpcCallName
-} from './rules.js?v=v13';
-import { createNpc } from './state.js?v=v13';
-import { addIncome, spendMoney, withdrawFromBank } from './finance-engine.js?v=v13';
-import { createInstallmentLoan } from './credit-pinjol-engine.js?v=v13';
-import { syncSocialMediaState } from './wni-adult-engine.js?v=v13';
+} from './rules.js?v=v45';
+import { createNpc } from './state.js?v=v45';
+import { addIncome, spendMoney, withdrawFromBank } from './finance-engine.js?v=v45';
+import { createInstallmentLoan } from './credit-pinjol-engine.js?v=v45';
+import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
 import {
   addHabitSignals, inferSignalsFromOutcome, recordDecisionTurnpoint,
   grantTrait, getActiveTraitEffects, recordHealthyBoundary
-} from './causal-engine.js?v=v13';
+} from './causal-engine.js?v=v45';
 
 function getMother(state) {
   return state.npcs.find((n) => n.group === 'parents' && n.gender === 'P' && n.alive) || null;
@@ -126,7 +126,8 @@ function adjustNpc(npc, delta = {}, memoryText = null, year = null) {
   if (delta.utangBudi) npc.utangBudi = clamp((npc.utangBudi ?? 0) + delta.utangBudi);
   if (memoryText) {
     npc.memories = npc.memories || [];
-    npc.memories.unshift(year ? `${memoryText} (${year})` : memoryText);
+    const tag = (typeof year === 'string' && year.trim()) ? ` (${year.trim()})` : '';
+    npc.memories.unshift(`${memoryText}${tag}`);
   }
 }
 
@@ -1736,7 +1737,7 @@ export function pickAnnualEventsForTurn(state) {
   if (Array.isArray(state.delayedQueue) && state.delayedQueue.length) {
     let pickedValid = null;
     while (!pickedValid) {
-      const dueIdx = state.delayedQueue.findIndex((item) => item.triggerAge <= ageNow);
+      const dueIdx = state.delayedQueue.findIndex((item) => item && item.kind !== 'work_callback' && item.triggerAge <= ageNow);
       if (dueIdx < 0) break;
       const [cand] = state.delayedQueue.splice(dueIdx, 1);
       if (cand && STORY_EVENTS[cand.eventId] && !used.includes(cand.eventId) && isCallbackNpcValid(state, cand.eventId)) {

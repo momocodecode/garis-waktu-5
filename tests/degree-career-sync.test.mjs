@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { SeededRNG } from '../engine/rng.js?v=v13';
-import { eraCost } from '../data/eras.js?v=v13';
-import { currentYear } from '../engine/rules.js?v=v13';
-import { GRAD_PROGRAMS } from '../data/education-data.js?v=v13';
-import { ADULT_JOBS, STATE_TRACKS, CERTIFICATIONS, TEEN_JOBS, FREELANCE_GIGS, BUSINESS_CATALOG } from '../data/career-assets-data.js?v=v13';
-import { ABROAD_JOBS } from '../data/abroad-jobs-data.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { SeededRNG } from '../engine/rng.js?v=v45';
+import { eraCost } from '../data/eras.js?v=v45';
+import { currentYear } from '../engine/rules.js?v=v45';
+import { GRAD_PROGRAMS } from '../data/education-data.js?v=v45';
+import { ADULT_JOBS, STATE_TRACKS, CERTIFICATIONS, TEEN_JOBS, FREELANCE_GIGS, BUSINESS_CATALOG } from '../data/career-assets-data.js?v=v45';
+import { ABROAD_JOBS } from '../data/abroad-jobs-data.js?v=v45';
 import {
   CLINICAL_PROF_HINT,
   formatNameWithTitles,
   hasDegreeLevel,
   hasMajorInHistory,
   hasProfessionCredential
-} from '../data/degree-career-rules.js?v=v34';
+} from '../data/degree-career-rules.js?v=v45';
 import {
   ensureEduState,
   recordDiplomaAward,
@@ -25,17 +25,17 @@ import {
   getAvailableAdaptations,
   runAdaptationProcess,
   pickAdaptationQuiz
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   evaluateJobAcademicEligibility,
   initiateJobApplication,
   takeCertification,
   openBusiness,
   runFreelanceGig
-} from '../engine/career-assets-engine.js?v=v13';
-import { getLokerListings } from '../engine/phone-engine.js?v=v18';
-import { computePostStudyVisa } from '../data/visa-rules-data.js?v=v13';
-import { buildDiplomaCardHtml } from '../ui/diploma-modal.js?v=v34';
+} from '../engine/career-assets-engine.js?v=v45';
+import { getLokerListings } from '../engine/phone-engine.js?v=v45';
+import { computePostStudyVisa } from '../data/visa-rules-data.js?v=v45';
+import { buildDiplomaCardHtml } from '../ui/diploma-modal.js?v=v45';
 
 function makeChar({
   name = 'Ahmad Nugroho',

@@ -1,11 +1,11 @@
-import { pxIcon, iconFor } from './pixel-icons.js?v=v13';
+import { pxIcon, iconFor } from './pixel-icons.js?v=v45';
 import {
   OLYMPIAD_STAGES, OLYMPIAD_LIST, ROBOT_PUZZLES, ECO_NEWS_POOL, DEBATE_MOTIONS
-} from '../data/olympiad-data.js?v=v13';
-import { rp } from '../data/eras.js?v=v13';
-import { getRng, clamp } from '../engine/rng.js?v=v13';
-import { snapshotMetrics } from '../engine/rules.js?v=v13';
-import { actionStartOlympiad, resolveOlympiadStage } from '../engine/education-engine.js?v=v13';
+} from '../data/olympiad-data.js?v=v45';
+import { rp } from '../data/eras.js?v=v45';
+import { getRng, clamp } from '../engine/rng.js?v=v45';
+import { snapshotMetrics } from '../engine/rules.js?v=v45';
+import { actionStartOlympiad, resolveOlympiadStage } from '../engine/education-engine.js?v=v45';
 
 let activeTimerId = null;
 let activeRafId = null;
@@ -15,11 +15,19 @@ export function stopOlympiadLoops() {
   if (activeRafId) { cancelAnimationFrame(activeRafId); activeRafId = null; }
 }
 
+let gamelanAudioCtx = null;
+
 function playGamelanTone(freq = 392) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ac = new AudioCtx();
+    if (!gamelanAudioCtx || gamelanAudioCtx.state === 'closed') {
+      gamelanAudioCtx = new AudioCtx();
+    }
+    const ac = gamelanAudioCtx;
+    if (ac.state === 'suspended') {
+      ac.resume().catch(() => {});
+    }
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = 'triangle';

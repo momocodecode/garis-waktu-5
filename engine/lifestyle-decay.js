@@ -1,9 +1,9 @@
-import { eraCost, rp } from '../data/eras.js?v=v13';
-import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v13';
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { applyStatDelta, currentYear, normalizeIllnesses, hasIllness, addIllness, isInPrison } from './rules.js?v=v13';
-import { spendMoney } from './finance-engine.js?v=v13';
+import { eraCost, rp } from '../data/eras.js?v=v45';
+import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog, pickVariedTemplate } from './journal.js?v=v45';
+import { applyStatDelta, currentYear, normalizeIllnesses, hasIllness, addIllness, isInPrison } from './rules.js?v=v45';
+import { spendMoney } from './finance-engine.js?v=v45';
 
 export function ensureLifestyleState(state) {
   if (!state.char.lastDone) {
@@ -50,7 +50,7 @@ export function evaluateLifestyleDecay(state) {
     const drop = Math.min(8, 2 + noEx);
     applyStatDelta(state, { kesehatan: -drop, atletisme: -4, stres: 2 });
     if (noEx === 2 || noEx % 3 === 0) {
-      addLog(state, `Tubuhku terasa kaku dan mudah lelah karena sudah ${noEx} tahun tidak pernah berolahraga.`, { tone: 'warn' });
+      addLog(state, pickVariedTemplate(state, 'lifestyle_decay_ex', { years: noEx }, rng), { tone: 'warn' });
     }
   }
 
@@ -60,7 +60,7 @@ export function evaluateLifestyleDecay(state) {
     const drop = Math.min(6, 1 + noRead);
     applyStatDelta(state, { kecerdasan: -drop });
     if (noRead === 2 || noRead % 3 === 0) {
-      addLog(state, `Pikiranku terasa agak tumpul karena sudah ${noRead} tahun tidak membaca buku atau mempelajari hal baru.`, { tone: 'warn' });
+      addLog(state, pickVariedTemplate(state, 'lifestyle_decay_read', { years: noRead }, rng), { tone: 'warn' });
     }
   }
 
@@ -70,7 +70,7 @@ export function evaluateLifestyleDecay(state) {
     const drop = Math.min(7, 2 + Math.floor(noGroom / 2));
     applyStatDelta(state, { penampilan: -drop });
     if (noGroom === 3 || noGroom % 4 === 0) {
-      addLog(state, `Penampilanku tampak kurang terawat karena sudah ${noGroom} tahun tidak potong rambut atau merawat diri.`, { tone: 'warn' });
+      addLog(state, pickVariedTemplate(state, 'lifestyle_decay_groom', { years: noGroom }, rng), { tone: 'warn' });
     }
   }
 
@@ -80,7 +80,7 @@ export function evaluateLifestyleDecay(state) {
     const drop = Math.min(9, 3 + noFun);
     applyStatDelta(state, { kebahagiaan: -drop, stres: 6 });
     if (noFun === 2 || noFun % 3 === 0) {
-      addLog(state, `Hari-hariku terasa jenuh dan kering karena sudah ${noFun} tahun tidak pernah rekreasi atau bersantai.`, { tone: 'warn' });
+      addLog(state, pickVariedTemplate(state, 'lifestyle_decay_fun', { years: noFun }, rng), { tone: 'warn' });
     }
   }
 

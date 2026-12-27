@@ -1,7 +1,7 @@
 // Evolusi Kepribadian NPC Tahunan berbasis sebab-akibat (Kloter 3.5)
-import { clamp, getRng } from './rng.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { currentYear } from './rules.js?v=v13';
+import { clamp, getRng } from './rng.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { currentYear } from './rules.js?v=v45';
 
 export const NPC_TRAIT_COOLDOWN_YEARS = 4;
 
@@ -32,7 +32,8 @@ function applyTraitShift(state, npc, nextTrait, reason, year) {
   const entry = { year, age: npc.age || 0, from: prev, to: nextTrait, reason };
   npc.traitHistory.unshift(entry);
   if (npc.traitHistory.length > 10) npc.traitHistory = npc.traitHistory.slice(0, 10);
-  npc.memories.unshift(`Sifat berubah dari ${prev} menjadi ${nextTrait}: ${reason} (${year})`);
+  npc.memories = npc.memories || [];
+  npc.memories.unshift(`Sifat berubah dari ${prev} menjadi ${nextTrait}: ${reason} (Umur ${state.char?.age ?? 0} th)`);
   if (npc.memories.length > 24) npc.memories = npc.memories.slice(0, 24);
 
   const shouldLog = CORE_LOG_GROUPS.has(npc.group) || Boolean(npc.isBestFriend);

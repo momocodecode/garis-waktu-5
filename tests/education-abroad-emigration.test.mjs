@@ -1,23 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
 import {
   enrollInstitution, evaluateSchoolAdmission, resolveQuizResult,
   actionKejarPaket
-} from '../engine/education-engine.js?v=v13';
+} from '../engine/education-engine.js?v=v45';
 import {
   computeLpdpBondRule, resolveAbroadGraduationDecision,
   resolveTuitionArrearsChoice, applyLpdpPermitOrExemption
-} from '../engine/abroad-engine.js?v=v13';
-import { matchesScenarioCondition } from '../engine/events-engine.js?v=v13';
-import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v13';
-import { UNIVERSITIES } from '../data/education-data.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { runActivityOption } from '../engine/activity-engine.js?v=v13';
-import { performUniversalRelAction } from '../engine/relationship-engine.js?v=v13';
-import { applyAnnualCityEffect } from '../engine/causal-engine.js?v=v13';
-import { applyJob } from '../engine/career-assets-engine.js?v=v13';
+} from '../engine/abroad-engine.js?v=v45';
+import { matchesScenarioCondition } from '../engine/events-engine.js?v=v45';
+import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v45';
+import { UNIVERSITIES } from '../data/education-data.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { runActivityOption } from '../engine/activity-engine.js?v=v45';
+import { performUniversalRelAction } from '../engine/relationship-engine.js?v=v45';
+import { applyAnnualCityEffect } from '../engine/causal-engine.js?v=v45';
+import { applyJob } from '../engine/career-assets-engine.js?v=v45';
 
 function makeAdultState(overrides = {}) {
   const s = createNewGame({ seed: 202601, birthYear: overrides.birthYear || 2008, cityId: 'jakarta', strata: overrides.strata || 'atas' });

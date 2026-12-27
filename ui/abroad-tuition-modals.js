@@ -1,10 +1,10 @@
-import { rp } from '../data/eras.js?v=v13';
-import { ABROAD_FUNDING_CONSTANTS, TUITION_CONSTANTS } from '../data/career-edu-config.js?v=v13';
+import { rp } from '../data/eras.js?v=v45';
+import { ABROAD_FUNDING_CONSTANTS, TUITION_CONSTANTS } from '../data/career-edu-config.js?v=v45';
 import {
   resolveTuitionArrearsChoice,
   resolveAbroadGraduationDecision,
   applyLpdpPermitOrExemption
-} from '../engine/abroad-engine.js?v=v13';
+} from '../engine/abroad-engine.js?v=v45';
 
 function esc(str) {
   return String(str ?? '')

@@ -1,10 +1,10 @@
-import { getCity, eraCost, rp } from '../data/eras.js?v=v13';
-import { clamp } from './rng.js?v=v13';
-import { getParents, currentYear, applyStatDelta, canParentsSupport } from './rules.js?v=v13';
-import { addLog } from './journal.js?v=v13';
-import { addHabitSignal } from './causal-engine.js?v=v13';
-import { spendMoney, coverShortfallFromAdultBank } from './finance-engine.js?v=v13';
-import { getParentsSupportCapacity } from './funding.js?v=v13';
+import { getCity, eraCost, rp } from '../data/eras.js?v=v45';
+import { clamp } from './rng.js?v=v45';
+import { getParents, currentYear, applyStatDelta, canParentsSupport } from './rules.js?v=v45';
+import { addLog } from './journal.js?v=v45';
+import { addHabitSignal } from './causal-engine.js?v=v45';
+import { spendMoney, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
+import { getParentsSupportCapacity } from './funding.js?v=v45';
 
 export const STUDENT_HOUSING_CATALOG = {
   rumah_ortu: {

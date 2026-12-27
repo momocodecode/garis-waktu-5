@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SeededRNG } from '../engine/rng.js';
-import { createNewGame } from '../engine/state.js';
+import { SeededRNG } from '../engine/rng.js?v=v45';
+import { createNewGame } from '../engine/state.js?v=v45';
 import {
   pickRandomName, pickGivenName, pickNameProfile, getNameNickname,
   BATAK_MARGAS, FIRST_NAMES_M, FIRST_NAMES_F, LAST_NAMES, NPC_TRAITS
-} from '../data/names.js';
+} from '../data/names.js?v=v45';
 import {
   ensureSchoolSocial, enrollInstitution, queueEducationTurnModals,
   generateAutoReportCard, setYearlyFocus, applyReportRemedial,
   resolveReportParentChoice, YEARLY_STUDY_FOCUS
-} from '../engine/education-engine.js';
+} from '../engine/education-engine.js?v=v45';
 
 function makeStudentState(opts = {}) {
   const s = createNewGame({

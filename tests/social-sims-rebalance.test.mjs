@@ -1,22 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNewGame } from '../engine/state.js?v=v13';
-import { applyStatDelta, currentYear } from '../engine/rules.js?v=v13';
-import { advanceTurn } from '../engine/time-loop.js?v=v13';
-import { ensureFinanceState } from '../engine/finance-engine.js?v=v13';
+import { createNewGame } from '../engine/state.js?v=v45';
+import { applyStatDelta, currentYear } from '../engine/rules.js?v=v45';
+import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { ensureFinanceState } from '../engine/finance-engine.js?v=v45';
 import {
   ensurePhoneState,
   generateIncomingMessages,
   replyChatMessage
-} from '../engine/phone-engine.js?v=v18';
+} from '../engine/phone-engine.js?v=v45';
 import {
   ensureNpcSocialFields,
   setNpcSentiment,
   computeNpcCompatibility,
   getNpcInteractionMenu,
   performUniversalRelAction
-} from '../engine/relationship-engine.js?v=v13';
+} from '../engine/relationship-engine.js?v=v45';
 
 function makePhonePlayer({ birthYear = 2012, age = 12, cityId = 'jakarta', livingWithParents = true, seed = 77 } = {}) {
   const s = createNewGame({ name: 'Nadia', gender: 'P', birthYear, cityId, strata: 'menengah', mode: 'santai', seed });
@@ -180,10 +180,10 @@ test('applyStatDelta: diminishing returns lembut, milestone bypass, perlambatan 
   s.finance.slikCol = 1;
   s.char.illnesses = [];
 
-  // Di 80-91: +10 melambat lembut jadi +8 (round(10 * 0.75) = 8)
+  // Di 70-84: +10 melambat lembut jadi +7 (round(10 * 0.72) = 7)
   s.char.stats.kebahagiaan = 82;
   applyStatDelta(s, { kebahagiaan: 10 });
-  assert.equal(s.char.stats.kebahagiaan, 90);
+  assert.equal(s.char.stats.kebahagiaan, 89);
 
   // Di >= 92: +10 jadi +5 (bukan mentok +1)
   s.char.stats.kecerdasan = 92;
@@ -201,7 +201,8 @@ test('applyStatDelta: diminishing returns lembut, milestone bypass, perlambatan 
   applyStatDelta(s, { kebahagiaan: 10 });
   assert.ok(s.char.stats.kebahagiaan > 72 && s.char.stats.kebahagiaan < 82, `Stres berat memperlambat kenaikan tanpa mentok 72, dapat ${s.char.stats.kebahagiaan}`);
 
-  // funRepeat decay lembut: ke-1..3 penuh, ke-4 setengah, ke-6+ tetap +1
+  // funRepeat decay lembut: ke-1..3 penuh, ke-4 setengah, ke-6+ tetap +1 (diuji terpisah dari anggaran tahunan sebelumnya)
+  s.char.annualStatGain = {};
   s.char.hidden.stres = 10;
   s.char.stats.kebahagiaan = 40;
   applyStatDelta(s, { kebahagiaan: 5 }, { funCategory: 'cfd' }); // ke-1: +5 -> 45
@@ -231,9 +232,9 @@ test('Hedonic treadmill tahunan menurunkan kebahagiaan > 90 tanpa rekreasi, kece
 });
 
 test('Teman sekelas & pacar sekolah di Indonesia tidak pernah dianggap LDR meski beda originRegion', async () => {
-  const { ensureSchoolSocial } = await import('../engine/education-engine.js?v=v13');
-  const { isSameLocationWithNpc, getPartnerLocationStatus } = await import('../engine/partner-engine.js?v=v13');
-  const { migrateState } = await import('../engine/storage.js?v=v13');
+  const { ensureSchoolSocial } = await import('../engine/education-engine.js?v=v45');
+  const { isSameLocationWithNpc, getPartnerLocationStatus } = await import('../engine/partner-engine.js?v=v45');
+  const { migrateState } = await import('../engine/storage.js?v=v45');
 
   const s = createNewGame({ name: 'Ahmad', gender: 'L', birthYear: 2010, cityId: 'surabaya', strata: 'menengah', mode: 'santai', seed: 55 });
   s.char.age = 14;
@@ -264,11 +265,11 @@ test('Teman sekelas & pacar sekolah di Indonesia tidak pernah dianggap LDR meski
 });
 
 test('Buku Resep mulai dari 0, label menu tanpa pola A & B, dan Pindah Agama di menu Ibadah', async () => {
-  const { ensureFinanceState } = await import('../engine/finance-engine.js?v=v13');
-  const { ensureCreditState } = await import('../engine/credit-pinjol-engine.js?v=v13');
-  const { ACTIVITIES_32 } = await import('../data/activities-data.js?v=v13');
-  const { PREMIUM_ASSETS_CATALOG } = await import('../data/assets-shop-data.js?v=v13');
-  const { getActivitySubOptions, runActivityOption } = await import('../engine/activity-engine.js?v=v13');
+  const { ensureFinanceState } = await import('../engine/finance-engine.js?v=v45');
+  const { ensureCreditState } = await import('../engine/credit-pinjol-engine.js?v=v45');
+  const { ACTIVITIES_32 } = await import('../data/activities-data.js?v=v45');
+  const { PREMIUM_ASSETS_CATALOG } = await import('../data/assets-shop-data.js?v=v45');
+  const { getActivitySubOptions, runActivityOption } = await import('../engine/activity-engine.js?v=v45');
 
   const s = createNewGame({ name: 'Dina', gender: 'P', birthYear: 2002, cityId: 'bandung', strata: 'menengah', mode: 'santai', seed: 91 });
   s.char.age = 22;
