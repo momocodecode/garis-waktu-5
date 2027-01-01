@@ -2,10 +2,13 @@ import { rp } from '../../data/eras.js?v=v45';
 import { getLifestyleById } from '../../data/finance-data.js?v=v45';
 import { getSlikMeta, RECIPES_CATALOG } from '../../data/assets-shop-data.js?v=v45';
 import { currentYear } from '../../engine/rules.js?v=v45';
-import { ensureFinanceState, getFinanceSnapshot, isLivingWithParents, payAutoDebt } from '../../engine/finance-engine.js?v=v45';
+import {
+  ensureFinanceState, getFinanceSnapshot, isLivingWithParents, payAutoDebt,
+  getPendingBillsAndUpkeepSummary, payAllBillsAndMaintainAssets
+} from '../../engine/finance-engine.js?v=v45';
 import { ensureCreditState } from '../../engine/credit-pinjol-engine.js?v=v45';
 import { askParentVehicle } from '../../engine/career-assets-engine.js?v=v45';
-import { syncPhoneOwnership } from '../../engine/phone-engine.js?v=v45';
+import { syncPhoneOwnership, getOwnedLaptopInfo } from '../../engine/phone-engine.js?v=v45';
 import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
 import { pxIcon, vehicleIcon } from '../pixel-icons.js?v=v45';
 
@@ -60,9 +63,10 @@ export function renderAssetsTabScreen(el, state, ctx) {
   const totalItemsCount = fin.vehicles.length + fin.properties.length + fin.possessions.length;
   const ownedPremiumCount = ['resort', 'museum', 'garage', 'zoo'].filter((k) => Boolean(fin.premiumAssets?.[k])).length;
   syncPhoneOwnership(state);
+  const laptopInfo = getOwnedLaptopInfo(state);
 
   const investTotal = (snap.investmentsTotal || 0) + (snap.goldValue || 0);
-  const showInvest = age >= 17 || investTotal > 0;
+  const showInvest = age >= 18 || investTotal > 0;
   const showLoans = age >= 18 || totalLoanCount > 0 || fin.slikCol > 1;
   const showProperty = age >= 18 || fin.properties.length > 0;
   const showPremiumGroup = age >= 18 || ownedPremiumCount > 0;
@@ -79,6 +83,9 @@ export function renderAssetsTabScreen(el, state, ctx) {
     ? 'Ikut orang tua'
     : `${curLife.name}${fin.vipPerks.length ? ` · ${fin.vipPerks.length} VIP` : ''}`;
 
+  const billsSummary = getPendingBillsAndUpkeepSummary(state);
+  const showBillsQol = billsSummary.count > 0 || age >= 17 || fin.properties.length > 0 || fin.vehicles.length > 0;
+
   el.innerHTML = `
     <div class="panel-card assets-hero-card">
       <div class="kv-grid">
@@ -91,6 +98,16 @@ export function renderAssetsTabScreen(el, state, ctx) {
           <div class="kv-v" style="color:${snap.netWorth < 0 ? 'var(--danger)' : 'var(--text-main)'};">${rp(snap.netWorth)}</div>
         </div>
       </div>
+
+      ${showBillsQol ? `
+        <button class="assets-qol-btn ${billsSummary.count === 0 ? 'is-clean' : ''}" id="btn-pay-all-bills" ${billsSummary.count === 0 ? 'disabled' : ''}>
+          <span class="assets-qol-left">
+            ${pxIcon(billsSummary.count > 0 ? 'spark' : 'shield', 14)}
+            <span>${billsSummary.count > 0 ? `Bayar Semua Tagihan & Rawat Aset (${billsSummary.count})` : 'Semua Tagihan & Aset Terawat'}</span>
+          </span>
+          <span class="assets-qol-cost">${billsSummary.count > 0 ? rp(billsSummary.totalCost) : 'Beres'}</span>
+        </button>
+      ` : ''}
 
       ${showLoans ? `
         <button class="slik-strip ${fin.slikCol >= 4 ? 'danger' : fin.slikCol >= 2 ? 'warn' : 'ok'}" data-open-modal="loans_slik_modal">
@@ -151,6 +168,12 @@ export function renderAssetsTabScreen(el, state, ctx) {
 
     <div class="section-bar"><span class="section-title">Kepemilikan</span></div>
     <div class="menu-list">
+      ${laptopInfo.owned ? menuRowHtml({
+        icon: '<span style="font-size:17px;line-height:1;">💻</span>',
+        label: 'Buka Laptop',
+        sub: `${laptopInfo.deviceName} · Desktop OS Mini (Performa ${laptopInfo.perfScore})`,
+        attrs: 'data-open-modal="laptop_desktop"'
+      }) : ''}
       ${menuRowHtml({
         icon: pxIcon('shop', 18),
         label: 'Belanja',
@@ -253,6 +276,24 @@ export function renderAssetsTabScreen(el, state, ctx) {
   });
   el.querySelector('#btn-pay-debt')?.addEventListener('click', () => {
     ctx.showActionOutcome(payAutoDebt(state));
+  });
+  el.querySelector('#btn-pay-all-bills')?.addEventListener('click', () => {
+    const summary = getPendingBillsAndUpkeepSummary(state);
+    if (!summary.count) {
+      ctx.toast('Semua tagihan & perawatan aset sudah beres.', { inline: true });
+      return;
+    }
+    const detailLines = summary.items.map((it) => `• ${it.label}: ${rp(it.cost)}`).join('<br/>');
+    ctx.confirmAction({
+      category: 'TAGIHAN & RAWAT ASET',
+      ribbonTone: 'mint',
+      ico: 'spark',
+      title: 'Bayar Semua Tagihan & Rawat Aset',
+      prompt: `Selesaikan ${summary.count} pos sekaligus:<br/><br/>${detailLines}<br/><br/><strong>Total Biaya: ${rp(summary.totalCost)}</strong>`,
+      cost: summary.totalCost,
+      cta: `Bayar Semua (${rp(summary.totalCost)})`,
+      onConfirm: () => payAllBillsAndMaintainAssets(state)
+    });
   });
   el.querySelectorAll('[data-askv]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.askv;

@@ -1,19 +1,22 @@
 import {
   ADULT_JOBS, STATE_TRACKS, TEEN_JOBS, FREELANCE_GIGS,
-  BUSINESS_CATALOG, CERTIFICATIONS, PROMO_QUIZ_BANK, INTERVIEW_QUESTIONS,
+  BUSINESS_CATALOG, BUSINESS_STRATEGIES, BUSINESS_ANNUAL_EVENTS,
+  CERTIFICATIONS, PROMO_QUIZ_BANK, INTERVIEW_QUESTIONS,
   COWORKER_TRAITS, VEHICLES, PROPERTIES
 } from '../data/career-assets-data.js?v=v45';
 import { getCity, getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
 import { pickRandomName } from '../data/names.js?v=v45';
-import { clamp, getRng } from './rng.js?v=v45';
+import { clamp, clampFloat, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog, setStage } from './journal.js?v=v45';
 import {
   currentYear, getQuotaCount, bumpQuota, canParentsSupport,
   getParents, applyStatDelta, buildParentRefusal, isGoodPersonality,
-  checkRepeatInteractionAnger, isBothAdults, isInPrison, reconcileSharedNpcs
+  checkRepeatInteractionAnger, isBothAdults, isInPrison, reconcileSharedNpcs,
+  applyPrisonConsequences
 } from './rules.js?v=v45';
 import { processPayment } from './funding.js?v=v45';
-import { addIncome, spendMoney, spendLiquidMoney, getLiquidFunds } from './finance-engine.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney, getLiquidFunds, openBankAccount, depositToBank, ensureMarketState, getMarketPortfolioSummary, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
+import { IDX_STOCKS_CATALOG, CRYPTO_COINS_CATALOG, MARKET_NEWS_TEMPLATES } from '../data/finance-data.js?v=v45';
 import { hasSim, getSimMeta, checkSkckEligibility } from './license-engine.js?v=v45';
 import { markActivityDone } from './lifestyle-decay.js?v=v45';
 import { createAvatar } from './state.js?v=v45';
@@ -22,7 +25,7 @@ import { ensureWeeklySchedule } from './schedule-engine.js?v=v45';
 import { getCrossSectionModifiers } from './systemic-logic.js?v=v45';
 import { takeLoanProduct, payLoanInstallment, createInstallmentLoan, canApproveOfficialCredit, ensureCreditState } from './credit-pinjol-engine.js?v=v45';
 import { getSlikMeta } from '../data/assets-shop-data.js?v=v45';
-import { isDoxxedActive, isFormalJobForBpjsTk, registerNpwpCoretax, claimJhtBalance } from './wni-adult-engine.js?v=v45';
+import { isDoxxedActive, syncSocialMediaState, isFormalJobForBpjsTk, registerNpwpCoretax, claimJhtBalance } from './wni-adult-engine.js?v=v45';
 import { performRoleRelAction } from './relationship-engine.js?v=v45';
 import {
   ABROAD_JOBS, getAbroadEconomyProfile, checkAbroadLanguageReq, pickInternationalName
@@ -33,7 +36,7 @@ import {
 import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
 import {
   evaluateJobAcademicRules, hasDegreeLevel, hasMajorInHistory, hasProfessionCredential,
-  FREELANCE_ACADEMIC_RULES
+  FREELANCE_ACADEMIC_RULES, BUSINESS_DEGREE_BONUSES
 } from '../data/degree-career-rules.js?v=v45';
 import { syncCareerOnJobStart, ensureWorkProgressionState } from './work-events-engine.js?v=v45';
 
@@ -126,7 +129,7 @@ export function generateCoworkers(state, companyName, isMil = false, opts = {}) 
     const g = rng.chance(0.5) ? 'L' : 'P';
     const age = r.isBoss ? rng.int(34, 54) : r.role === 'Senior' ? rng.int(29, 46) : rng.int(21, 35);
     return {
-      id: `cw_${Date.now()}_${i}_${rng.int(10, 99)}`,
+      id: makeUniqueId('cw'),
       name: useIntl ? pickInternationalName(rng, g, country) : pickRandomName(rng, g, year - age),
       gender: g,
       role: r.role,
@@ -260,7 +263,36 @@ export function initiateJobApplication(state, jobId) {
   return { ok: true, openModal: 'job_interview', jobId: job.id, question: q };
 }
 
-export function finalizeJobApplication(state, jobId, answeredWell) {
+export function estimateJobInterviewPassChance(state, jobId = null) {
+  const intel = Number(state?.char?.stats?.kecerdasan ?? 50);
+  const disiplin = Number(state?.char?.hidden?.disiplin ?? 50);
+  const perf = state?.career?.jobId
+    ? Number(state.career.performance ?? 70)
+    : state?.edu?.statusAktif === 'aktif_kuliah'
+      ? Math.round((Number(state.edu.ipk) || 2.8) * 25)
+      : Number(state?.edu?.nilaiRapor || 70);
+  const job = jobId ? getAllFullJobs().find((j) => j.id === jobId) : null;
+  let score = intel * 0.42 + disiplin * 0.30 + perf * 0.28;
+  if (job?.isAsn === 'cpns' || job?.isMil) score -= 8;
+  if ((state?.finance?.slikCol || 1) >= 4 && (job?.sector === 'bank' || job?.sector === 'korporat' || job?.isAsn)) {
+    score -= 22;
+  }
+  const pct = clamp(Math.round(score * 0.90 + 14), 22, 92);
+  return { pct, prob: pct / 100 };
+}
+
+export function autoResolveJobInterview(state, jobId) {
+  const est = estimateJobInterviewPassChance(state, jobId);
+  const rng = getRng(state);
+  const answeredWell = rng.chance(est.prob);
+  const res = finalizeJobApplication(state, jobId, answeredWell);
+  if (res?.resultCard?.body) {
+    res.resultCard.body = `${res.resultCard.body} (Wawancara Otomatis · Peluang Lulus ~${est.pct}%)`;
+  }
+  return { ...res, autoResolved: true, chancePct: est.pct, answeredWell };
+}
+
+export function finalizeJobApplication(state, jobId, answeredWell, opts = {}) {
   const job = getAllFullJobs().find((j) => j.id === jobId);
   if (!job) return { ok: false, msg: 'Lowongan tidak valid.' };
   const year = currentYear(state);
@@ -843,6 +875,35 @@ export function resolvePromotionQuiz(state, correct) {
   };
 }
 
+export function estimatePromoQuizPassChance(state) {
+  const intel = Number(state?.char?.stats?.kecerdasan ?? 50);
+  const disiplin = Number(state?.char?.hidden?.disiplin ?? 50);
+  const perf = Number(state?.career?.performance ?? 70);
+  const boss = state?.career?.coworkers?.find((x) => x.isBoss);
+  const bossAdj = boss ? (Number(boss.closeness ?? 60) - 60) * 0.15 : 0;
+  const weighted = intel * 0.35 + disiplin * 0.25 + perf * 0.40 + bossAdj;
+  const pct = clamp(Math.round(weighted * 0.90 + 8), 20, 92);
+  return { pct, prob: pct / 100 };
+}
+
+export function autoResolvePromotionQuiz(state) {
+  const est = estimatePromoQuizPassChance(state);
+  const rng = getRng(state);
+  let correct = 1;
+  if (rng.chance(est.prob * 0.72)) {
+    correct = 3;
+  } else if (rng.chance(est.prob)) {
+    correct = 2;
+  } else {
+    correct = 1;
+  }
+  const res = resolvePromotionQuiz(state, correct);
+  if (res?.resultCard?.body) {
+    res.resultCard.body = `${res.resultCard.body} (Uji Promosi Otomatis · Peluang Lulus ~${est.pct}%)`;
+  }
+  return { ...res, autoResolved: true, chancePct: est.pct, correct };
+}
+
 // ===== WORKPLACE ACTIONS & CERTIFICATIONS =====
 export function workAction(state, type) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa melakukan aktivitas kantor saat menjalani masa tahanan.' };
@@ -1244,7 +1305,77 @@ export function begJobBack(state, oldJob) {
   return { ok: false, resultCard: { title: 'Permohonan Ditolak', body: 'Keputusan pemecatan sudah final. Cari peluang kerja baru.', barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
 }
 
-// ===== WIRAUSAHA & UMKM (8 SKALA + TAMBAH MODAL / TARIK KAS / TUTUP) =====
+// ===== WIRAUSAHA & TANGGA BISNIS (UMKM -> BERCABANG -> PT MENENGAH -> HOLDING -> IPO) =====
+function getBusinessLevelMultiplier(level) {
+  if (level === 'Tbk (IPO)') return 5.8;
+  if (level === 'Holding Group') return 4.6;
+  if (level === 'PT Menengah') return 3.6;
+  if (level === 'Bercabang') return 2.8;
+  return 2.1;
+}
+
+export function recalcBusinessValuation(biz) {
+  if (!biz) return 0;
+  const netYear = Math.max(1200000, Math.round((Number(biz.monthlyNet) || 1500000) * 12));
+  const lvlMult = getBusinessLevelMultiplier(biz.level);
+  const branchBonus = 1 + Math.max(0, (Number(biz.branches) || 1) - 1) * 0.12;
+  const repFactor = 0.72 + (clamp(Number(biz.reputation) || 55, 10, 100) / 145);
+  const moraleFactor = 0.85 + (clamp(Number(biz.morale) || 70, 10, 100) / 350);
+  const val = Math.max(10000000, Math.round(netYear * lvlMult * branchBonus * repFactor * moraleFactor));
+  biz.valuation = val;
+  return val;
+}
+
+export function ensureBusinessFields(biz, year = 2025) {
+  if (!biz || typeof biz !== 'object') return biz;
+  if (typeof biz.staff !== 'number' || !Number.isFinite(biz.staff) || biz.staff < 1) biz.staff = 1;
+  if (typeof biz.cashBox !== 'number' || !Number.isFinite(biz.cashBox)) {
+    biz.cashBox = (typeof biz.cash === 'number' && Number.isFinite(biz.cash)) ? biz.cash : 0;
+  }
+  if (typeof biz.monthlyNet !== 'number' || !Number.isFinite(biz.monthlyNet) || biz.monthlyNet <= 0) {
+    biz.monthlyNet = eraCost(2600000, year);
+  }
+  if (typeof biz.lossStreak !== 'number' || !Number.isFinite(biz.lossStreak)) biz.lossStreak = 0;
+  if (typeof biz.branches !== 'number' || !Number.isFinite(biz.branches) || biz.branches < 1) biz.branches = 1;
+  if (typeof biz.shareOwnedPct !== 'number' || !Number.isFinite(biz.shareOwnedPct)) biz.shareOwnedPct = 100;
+  biz.shareOwnedPct = clampFloat(biz.shareOwnedPct, 10, 100);
+  if (typeof biz.morale !== 'number' || !Number.isFinite(biz.morale)) biz.morale = 72;
+  biz.morale = clamp(biz.morale, 0, 100);
+  if (typeof biz.reputation !== 'number' || !Number.isFinite(biz.reputation)) biz.reputation = 55;
+  biz.reputation = clamp(biz.reputation, 0, 100);
+  if (!['margin', 'ekspansi', 'karyawan'].includes(biz.strategy)) biz.strategy = 'margin';
+  if (typeof biz.ipoListed !== 'boolean') biz.ipoListed = false;
+  if (biz.ipoCode === undefined) biz.ipoCode = null;
+  if (typeof biz.isHolding !== 'boolean') biz.isHolding = false;
+  if (!Array.isArray(biz.subsidiaries)) biz.subsidiaries = [];
+  if (typeof biz.lastAnnualProfit !== 'number' || !Number.isFinite(biz.lastAnnualProfit)) {
+    biz.lastAnnualProfit = Math.round(biz.monthlyNet * 9);
+  }
+  if (!biz.level) {
+    if (biz.ipoListed) biz.level = 'Tbk (IPO)';
+    else if (biz.isHolding) biz.level = 'Holding Group';
+    else if (biz.bizType === 'pt_besar' || biz.branches >= 4) biz.level = 'PT Menengah';
+    else if (biz.branches >= 2) biz.level = 'Bercabang';
+    else biz.level = 'UMKM';
+  }
+  if (typeof biz.valuation !== 'number' || !Number.isFinite(biz.valuation) || biz.valuation <= 0) {
+    recalcBusinessValuation(biz);
+  }
+  return biz;
+}
+
+function makeIpoTickerCode(state, bizName) {
+  const m = ensureMarketState(state);
+  const letters = String(bizName || 'NUSA').toUpperCase().replace(/[^A-Z]/g, '');
+  let base = (letters.slice(0, 4) || 'NUSA').padEnd(4, 'X');
+  if (!m.stocks[base]) return base;
+  for (let i = 1; i <= 99; i++) {
+    const alt = `${base.slice(0, 3)}${i}`;
+    if (!m.stocks[alt]) return alt;
+  }
+  return `TBK${Math.floor(10 + Math.random() * 89)}`;
+}
+
 export function openBusiness(state, bizId) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa membuka usaha baru saat menjalani masa tahanan.' };
   if (state.char.age < 18) return { ok: false, msg: 'Wirausaha formal baru terbuka usia 18+.' };
@@ -1254,43 +1385,465 @@ export function openBusiness(state, bizId) {
   const modal = eraCost(b.modal, year);
   const spBiz = spendMoney(state, 'Lainnya', `Modal usaha ${b.name}`, modal, { mandatory: false });
   if (!spBiz.ok) return spBiz;
-  state.career.businesses.push({
-    id: `biz_${Date.now()}`,
+  const startLevel = b.id === 'pt_besar' ? 'PT Menengah' : 'UMKM';
+  const biz = ensureBusinessFields({
+    id: makeUniqueId('biz'),
     bizType: b.id,
     name: b.name,
+    level: startLevel,
+    branches: 1,
     staff: b.staff || 1,
     cashBox: Math.round(modal * 0.25),
     monthlyNet: eraCost(b.monthlyNet, year),
+    shareOwnedPct: 100,
+    morale: 74,
+    reputation: b.id === 'pt_besar' ? 65 : 55,
+    strategy: 'margin',
+    ipoListed: false,
+    ipoCode: null,
+    isHolding: false,
+    subsidiaries: [],
+    lastAnnualProfit: Math.round(eraCost(b.monthlyNet, year) * 9),
     lossStreak: 0
-  });
+  }, year);
+  recalcBusinessValuation(biz);
+  state.career.businesses.push(biz);
   setStage(state, 'angkringan_malam', 'work', b.name);
-  addLog(state, `Aku merintis usaha ${b.name} (${b.staff} karyawan) dengan modal awal ${rp(modal)}.`, { tone: 'good' });
-  return { ok: true, resultCard: { title: 'Usaha Resmi Dibuka!', body: `${b.name} mulai beroperasi dengan ${b.staff} karyawan.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  addLog(state, `Aku merintis usaha ${b.name} (${biz.level}, ${biz.staff} karyawan) dengan modal awal ${rp(modal)}.`, { tone: 'good' });
+  return { ok: true, bizId: biz.id, resultCard: { title: 'Usaha Resmi Dibuka!', body: `${b.name} (${biz.level}) mulai beroperasi dengan ${biz.staff} karyawan.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
 }
 
 export function withdrawBusinessCash(state, bizId) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const biz = state.career.businesses.find((b) => b.id === bizId);
-  if (!biz || biz.cashBox <= 0) return { ok: false, msg: 'Kas usaha masih kosong.' };
-  const amt = biz.cashBox;
+  if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
+  ensureBusinessFields(biz, currentYear(state));
+  if (biz.cashBox <= 0) return { ok: false, msg: 'Kas usaha masih kosong.' };
+  const grossDist = Math.round(biz.cashBox);
+  const ownerShare = Math.round(grossDist * ((biz.shareOwnedPct ?? 100) / 100));
   biz.cashBox = 0;
-  addIncome(state, 'Gaji', `Tarik laba usaha ${biz.name}`, amt);
-  addLog(state, `Aku menarik laba dari kas ${biz.name} sebesar ${rp(amt)} ke dompet pribadiku.`, { tone: 'good' });
-  return { ok: true, resultCard: { title: 'Laba Usaha Ditarik', body: `Saldo ${rp(amt)} dari ${biz.name} masuk ke kas pribadimu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  if (typeof biz.cash === 'number') biz.cash = 0;
+  addIncome(state, 'Gaji', biz.ipoListed ? `Dividen pemilik ${biz.name} (${biz.shareOwnedPct}%)` : `Tarik laba usaha ${biz.name}`, ownerShare);
+  addLog(state, biz.ipoListed
+    ? `Aku menarik dividen pemilik (${biz.shareOwnedPct}%) dari ${biz.name} sebesar ${rp(ownerShare)} ke kas pribadi.`
+    : `Aku menarik laba dari kas ${biz.name} sebesar ${rp(ownerShare)} ke dompet pribadiku.`, { tone: 'good' });
+  return {
+    ok: true,
+    inline: true,
+    amount: ownerShare,
+    msg: `${biz.ipoListed ? 'Dividen' : 'Laba'} ${rp(ownerShare)} dari ${biz.name} masuk ke kas.`,
+    resultCard: { title: biz.ipoListed ? 'Dividen Usaha Ditarik' : 'Laba Usaha Ditarik', body: `Saldo ${rp(ownerShare)} dari ${biz.name} masuk ke kas pribadimu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan }
+  };
+}
+
+export function withdrawBusinessDividend(state, bizId) {
+  return withdrawBusinessCash(state, bizId);
 }
 
 export function injectBusinessCapital(state, bizId) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const biz = state.career.businesses.find((b) => b.id === bizId);
   if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
+  ensureBusinessFields(biz, currentYear(state));
   const amt = eraCost(5000000, currentYear(state));
   const spInj = spendMoney(state, 'Lainnya', `Tambah modal ${biz.name}`, amt, { mandatory: false });
   if (!spInj.ok) return spInj;
   biz.cashBox += amt;
   biz.monthlyNet = Math.round(biz.monthlyNet * 1.12);
   biz.staff = (biz.staff || 1) + 1;
+  biz.reputation = clamp((biz.reputation || 55) + 2, 0, 100);
+  recalcBusinessValuation(biz);
   addLog(state, `Aku menyuntikkan tambahan modal ${rp(amt)} ke ${biz.name} sehingga omzet dan jumlah karyawan bertambah.`, { tone: 'good' });
-  return { ok: true, resultCard: { title: 'Ekspansi Usaha!', body: `Tambahan modal ${rp(amt)} meningkatkan kapasitas ${biz.name}.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  return { ok: true, resultCard: { title: 'Ekspansi Usaha!', body: `Tambahan modal ${rp(amt)} meningkatkan kapasitas ${biz.name}. Valuasi kini ${rp(biz.valuation)}.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+}
+
+export function openBusinessBranch(state, bizId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const biz = state.career.businesses.find((b) => b.id === bizId);
+  if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
+  const year = currentYear(state);
+  ensureBusinessFields(biz, year);
+  if (biz.branches >= 20) return { ok: false, msg: `${biz.name} sudah mencapai kapasitas maksimal 20 cabang.` };
+  const branchCost = Math.max(eraCost(25000000, year), Math.round(eraCost(32000000, year) * (1 + (biz.branches - 1) * 0.22)));
+  const sp = spendLiquidMoney(state, 'Lainnya', `Buka cabang baru ${biz.name}`, branchCost, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  biz.branches += 1;
+  biz.staff += biz.isHolding ? 5 : 3;
+  biz.monthlyNet = Math.round(biz.monthlyNet * 1.28);
+  biz.reputation = clamp(biz.reputation + 6, 0, 100);
+  biz.morale = clamp(biz.morale + 2, 0, 100);
+  if (!biz.ipoListed && !biz.isHolding) {
+    if (biz.branches >= 4) biz.level = 'PT Menengah';
+    else if (biz.branches >= 2) biz.level = 'Bercabang';
+  }
+  recalcBusinessValuation(biz);
+  if (biz.ipoListed && biz.ipoCode && state.finance?.market?.stocks?.[biz.ipoCode]) {
+    const st = state.finance.market.stocks[biz.ipoCode];
+    st.price = Math.max(50, Math.round(biz.valuation / 100000));
+    syncMarketTotalsToInvestments(state);
+  }
+  addLog(state, `Aku membuka cabang ke-${biz.branches} untuk ${biz.name} (${rp(branchCost)}). Skala usaha kini ${biz.level} dengan valuasi ${rp(biz.valuation)}.`, { tone: 'good' });
+  return {
+    ok: true,
+    branches: biz.branches,
+    level: biz.level,
+    valuation: biz.valuation,
+    resultCard: {
+      title: `Cabang ke-${biz.branches} Dibuka!`,
+      ribbonTone: 'mint',
+      body: `${biz.name} naik kelas ke ${biz.level} (${biz.branches} cabang, ${biz.staff} staf). Valuasi kini ${rp(biz.valuation)}.`,
+      barLabel: 'Reputasi Usaha',
+      barValue: biz.reputation
+    }
+  };
+}
+
+export function setBusinessStrategy(state, bizId, strategyId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const biz = state.career.businesses.find((b) => b.id === bizId);
+  if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
+  const strat = BUSINESS_STRATEGIES.find((s) => s.id === strategyId);
+  if (!strat) return { ok: false, msg: 'Strategi bisnis tidak dikenal.' };
+  ensureBusinessFields(biz, currentYear(state));
+  biz.strategy = strat.id;
+  addLog(state, `Strategi tahunan ${biz.name} diatur ke "${strat.label}".`);
+  return {
+    ok: true,
+    inline: true,
+    strategy: strat.id,
+    msg: `Strategi ${biz.name}: ${strat.label}.`,
+    resultCard: { title: `Strategi: ${strat.label}`, body: strat.desc, barLabel: 'Moral Staf', barValue: biz.morale }
+  };
+}
+
+export function mergeIntoHoldingGroup(state, holdingName = '') {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  if ((state.char?.age || 0) < 18) return { ok: false, msg: 'Pembentukan Holding Group terbuka mulai usia 18+ tahun.' };
+  const year = currentYear(state);
+  const businesses = state.career?.businesses || [];
+  businesses.forEach((b) => ensureBusinessFields(b, year));
+  const minVal = eraCost(200000000, year);
+  const eligible = businesses.filter((b) => !b.ipoListed && (b.branches >= 2 || b.level !== 'UMKM' || b.valuation >= minVal));
+  if (eligible.length < 2) {
+    return { ok: false, msg: 'Butuh minimal 2 bisnis matang (Bercabang / PT Menengah / valuasi besar) yang belum IPO untuk digabung menjadi Holding Group.' };
+  }
+  const legalFee = eraCost(45000000, year);
+  const sp = spendLiquidMoney(state, 'Lainnya', 'Akta pendirian Holding Group', legalFee, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  const eligibleIds = new Set(eligible.map((b) => b.id));
+  const surname = String(state.char?.name || 'Nusantara').trim().split(/\s+/).slice(-1)[0] || 'Nusantara';
+  const groupName = (holdingName && String(holdingName).trim()) || `${surname} Holding Group`;
+  const totalBranches = eligible.reduce((s, b) => s + (b.branches || 1), 0);
+  const totalStaff = eligible.reduce((s, b) => s + (b.staff || 1), 0);
+  const totalCash = eligible.reduce((s, b) => s + Math.max(0, Math.round(b.cashBox || 0)), 0);
+  const totalNet = Math.round(eligible.reduce((s, b) => s + (b.monthlyNet || 0), 0) * 1.15);
+  const avgMorale = clamp(Math.round(eligible.reduce((s, b) => s + (b.morale || 70), 0) / eligible.length) + 6, 0, 100);
+  const avgRep = clamp(Math.round(eligible.reduce((s, b) => s + (b.reputation || 55), 0) / eligible.length) + 10, 0, 100);
+
+  const holding = ensureBusinessFields({
+    id: makeUniqueId('hold'),
+    bizType: 'holding',
+    name: groupName,
+    level: 'Holding Group',
+    isHolding: true,
+    subsidiaries: eligible.map((b) => b.name),
+    branches: totalBranches,
+    staff: totalStaff,
+    cashBox: totalCash,
+    monthlyNet: totalNet,
+    shareOwnedPct: 100,
+    morale: avgMorale,
+    reputation: avgRep,
+    strategy: 'margin',
+    ipoListed: false,
+    ipoCode: null,
+    lastAnnualProfit: Math.round(totalNet * 10),
+    lossStreak: 0
+  }, year);
+  recalcBusinessValuation(holding);
+
+  state.career.businesses = [
+    ...businesses.filter((b) => !eligibleIds.has(b.id)),
+    holding
+  ];
+  applyStatDelta(state, { kebahagiaan: 12, repKeluarga: 10, repKampung: 8 });
+  addLog(state, `Aku menggabungkan ${eligible.length} anak usaha ke dalam ${holding.name}! Valuasi Holding kini ${rp(holding.valuation)}.`, { tone: 'good' });
+  return {
+    ok: true,
+    holdingId: holding.id,
+    valuation: holding.valuation,
+    resultCard: {
+      title: 'Holding Group Resmi Berdiri!',
+      ribbonTone: 'mint',
+      body: `${holding.name} menaungi ${eligible.length} lini usaha (${totalBranches} cabang, ${totalStaff} staf) dengan valuasi ${rp(holding.valuation)} (+15% sinergi laba).`,
+      barLabel: 'Reputasi Usaha',
+      barValue: holding.reputation
+    }
+  };
+}
+
+export function launchBusinessIpo(state, bizId, sellPct = 25) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa mengajukan IPO saat menjalani masa tahanan.' };
+  const gate = checkMarketTradingPrereqs(state, 'mengajukan IPO ke Bursa IDX');
+  if (!gate.ok) return gate;
+  const biz = state.career.businesses.find((b) => b.id === bizId);
+  if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
+  const year = currentYear(state);
+  ensureBusinessFields(biz, year);
+  if (biz.ipoListed) return { ok: false, msg: `${biz.name} sudah melantai di Bursa IDX (${biz.ipoCode}).` };
+
+  const minIpoVal = eraCost(450000000, year);
+  const matureEnough = biz.level === 'PT Menengah' || biz.level === 'Holding Group' || biz.branches >= 3 || biz.valuation >= minIpoVal;
+  if (!matureEnough) {
+    return { ok: false, msg: `Bisnis harus minimal setingkat PT Menengah / Holding (atau 3+ cabang / valuasi ${rp(minIpoVal)}) sebelum IPO.` };
+  }
+
+  const pct = clamp(Number(sellPct) || 25, 20, 30);
+  recalcBusinessValuation(biz);
+  const ipoProceeds = Math.round(biz.valuation * (pct / 100));
+  const ticker = makeIpoTickerCode(state, biz.name);
+
+  biz.ipoListed = true;
+  biz.ipoCode = ticker;
+  biz.level = 'Tbk (IPO)';
+  biz.shareOwnedPct = 100 - pct;
+  biz.reputation = clamp(biz.reputation + 15, 0, 100);
+  biz.valuation = Math.round(biz.valuation * 1.25);
+  if (!/Tbk\.?$/i.test(biz.name)) biz.name = `${biz.name} Tbk`;
+
+  // Daftarkan saham perusahaan sendiri di Mini-Bursa IDX milik pemain!
+  const m = ensureMarketState(state, { migrateLegacySaham: true });
+  const totalSharesIssued = 100000;
+  const sharePrice = Math.max(250, Math.round(biz.valuation / totalSharesIssued));
+  const ownerShares = Math.round(totalSharesIssued * (biz.shareOwnedPct / 100));
+  const hist = [
+    Math.max(100, Math.round(sharePrice * 0.62)),
+    Math.max(100, Math.round(sharePrice * 0.71)),
+    Math.max(100, Math.round(sharePrice * 0.80)),
+    Math.max(100, Math.round(sharePrice * 0.88)),
+    Math.max(100, Math.round(sharePrice * 0.94)),
+    sharePrice
+  ];
+  m.stocks[ticker] = {
+    code: ticker,
+    name: biz.name,
+    sector: 'perusahaan_sendiri',
+    riskLevel: 'siklikal',
+    dividendYield: 0.04,
+    price: sharePrice,
+    prevPrice: hist[hist.length - 2],
+    lastChangePct: Math.round(((sharePrice - hist[hist.length - 2]) / Math.max(1, hist[hist.length - 2])) * 1000) / 10,
+    history: hist,
+    ownedShares: ownerShares,
+    avgBuyPrice: sharePrice,
+    desc: `Saham publik perusahaan milikmu sendiri (IPO lepas ${pct}% ke publik).`,
+    isPlayerIpo: true,
+    bizId: biz.id
+  };
+  syncMarketTotalsToInvestments(state);
+
+  addIncome(state, 'Lainnya', `Dana segar IPO ${biz.name} (${ticker} · lepas ${pct}%)`, ipoProceeds);
+  applyStatDelta(state, { kebahagiaan: 16, repKeluarga: 14, repKampung: 12 });
+  addLog(state, `${biz.name} resmi melantai di Bursa IDX dengan kode saham ${ticker}! Penjualan ${pct}% saham publik mendatangkan dana segar ${rp(ipoProceeds)}, dan ${biz.shareOwnedPct}% saham milikmu kini tercatat di portofolio IDX.`, { tone: 'good' });
+  return {
+    ok: true,
+    ticker,
+    ipoProceeds,
+    shareOwnedPct: biz.shareOwnedPct,
+    resultCard: {
+      title: `IPO Sukses: ${ticker}!`,
+      ribbonTone: 'mint',
+      body: `${biz.name} resmi melantai di Bursa IDX! Dana segar ${rp(ipoProceeds)} masuk kas, dan saham ${ticker} (${biz.shareOwnedPct}% milikmu) kini muncul di portofolio Bursa IDX.`,
+      barLabel: 'Reputasi Usaha',
+      barValue: biz.reputation
+    }
+  };
+}
+
+export function resolveBusinessAnnualEvent(state, bizId, eventId, choiceId) {
+  const biz = (state.career?.businesses || []).find((b) => b.id === bizId);
+  if (!biz) return { ok: false, msg: 'Usaha tidak ditemukan.' };
+  const year = currentYear(state);
+  ensureBusinessFields(biz, year);
+  const rng = getRng(state);
+
+  if (eventId === 'akuisisi') {
+    if (choiceId === 'accept') {
+      const offer = Math.round(biz.valuation * 1.35 * ((biz.shareOwnedPct ?? 100) / 100)) + Math.max(0, Math.round(biz.cashBox));
+      const idx = state.career.businesses.findIndex((b) => b.id === bizId);
+      if (idx >= 0) state.career.businesses.splice(idx, 1);
+      if (biz.ipoCode && state.finance?.market?.stocks?.[biz.ipoCode]) {
+        state.finance.market.stocks[biz.ipoCode].ownedShares = 0;
+        syncMarketTotalsToInvestments(state);
+      }
+      addIncome(state, 'Jual Aset', `Akuisisi ${biz.name} oleh investor`, offer);
+      applyStatDelta(state, { kebahagiaan: 14 });
+      addLog(state, `Aku menerima tawaran akuisisi untuk ${biz.name} dan mengantongi dana tunai ${rp(offer)}!`, { tone: 'good' });
+      return { ok: true, resultCard: { title: 'Akuisisi Selesai!', ribbonTone: 'mint', body: `${biz.name} resmi diakuisisi investor senilai ${rp(offer)}!`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+    }
+    biz.reputation = clamp(biz.reputation + 6, 0, 100);
+    recalcBusinessValuation(biz);
+    addLog(state, `Aku menolak tawaran akuisisi ${biz.name} untuk mempertahankan kendali penuh (+6 Reputasi).`, { tone: 'good' });
+    return { ok: true, resultCard: { title: 'Akuisisi Ditolak', body: `Kamu mempertahankan kendali penuh atas ${biz.name}. Reputasi usaha naik menjadi ${biz.reputation}%.`, barLabel: 'Reputasi Usaha', barValue: biz.reputation } };
+  }
+
+  if (eventId === 'viral_tiktok') {
+    if (choiceId === 'push') {
+      const bonus = Math.round(Math.max(biz.monthlyNet * 4, (biz.lastAnnualProfit || biz.monthlyNet * 8) * 0.35));
+      biz.cashBox += bonus;
+      biz.reputation = clamp(biz.reputation + 8, 0, 100);
+      biz.morale = clamp(biz.morale - 4, 0, 100);
+      recalcBusinessValuation(biz);
+      addLog(state, `${biz.name} viral di TikTok! Genjotan produksi dan live promo menambah kas usaha ${rp(bonus)} (+8 Reputasi).`, { tone: 'good' });
+      return { ok: true, resultCard: { title: 'Ledakan Pesanan Viral!', ribbonTone: 'mint', body: `Kas ${biz.name} melonjak +${rp(bonus)} berkat tren TikTok!`, barLabel: 'Reputasi Usaha', barValue: biz.reputation } };
+    }
+    const bonus = Math.round(biz.monthlyNet * 2);
+    biz.cashBox += bonus;
+    biz.reputation = clamp(biz.reputation + 5, 0, 100);
+    recalcBusinessValuation(biz);
+    addLog(state, `${biz.name} viral di TikTok; aku menjaga kualitas pelayanan dan meraih tambahan kas ${rp(bonus)}.`, { tone: 'good' });
+    return { ok: true, resultCard: { title: 'Viral Terkendali', body: `Pelanggan puas dengan kualitas ${biz.name}. Tambahan laba ${rp(bonus)} masuk kas usaha.`, barLabel: 'Reputasi Usaha', barValue: biz.reputation } };
+  }
+
+  if (eventId === 'mogok_kerja') {
+    if (choiceId === 'bonus') {
+      const bonusCost = Math.max(eraCost(2500000, year), Math.round(biz.monthlyNet * 1.4));
+      biz.cashBox -= bonusCost;
+      biz.morale = clamp(biz.morale + 14, 0, 100);
+      biz.reputation = clamp(biz.reputation + 4, 0, 100);
+      recalcBusinessValuation(biz);
+      addLog(state, `Aku berdialog dengan karyawan ${biz.name} dan mencairkan insentif ${rp(bonusCost)}. Suasana kerja kembali solid!`, { tone: 'good' });
+      return { ok: true, resultCard: { title: 'Mogok Kerja Reda', ribbonTone: 'mint', body: `Insentif ${rp(bonusCost)} meningkatkan moral staf menjadi ${biz.morale}%.`, barLabel: 'Moral Staf', barValue: biz.morale } };
+    }
+    biz.morale = clamp(biz.morale - 15, 0, 100);
+    biz.reputation = clamp(biz.reputation - 6, 0, 100);
+    biz.monthlyNet = Math.max(eraCost(1000000, year), Math.round(biz.monthlyNet * 0.9));
+    recalcBusinessValuation(biz);
+    addLog(state, `Tindakan keras terhadap aksi mogok di ${biz.name} menekan moral karyawan (−15) dan reputasi (−6).`, { tone: 'warn' });
+    return { ok: true, resultCard: { title: 'Ketegangan Internal', ribbonTone: 'amber', body: `Karyawan kembali bekerja dengan terpaksa. Moral turun ke ${biz.morale}% dan omzet sedikit melambat.`, barLabel: 'Moral Staf', barValue: biz.morale } };
+  }
+
+  if (eventId === 'audit_pajak') {
+    if (choiceId === 'comply') {
+      const corr = Math.max(eraCost(1200000, year), Math.round(Math.max(0, biz.lastAnnualProfit || biz.monthlyNet * 6) * 0.06));
+      biz.cashBox -= corr;
+      biz.reputation = clamp(biz.reputation + 5, 0, 100);
+      recalcBusinessValuation(biz);
+      addLog(state, `Audit pajak ${biz.name} tuntas secara kooperatif dengan pembayaran koreksi ${rp(corr)} (+5 Reputasi).`, { tone: 'good' });
+      return { ok: true, resultCard: { title: 'Audit Pajak Tuntas', ribbonTone: 'mint', body: `Pembukuan ${biz.name} dinyatakan patuh pajak setelah koreksi ${rp(corr)}.`, barLabel: 'Reputasi Usaha', barValue: biz.reputation } };
+    }
+    applyStatDelta(state, { integritas: -10 });
+    if (rng.chance(0.55)) {
+      const fine = Math.max(eraCost(6000000, year), Math.round(biz.monthlyNet * 3));
+      biz.cashBox -= fine;
+      biz.reputation = clamp(biz.reputation - 10, 0, 100);
+      recalcBusinessValuation(biz);
+      addLog(state, `Manuver konsultan pajak nakal terbongkar! ${biz.name} dikenai denda berat ${rp(fine)} (−10 Reputasi).`, { tone: 'bad' });
+      return { ok: true, resultCard: { title: 'Terkena Denda Pajak!', ribbonTone: 'red', body: `Celah pajak terbongkar! Denda ${rp(fine)} dipotong dari kas ${biz.name}.`, barLabel: 'Reputasi Usaha', barValue: biz.reputation } };
+    }
+    addLog(state, `Konsultan berhasil meloloskan laporan pajak ${biz.name} tahun ini, namun integritasku menurun.`, { tone: 'warn' });
+    return { ok: true, resultCard: { title: 'Lolos Audit', body: `Tidak ada denda tahun ini, tetapi langkah ini menurunkan integritas pribadimu.`, barLabel: 'Integritas', barValue: state.char.hidden.integritas } };
+  }
+
+  if (eventId === 'mitra_curang') {
+    if (choiceId === 'sue') {
+      const fee = Math.max(eraCost(1800000, year), Math.round(biz.monthlyNet * 0.6));
+      biz.cashBox -= fee;
+      biz.reputation = clamp(biz.reputation + 5, 0, 100);
+      recalcBusinessValuation(biz);
+      addLog(state, `Aku memutus mitra curang dan menggantinya dengan pemasok terpercaya untuk ${biz.name} (+5 Reputasi).`, { tone: 'good' });
+      return { ok: true, resultCard: { title: 'Pemasok Diganti', ribbonTone: 'mint', body: `Rantai pasok ${biz.name} kembali bersih dan sehat.`, barLabel: 'Reputasi Usaha', barValue: biz.reputation } };
+    }
+    const loss = Math.max(eraCost(3000000, year), Math.round(biz.monthlyNet * 1.5));
+    biz.cashBox -= loss;
+    addLog(state, `Kasus mitra curang di ${biz.name} diselesaikan diam-diam, tetapi kas usaha berkurang ${rp(loss)}.`, { tone: 'warn' });
+    return { ok: true, resultCard: { title: 'Selesai Diam-Diam', body: `Kas ${biz.name} tergerus ${rp(loss)} akibat selisih stok.`, barLabel: 'Moral Staf', barValue: biz.morale } };
+  }
+
+  return { ok: false, msg: 'Event bisnis tidak dikenal.' };
+}
+
+export function processAnnualBusinessesTurn(state, closedYear, macroCondition = 'normal') {
+  if (isInPrison(state)) return { triggeredEvent: null };
+  const businesses = state.career?.businesses || [];
+  if (!businesses.length) return { triggeredEvent: null };
+  const rng = getRng(state);
+  const hasBizS2 = hasDegreeLevel(state, 'S2') && hasMajorInHistory(state, ['manajemen', 'ekonomi', 'akuntansi', 'agribisnis'], { minRank: 5 });
+  const hasBizS1 = hasMajorInHistory(state, BUSINESS_DEGREE_BONUSES.majors, { minRank: 4 });
+  const bizDegreeMult = hasBizS2 ? BUSINESS_DEGREE_BONUSES.s2BonusMult : (hasBizS1 ? BUSINESS_DEGREE_BONUSES.s1BonusMult : 1);
+  const bizMacroMult = macroCondition === 'recession' ? 0.80 : macroCondition === 'boom' ? 1.18 : 1.0;
+  const bizAbroadNow = isCharacterAbroad(state);
+
+  state.career.businesses = businesses.filter((biz) => {
+    ensureBusinessFields(biz, closedYear);
+    const strat = BUSINESS_STRATEGIES.find((s) => s.id === biz.strategy) || BUSINESS_STRATEGIES[0];
+    const helperCount = biz.helpers?.length || 0;
+    const helperMult = 1 + Math.min(0.3, helperCount * 0.1);
+    const abroadDrag = bizAbroadNow ? (helperCount > 0 ? 0.78 : 0.48) : 1.0;
+    const moraleMult = biz.morale >= 70 ? 1.06 : biz.morale <= 35 ? 0.78 : 0.96;
+    const repMult = 0.85 + (biz.reputation / 250);
+    const mult = (rng.int(78, 130) / 100) * helperMult * bizDegreeMult * bizMacroMult * abroadDrag * strat.profitMult * moraleMult * repMult;
+    const grossAnnualProfit = Math.round(biz.monthlyNet * 12 * mult - biz.monthlyNet * 3);
+    // PPh Final UMKM 0,5% (PP 55/2022) atas omzet/laba positif tahunan
+    const umkmTax = grossAnnualProfit > 0 ? Math.round(grossAnnualProfit * 0.005) : 0;
+    biz.lastTaxPaid = umkmTax;
+    const netAnnualProfit = grossAnnualProfit - umkmTax;
+    biz.lastAnnualProfit = netAnnualProfit;
+    biz.cashBox += netAnnualProfit;
+    biz.morale = clamp(biz.morale + strat.moraleDelta + (netAnnualProfit > 0 ? 1 : -3), 10, 100);
+    biz.reputation = clamp(biz.reputation + strat.repDelta + (netAnnualProfit > 0 ? 1 : -2), 5, 100);
+    if (strat.id === 'ekspansi' && netAnnualProfit > 0) {
+      biz.monthlyNet = Math.round(biz.monthlyNet * 1.05);
+    }
+    recalcBusinessValuation(biz);
+
+    if (biz.ipoListed && biz.ipoCode && state.finance?.market?.stocks?.[biz.ipoCode]) {
+      const st = state.finance.market.stocks[biz.ipoCode];
+      const prevP = Math.max(50, Math.round(st.price || 1000));
+      const targetP = Math.max(50, Math.round(biz.valuation / 100000));
+      const nextP = Math.max(50, Math.round(prevP * 0.45 + targetP * 0.55));
+      st.prevPrice = prevP;
+      st.price = nextP;
+      st.lastChangePct = Math.round(((nextP - prevP) / Math.max(1, prevP)) * 1000) / 10;
+      if (!Array.isArray(st.history)) st.history = [prevP];
+      st.history.push(nextP);
+      if (st.history.length > 40) st.history = st.history.slice(-40);
+    }
+
+    if (netAnnualProfit < 0) biz.lossStreak += 1; else biz.lossStreak = 0;
+    if (biz.lossStreak >= 2 || biz.cashBox < -biz.monthlyNet * 6) {
+      addLog(state, `Usaha ${biz.name} terpaksa tutup karena terus merugi dua tahun berturut-turut.`, { tone: 'bad' });
+      if (biz.ipoCode && state.finance?.market?.stocks?.[biz.ipoCode]) {
+        state.finance.market.stocks[biz.ipoCode].ownedShares = 0;
+      }
+      return false;
+    }
+    return true;
+  });
+
+  let triggeredEvent = null;
+  if (state.career.businesses.length > 0 && rng.chance(0.65)) {
+    const targetBiz = rng.pick(state.career.businesses);
+    const ev = rng.pick(BUSINESS_ANNUAL_EVENTS);
+    if (targetBiz && ev) {
+      triggeredEvent = {
+        type: 'business_event_modal',
+        bizId: targetBiz.id,
+        bizName: targetBiz.name,
+        valuation: targetBiz.valuation,
+        eventId: ev.id,
+        title: ev.title,
+        desc: ev.desc,
+        choices: ev.choices
+      };
+      if (Array.isArray(state.modalQueue)) {
+        state.modalQueue.push(triggeredEvent);
+      }
+    }
+  }
+  return { triggeredEvent };
 }
 
 export function closeBusiness(state, bizId) {
@@ -1298,7 +1851,11 @@ export function closeBusiness(state, bizId) {
   const idx = state.career.businesses.findIndex((b) => b.id === bizId);
   if (idx < 0) return { ok: false, msg: 'Usaha tidak ditemukan.' };
   const biz = state.career.businesses.splice(idx, 1)[0];
-  const salvage = Math.max(0, biz.cashBox);
+  if (biz.ipoCode && state.finance?.market?.stocks?.[biz.ipoCode]) {
+    state.finance.market.stocks[biz.ipoCode].ownedShares = 0;
+    syncMarketTotalsToInvestments(state);
+  }
+  const salvage = Math.max(0, Math.round(biz.cashBox || 0));
   if (salvage > 0) addIncome(state, 'Jual Aset', `Penutupan & sisa kas ${biz.name}`, salvage);
   addLog(state, `Aku menutup usaha ${biz.name} dan mencairkan sisa kas ${rp(salvage)}.`);
   return { ok: true, resultCard: { title: 'Usaha Ditutup', body: `Sisa kas ${rp(salvage)} dari ${biz.name} dikembalikan ke dompetmu.`, barLabel: 'Stres', barValue: state.char.hidden.stres } };
@@ -1321,7 +1878,7 @@ export function askParentVehicle(state, kind) {
     const price = eraCost(1400000, year);
     const sup = canParentsSupport(state, price);
     if (sup.ok && rng.chance(0.72)) {
-      state.finance.vehicles.push({ id: `v_${Date.now()}`, name: 'Sepeda Kayuh', type: 'sepeda', value: price, upkeep: eraCost(60000, year) });
+      state.finance.vehicles.push({ id: makeUniqueId('v'), name: 'Sepeda Kayuh', type: 'sepeda', value: price, upkeep: eraCost(60000, year) });
       applyStatDelta(state, { kebahagiaan: 10 });
       addLog(state, `${parents[0].name} menyetujui permintaanku dan membelikanku sepeda baru!`, { tone: 'good' });
       return { ok: true, resultCard: { title: 'Sepeda Baru!', body: `${parents[0].name} membelikanmu sepeda kayuh baru.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
@@ -1342,7 +1899,7 @@ export function askParentVehicle(state, kind) {
     if (state.edu.nilaiRapor >= 80) chance += 0.18;
     if (state.char.parenting === 'keras' || state.char.parenting === 'overprotektif') chance -= 0.28;
     if (sup.ok && rng.chance(chance)) {
-      state.finance.vehicles.push({ id: `v_${Date.now()}`, name: 'Motor Harian (Pemberian Ortu)', type: 'motor', reqSim: 'C', value: price, upkeep: eraCost(800000, year) });
+      state.finance.vehicles.push({ id: makeUniqueId('v'), name: 'Motor Harian (Pemberian Ortu)', type: 'motor', reqSim: 'C', value: price, upkeep: eraCost(800000, year) });
       applyStatDelta(state, { kebahagiaan: 14 });
       setStage(state, 'alun_alun', 'happy', 'Punya Motor');
       addLog(state, `${parents[0].name} setuju membelikanku sepeda motor, meski umurku belum 17 tahun dan belum punya SIM C.`, { tone: 'good' });
@@ -1390,7 +1947,7 @@ export function buyVehicle(state, vehId, payment = {}) {
     addLog(state, `Aku ingin membeli ${v.name}, tetapi ${pay.msg.toLowerCase()}`, { tone: 'warn' });
     return pay;
   }
-  state.finance.vehicles.push({ id: `v_${Date.now()}`, name: v.name, type: v.type, reqSim: v.reqSim ?? null, value: price, upkeep: eraCost(v.upkeep, year) });
+  state.finance.vehicles.push({ id: makeUniqueId('v'), name: v.name, type: v.type, reqSim: v.reqSim ?? null, value: price, upkeep: eraCost(v.upkeep, year) });
   applyStatDelta(state, { kebahagiaan: 10 });
   setStage(state, 'alun_alun', 'happy', v.name);
   addLog(state, `Aku resmi memiliki ${v.name} (${pay.label}).`, { tone: 'good' });
@@ -1428,10 +1985,24 @@ export function buyProperty(state, propId, useKpr = false) {
   const spProp = spendLiquidMoney(state, 'Properti dan KPR', useKpr ? `DP KPR ${p.name}` : `Beli tunai ${p.name}`, dp, { mandatory: false });
   if (!spProp.ok) return spProp;
   const propObj = {
-    id: `p_${Date.now()}`, name: p.name, value: price, condition: 100,
-    monthlyRent: eraCost(p.monthlyRent, year), upkeep: eraCost(p.upkeep, year),
-    isLand: Boolean(p.isLand), rented: !p.isLand && (p.monthlyRent || 0) > 0,
-    occupied: !p.isLand, pbbArrears: 0, pbbMissedYears: 0
+    id: makeUniqueId('p'),
+    itemId: p.id,
+    name: p.name,
+    segment: p.segment || (p.isLand ? 'lahan_produktif' : (p.monthlyRent || 0) > 0 ? 'komersial' : 'hunian'),
+    value: price,
+    condition: p.haunted ? 68 : 100,
+    monthlyRent: eraCost(p.monthlyRent, year),
+    upkeep: eraCost(p.upkeep, year),
+    isLand: Boolean(p.isLand),
+    isProductiveLand: Boolean(p.isProductiveLand),
+    harvestLabel: p.harvestLabel || null,
+    haunted: Boolean(p.haunted),
+    cleansed: false,
+    tenantArrears: 0,
+    rented: !p.isLand && !p.isProductiveLand && !p.haunted && (p.monthlyRent || 0) > 0,
+    occupied: !p.isLand && !p.isProductiveLand,
+    pbbArrears: 0,
+    pbbMissedYears: 0
   };
   state.finance.properties.push(propObj);
   if (!propObj.isLand) state.finance.everOwnedHouse = true;
@@ -1450,6 +2021,32 @@ export function buyProperty(state, propId, useKpr = false) {
   applyStatDelta(state, { kebahagiaan: 12, repKeluarga: 6 });
   addLog(state, `Aku membeli ${p.name} ${useKpr ? `lewat KPR (DP ${rp(dp)})` : `tunai seharga ${rp(price)}`}.`, { tone: 'good' });
   return { ok: true, resultCard: { title: 'Aset Properti Baru!', body: `Kamu resmi memiliki ${p.name}.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+}
+
+export function ensureRegularBankForInvest(state, bankName = 'Bank Nusantara') {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa membuka rekening selama menjalani masa tahanan.' };
+  if ((state?.char?.age || 0) < 18) return { ok: false, msg: 'Rekening reguler investasi terbuka mulai usia 18+ tahun.' };
+  if (!state?.char?.licenses?.ktp) return { ok: false, msg: 'Wajib memiliki e-KTP terlebih dahulu sebelum membuka rekening reguler.' };
+  const acc = state.finance?.bankAccount;
+  const year = currentYear(state);
+  if (acc?.opened && acc.type === 'reguler' && !acc.dormant) {
+    return { ok: true, inline: true, alreadyActive: true, msg: 'Rekening bank reguler sudah aktif.' };
+  }
+  if (acc?.opened && acc.type === 'reguler' && acc.dormant) {
+    const reactivateAmt = Math.min(Math.max(0, Math.round(state.finance?.cash || 0)), eraCost(50000, year));
+    if (reactivateAmt > 0) {
+      const depRes = depositToBank(state, reactivateAmt);
+      if (depRes.ok) return { ok: true, inline: true, msg: 'Rekening reguler aktif kembali! Siap berinvestasi.' };
+    }
+    acc.dormant = false;
+    acc.dormantYears = 0;
+    addLog(state, `Aku mengaktifkan kembali rekening ${acc.bankName || 'Bank'} untuk bertransaksi investasi.`, { tone: 'good' });
+    return { ok: true, inline: true, msg: 'Rekening reguler aktif kembali! Siap berinvestasi.' };
+  }
+  const minInit = eraCost(250000, year);
+  const res = openBankAccount(state, { bankName, initialDeposit: minInit, type: 'reguler' });
+  if (!res.ok) return res;
+  return { ok: true, inline: true, bankAccount: res.bankAccount, msg: `Rekening ${bankName} aktif (${rp(minInit)})! Sekarang bisa langsung transaksi emas & investasi.` };
 }
 
 export function tradeGold(state, grams) {
@@ -1516,3 +2113,684 @@ export function takeLoan(state, kind) {
 export function payLoan(state, loanId, mode = 'full') {
   return payLoanInstallment(state, loanId, mode);
 }
+
+// ===== SPRINT 3: MINI-BURSA SAHAM IDX, KRIPTO (KOINLOKA) & SINYAL PASAR =====
+function checkMarketTradingPrereqs(state, label = 'bertransaksi') {
+  if (isInPrison(state)) return { ok: false, msg: `Tidak bisa ${label} saat menjalani masa tahanan.` };
+  if ((state?.char?.age || 0) < 18) return { ok: false, msg: 'Pasar saham & kripto terbuka mulai usia 18+ tahun.' };
+  if (!state?.char?.licenses?.ktp) return { ok: false, msg: 'Wajib memiliki e-KTP terlebih dahulu.' };
+  const acc = state?.finance?.bankAccount;
+  if (!acc?.opened || acc.type !== 'reguler' || acc.dormant) {
+    return { ok: false, msg: 'Wajib memiliki rekening bank reguler dewasa yang aktif.' };
+  }
+  return { ok: true };
+}
+
+function syncMarketTotalsToInvestments(state) {
+  const sum = getMarketPortfolioSummary(state);
+  state.finance.investments.saham = sum.stocksValue;
+  state.finance.investments.kripto = sum.cryptoValue;
+  return sum;
+}
+
+export function buyStock(state, code, rawAmount) {
+  const gate = checkMarketTradingPrereqs(state, 'membeli saham');
+  if (!gate.ok) return gate;
+  ensureCreditState(state);
+  const m = ensureMarketState(state, { migrateLegacySaham: true });
+  const stock = m.stocks[code];
+  if (!stock || !Number.isFinite(stock.price) || stock.price <= 0) {
+    return { ok: false, msg: 'Kode emiten saham tidak ditemukan.' };
+  }
+  const amt = Math.round(Number(rawAmount));
+  if (!Number.isFinite(amt) || amt <= 0) {
+    return { ok: false, msg: 'Nominal pembelian saham tidak valid.' };
+  }
+  const sp = spendLiquidMoney(state, 'Lainnya', `Beli saham ${stock.code} (${stock.name})`, amt, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  const addedShares = amt / stock.price;
+  const prevShares = Math.max(0, Number(stock.ownedShares) || 0);
+  const prevCost = prevShares * Math.max(0, Number(stock.avgBuyPrice) || 0);
+  const nextShares = Math.round((prevShares + addedShares) * 10000) / 10000;
+  stock.ownedShares = nextShares;
+  stock.avgBuyPrice = nextShares > 0 ? Math.max(1, Math.round((prevCost + amt) / nextShares)) : stock.price;
+  syncMarketTotalsToInvestments(state);
+
+  addLog(state, `Aku membeli saham ${stock.code} (${stock.name}) senilai ${rp(amt)} di harga ${rp(stock.price)}/lbr.`, { tone: 'good' });
+  return {
+    ok: true,
+    inline: true,
+    code: stock.code,
+    sharesAdded: Math.round(addedShares * 10000) / 10000,
+    totalShares: stock.ownedShares,
+    msg: `Beli ${stock.code} ${rp(amt)} berhasil! Posisi: ${rp(Math.round(stock.ownedShares * stock.price))}.`,
+    resultCard: {
+      title: `Beli Saham ${stock.code}`,
+      body: `Berhasil membeli ${stock.name} senilai ${rp(amt)} di harga ${rp(stock.price)}/lbr.`
+    }
+  };
+}
+
+export function sellStock(state, code, opts = {}) {
+  const gate = checkMarketTradingPrereqs(state, 'menjual saham');
+  if (!gate.ok) return gate;
+  ensureCreditState(state);
+  const m = ensureMarketState(state, { migrateLegacySaham: true });
+  const stock = m.stocks[code];
+  if (!stock || !Number.isFinite(stock.price) || stock.price <= 0) {
+    return { ok: false, msg: 'Kode emiten saham tidak ditemukan.' };
+  }
+  const owned = Math.max(0, Number(stock.ownedShares) || 0);
+  if (owned <= 0.0001) return { ok: false, msg: `Kamu belum memiliki saham ${stock.code}.` };
+
+  const curVal = Math.round(owned * stock.price);
+  let sellShares = 0;
+  if (opts.fraction !== undefined && opts.fraction !== null) {
+    const rawFrac = Number(opts.fraction);
+    if (!Number.isFinite(rawFrac) || rawFrac <= 0) return { ok: false, msg: 'Porsi jual saham tidak valid.' };
+    const frac = clampFloat(rawFrac, 0.01, 1);
+    sellShares = frac >= 0.999 ? owned : (owned * frac);
+  } else if (opts.amount !== undefined && opts.amount !== null) {
+    const amt = Number(opts.amount);
+    if (!Number.isFinite(amt) || amt <= 0) return { ok: false, msg: 'Nominal jual saham tidak valid.' };
+    sellShares = Math.min(owned, amt / stock.price);
+  } else {
+    sellShares = owned;
+  }
+
+  const isFullSell = sellShares >= owned * 0.995;
+  const proceeds = isFullSell ? curVal : Math.max(1, Math.min(curVal, Math.round(sellShares * stock.price)));
+  const costBasis = Math.round(sellShares * (stock.avgBuyPrice || stock.price));
+  const realizedPnl = proceeds - costBasis;
+
+  if (isFullSell) {
+    stock.ownedShares = 0;
+    stock.avgBuyPrice = 0;
+  } else {
+    stock.ownedShares = Math.max(0, Math.round((owned - sellShares) * 10000) / 10000);
+  }
+  syncMarketTotalsToInvestments(state);
+  addIncome(state, 'Jual Aset', `Jual saham ${stock.code}`, proceeds);
+  const pnlTxt = realizedPnl >= 0 ? `untung +${rp(realizedPnl)}` : `rugi −${rp(Math.abs(realizedPnl))}`;
+  addLog(state, `Aku menjual ${isFullSell ? 'seluruh' : 'sebagian'} saham ${stock.code} dan mencairkan ${rp(proceeds)} (${pnlTxt}).`, { tone: realizedPnl >= 0 ? 'good' : 'warn' });
+
+  return {
+    ok: true,
+    inline: true,
+    code: stock.code,
+    proceeds,
+    realizedPnl,
+    remainingShares: stock.ownedShares,
+    msg: `Jual ${stock.code} cair ${rp(proceeds)} (${pnlTxt}).`,
+    resultCard: {
+      title: `Jual Saham ${stock.code}`,
+      body: `Dana ${rp(proceeds)} (${pnlTxt}) masuk ke kas pribadimu.`
+    }
+  };
+}
+
+export function buyCrypto(state, code, rawAmount) {
+  const gate = checkMarketTradingPrereqs(state, 'membeli kripto');
+  if (!gate.ok) return gate;
+  ensureCreditState(state);
+  const m = ensureMarketState(state);
+  const coin = m.crypto[code];
+  if (!coin || !Number.isFinite(coin.price) || coin.price <= 0) {
+    return { ok: false, msg: 'Koin kripto tidak ditemukan.' };
+  }
+  const amt = Math.round(Number(rawAmount));
+  if (!Number.isFinite(amt) || amt <= 0) {
+    return { ok: false, msg: 'Nominal pembelian kripto tidak valid.' };
+  }
+  const sp = spendLiquidMoney(state, 'Lainnya', `Beli kripto ${coin.code} (${coin.name})`, amt, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  const addedUnits = amt / coin.price;
+  const prevUnits = Math.max(0, Number(coin.ownedUnits) || 0);
+  const prevCost = prevUnits * Math.max(0, Number(coin.avgBuyPrice) || 0);
+  const nextUnits = Math.round((prevUnits + addedUnits) * 1000000) / 1000000;
+  coin.ownedUnits = nextUnits;
+  coin.avgBuyPrice = nextUnits > 0 ? Math.max(1, Math.round((prevCost + amt) / nextUnits)) : coin.price;
+  syncMarketTotalsToInvestments(state);
+
+  addLog(state, `Aku membeli kripto ${coin.name} (${coin.code}) senilai ${rp(amt)} di CoinScope.`, { tone: 'good' });
+  return {
+    ok: true,
+    inline: true,
+    code: coin.code,
+    totalUnits: coin.ownedUnits,
+    msg: `Beli ${coin.name} ${rp(amt)} berhasil!`,
+    resultCard: {
+      title: `Beli ${coin.name} (${coin.code})`,
+      body: `Berhasil membeli ${coin.name} senilai ${rp(amt)}.`
+    }
+  };
+}
+
+export function sellCrypto(state, code, opts = {}) {
+  const gate = checkMarketTradingPrereqs(state, 'menjual kripto');
+  if (!gate.ok) return gate;
+  ensureCreditState(state);
+  const m = ensureMarketState(state);
+  const coin = m.crypto[code];
+  if (!coin || !Number.isFinite(coin.price) || coin.price <= 0) {
+    return { ok: false, msg: 'Koin kripto tidak ditemukan.' };
+  }
+  const owned = Math.max(0, Number(coin.ownedUnits) || 0);
+  if (owned <= 0.000001) return { ok: false, msg: `Kamu belum memiliki ${coin.name}.` };
+
+  const curVal = Math.round(owned * coin.price);
+  let sellUnits = 0;
+  if (opts.fraction !== undefined && opts.fraction !== null) {
+    const rawFrac = Number(opts.fraction);
+    if (!Number.isFinite(rawFrac) || rawFrac <= 0) return { ok: false, msg: 'Porsi jual kripto tidak valid.' };
+    const frac = clampFloat(rawFrac, 0.01, 1);
+    sellUnits = frac >= 0.999 ? owned : (owned * frac);
+  } else if (opts.amount !== undefined && opts.amount !== null) {
+    const amt = Number(opts.amount);
+    if (!Number.isFinite(amt) || amt <= 0) return { ok: false, msg: 'Nominal jual kripto tidak valid.' };
+    sellUnits = Math.min(owned, amt / coin.price);
+  } else {
+    sellUnits = owned;
+  }
+
+  const isFullSell = sellUnits >= owned * 0.995;
+  const proceeds = isFullSell ? curVal : Math.max(1, Math.min(curVal, Math.round(sellUnits * coin.price)));
+  const costBasis = Math.round(sellUnits * (coin.avgBuyPrice || coin.price));
+  const realizedPnl = proceeds - costBasis;
+
+  if (isFullSell) {
+    coin.ownedUnits = 0;
+    coin.avgBuyPrice = 0;
+  } else {
+    coin.ownedUnits = Math.max(0, Math.round((owned - sellUnits) * 1000000) / 1000000);
+  }
+  syncMarketTotalsToInvestments(state);
+  addIncome(state, 'Jual Aset', `Jual kripto ${coin.code}`, proceeds);
+  const pnlTxt = realizedPnl >= 0 ? `cuan +${rp(realizedPnl)}` : `rugi −${rp(Math.abs(realizedPnl))}`;
+  addLog(state, `Aku menjual ${isFullSell ? 'seluruh' : 'sebagian'} ${coin.name} (${coin.code}) sebesar ${rp(proceeds)} (${pnlTxt}).`, { tone: realizedPnl >= 0 ? 'good' : 'warn' });
+
+  return {
+    ok: true,
+    inline: true,
+    code: coin.code,
+    proceeds,
+    realizedPnl,
+    remainingUnits: coin.ownedUnits,
+    msg: `Jual ${coin.name} cair ${rp(proceeds)} (${pnlTxt}).`,
+    resultCard: {
+      title: `Jual ${coin.name} (${coin.code})`,
+      body: `Dana ${rp(proceeds)} (${pnlTxt}) masuk ke kas pribadimu.`
+    }
+  };
+}
+
+export function processAnnualMarketTurn(state, closedYear, macroCondition = 'normal') {
+  const m = ensureMarketState(state);
+  const rng = getRng(state);
+  const year = currentYear(state);
+  const signals = Array.isArray(m.pendingSignals) ? m.pendingSignals : [];
+
+  // 1. Update IDX stock prices based on macroCondition, sector volatility, and pending market signals
+  let totalDividends = 0;
+  const dividendBreakdown = [];
+  for (const tpl of IDX_STOCKS_CATALOG) {
+    const st = m.stocks[tpl.code];
+    if (!st) continue;
+    const prevPrice = Math.max(50, Math.round(Number(st.price) || eraCost(tpl.basePrice, year)));
+    st.prevPrice = prevPrice;
+
+    const macroShift = macroCondition === 'recession'
+      ? (tpl.riskLevel === 'defensif' ? -0.10 : tpl.riskLevel === 'siklikal' ? -0.22 : -0.30)
+      : macroCondition === 'boom'
+        ? (tpl.riskLevel === 'defensif' ? 0.14 : tpl.riskLevel === 'siklikal' ? 0.24 : 0.32)
+        : tpl.drift;
+
+    const noise = ((rng.next() * 2) - 1) * tpl.vol;
+    let signalShift = 0;
+    for (const sig of signals) {
+      if (sig.targetType === 'stock_sector' && sig.targetKey === tpl.sector) {
+        const dirSign = sig.direction === 'up' ? 1 : -1;
+        // ~70% accurate signals strongly push in predicted direction; false ~30% fizzle or reverse slightly
+        signalShift += sig.accurate ? (dirSign * (0.14 + rng.next() * 0.14)) : (-dirSign * (0.06 + rng.next() * 0.08));
+      }
+    }
+
+    let pctDelta = macroShift + noise + signalShift;
+    // Keep recession & boom realistic
+    if (macroCondition === 'recession' && signalShift <= 0) {
+      pctDelta = Math.min(-0.02, pctDelta);
+    } else if (macroCondition === 'boom' && signalShift >= 0) {
+      pctDelta = Math.max(0.03, pctDelta);
+    }
+    pctDelta = clampFloat(pctDelta, -0.55, 0.85);
+
+    const nextPrice = Math.max(25, Math.round(prevPrice * (1 + pctDelta)));
+    st.price = nextPrice;
+    st.lastChangePct = Math.round(((nextPrice - prevPrice) / Math.max(1, prevPrice)) * 1000) / 10;
+    if (!Array.isArray(st.history)) st.history = [prevPrice];
+    st.history.push(nextPrice);
+    if (st.history.length > 40) st.history = st.history.slice(-40);
+
+    // Annual dividends paid directly to ledger via addIncome
+    if ((st.ownedShares || 0) > 0 && tpl.dividendYield > 0) {
+      const divMacroMult = macroCondition === 'recession' ? 0.72 : macroCondition === 'boom' ? 1.18 : 1.0;
+      const divAmt = Math.round(st.ownedShares * nextPrice * tpl.dividendYield * divMacroMult);
+      if (divAmt >= 1000) {
+        totalDividends += divAmt;
+        dividendBreakdown.push(`${st.code} ${rp(divAmt)}`);
+      }
+    }
+  }
+
+  if (totalDividends > 0) {
+    addIncome(state, 'Lainnya', `Dividen saham IDX (${dividendBreakdown.slice(0, 3).join(', ')})`, totalDividends, { year: closedYear });
+    addLog(state, `Aku menerima dividen saham tahunan sebesar ${rp(totalDividends)} (${dividendBreakdown.join(', ')}).`, { tone: 'good' });
+  }
+
+  // 2. Update KoinLoka / CoinScope crypto market with strong bull/bear cycles (+150% / -70%)
+  const cryptoGlobalSig = signals.find((s) => s.targetType === 'crypto_all') || null;
+  let sentimentRoll = rng.next();
+  if (macroCondition === 'boom') sentimentRoll += 0.18;
+  if (macroCondition === 'recession') sentimentRoll -= 0.22;
+  if (cryptoGlobalSig) {
+    const dir = cryptoGlobalSig.direction === 'up' ? 1 : -1;
+    sentimentRoll += (cryptoGlobalSig.accurate ? dir * 0.35 : -dir * 0.18);
+  }
+  const sentiment = sentimentRoll >= 0.65 ? 'bull' : sentimentRoll <= 0.33 ? 'bear' : 'normal';
+  m.cryptoSentiment = sentiment;
+
+  for (const tpl of CRYPTO_COINS_CATALOG) {
+    const coin = m.crypto[tpl.code];
+    if (!coin) continue;
+    const prevPrice = Math.max(10, Math.round(Number(coin.price) || eraCost(tpl.basePrice, year)));
+    coin.prevPrice = prevPrice;
+
+    let pctDelta;
+    if (sentiment === 'bull') {
+      pctDelta = (0.18 + rng.next() * tpl.volUp) - (rng.next() * 0.18);
+    } else if (sentiment === 'bear') {
+      pctDelta = -(0.18 + rng.next() * tpl.volDown) + (rng.next() * 0.12);
+    } else {
+      pctDelta = ((rng.next() * 2) - 0.95) * (tpl.volDown * 0.85);
+    }
+
+    for (const sig of signals) {
+      if (sig.targetType === 'crypto_coin' && sig.targetKey === tpl.code) {
+        const dirSign = sig.direction === 'up' ? 1 : -1;
+        pctDelta += sig.accurate ? (dirSign * (0.45 + rng.next() * 0.65)) : (-dirSign * (0.20 + rng.next() * 0.25));
+      }
+    }
+
+    pctDelta = clampFloat(pctDelta, -0.74, 1.65);
+    const nextPrice = Math.max(5, Math.round(prevPrice * (1 + pctDelta)));
+    coin.price = nextPrice;
+    coin.lastChangePct = Math.round(((nextPrice - prevPrice) / Math.max(1, prevPrice)) * 1000) / 10;
+    if (!Array.isArray(coin.history)) coin.history = [prevPrice];
+    coin.history.push(nextPrice);
+    if (coin.history.length > 40) coin.history = coin.history.slice(-40);
+  }
+
+  // 3. Sync live portfolio values into finance.investments (only overwrite `saham` if player holds stock shares, preserving legacy lump-sum test compatibility)
+  const summary = getMarketPortfolioSummary(state);
+  if (summary.stocksValue > 0 || m.legacySahamMigrated) {
+    state.finance.investments.saham = summary.stocksValue;
+  }
+  state.finance.investments.kripto = summary.cryptoValue;
+
+  // 4. Generate 1-2 fresh economic rumors/signals for NEXT year (~70% accuracy)
+  const stockPool = MARKET_NEWS_TEMPLATES.filter((t) => t.targetType === 'stock_sector');
+  const cryptoPool = MARKET_NEWS_TEMPLATES.filter((t) => t.targetType !== 'stock_sector');
+  const picked = [];
+  if (stockPool.length) picked.push(rng.pick(stockPool));
+  if (cryptoPool.length && rng.chance(0.85)) {
+    picked.push(rng.pick(cryptoPool));
+  } else if (stockPool.length > 1) {
+    const alt = stockPool.filter((x) => x.id !== picked[0]?.id);
+    if (alt.length) picked.push(rng.pick(alt));
+  }
+
+  const nextSignals = picked.map((tpl) => ({
+    id: makeUniqueId('mktnews'),
+    year,
+    targetType: tpl.targetType,
+    targetKey: tpl.targetKey,
+    direction: tpl.direction,
+    accurate: rng.chance(0.70),
+    source: tpl.source,
+    headline: tpl.headline
+  }));
+
+  m.pendingSignals = nextSignals;
+  m.marketNews = nextSignals.map(({ accurate, ...pub }) => pub);
+  m.lastAnnualSummary = {
+    year: closedYear,
+    macroCondition,
+    totalDividends,
+    cryptoSentiment: m.cryptoSentiment,
+    topMoverCode: summary.topMover?.code || null,
+    worstDropCode: summary.worstDrop?.code || null
+  };
+
+  return {
+    totalDividends,
+    cryptoSentiment: m.cryptoSentiment,
+    marketNews: m.marketNews,
+    stocksValue: summary.stocksValue,
+    cryptoValue: summary.cryptoValue
+  };
+}
+
+// =====================================================================
+// SPRINT 6: JALUR POLITIK & KEKUASAAN (DASHBOARD POLITIK 2x2)
+// =====================================================================
+
+export const POLITICS_MAX_ACTS_PER_YEAR = 3;
+
+export const POLITICS_ACTIONS = [
+  {
+    id: 'kebijakan_populis',
+    label: 'Sahkan Kebijakan Populis',
+    desc: 'Subsidi & program pro-rakyat: +Elektabilitas & reputasi warga, sedikit menggerus dukungan elite partai.',
+    baseCost: 0
+  },
+  {
+    id: 'kebijakan_investor',
+    label: 'Sahkan Kebijakan Pro-Investor',
+    desc: 'Deregulasi & insentif modal: +Dukungan Partai & dana operasional, sedikit menekan elektabilitas.',
+    baseCost: 0
+  },
+  {
+    id: 'blusukan',
+    label: 'Blusukan & Pencitraan Publik',
+    desc: 'Turun langsung ke pasar/kampung bersama media (+Elektabilitas & Ketenaran).',
+    baseCost: 6000000
+  },
+  {
+    id: 'lobi_anggaran',
+    label: 'Lobi Anggaran Proyek (Risiko OTT KPK)',
+    desc: 'Cairkan dana proyek besar ke kantong pribadi, namun menaikkan Risiko OTT KPK secara tajam.',
+    baseCost: 0,
+    highRisk: true
+  },
+  {
+    id: 'hadapi_netizen',
+    label: 'Hadapi Serangan Netizen di Twt',
+    desc: 'Klarifikasi strategis & tim krisis media untuk meredam doxxing / serangan viral di Twt.',
+    baseCost: 3500000
+  }
+];
+
+export function ensurePoliticsState(state) {
+  if (!state.politics || typeof state.politics !== 'object') {
+    state.politics = {
+      electability: clamp(Math.round(((state.char?.reputation?.kampung || 55) + (state.char?.hidden?.ketenaran || 20)) * 0.55), 35, 85),
+      partySupport: 58,
+      ottRisk: 8,
+      actsThisYear: 0,
+      policiesPassed: 0,
+      lastPolicyStance: 'netral',
+      totalLobbyFunds: 0
+    };
+  }
+  const p = state.politics;
+  p.electability = clamp(Number(p.electability) || 0, 0, 100);
+  p.partySupport = clamp(Number(p.partySupport) || 0, 0, 100);
+  p.ottRisk = clamp(Number(p.ottRisk) || 0, 0, 100);
+  p.actsThisYear = Math.max(0, Math.round(Number(p.actsThisYear) || 0));
+  p.policiesPassed = Math.max(0, Math.round(Number(p.policiesPassed) || 0));
+  p.totalLobbyFunds = Math.max(0, Math.round(Number(p.totalLobbyFunds) || 0));
+  return p;
+}
+
+export function estimatePoliticsOttChance(state) {
+  const p = ensurePoliticsState(state);
+  const integ = state.char?.hidden?.integritas ?? 50;
+  const doxxedPen = isDoxxedActive(state) ? 12 : 0;
+  const raw = Math.round(12 + p.ottRisk * 0.52 + doxxedPen - p.partySupport * 0.14 - (integ - 50) * 0.10);
+  return clamp(raw, 8, 88);
+}
+
+export function runPoliticsAction(state, actionId, opts = {}) {
+  if (!state?.career?.isPolitik || !state.career.jobId) {
+    return { ok: false, msg: 'Dashboard Politik hanya aktif saat kamu menjabat di jalur Politik.' };
+  }
+  if (isInPrison(state)) return { ok: false, msg: 'Kamu sedang berada di dalam Lapas.' };
+
+  const p = ensurePoliticsState(state);
+  const act = POLITICS_ACTIONS.find((a) => a.id === actionId);
+  if (!act) return { ok: false, msg: 'Aksi politik tidak dikenal.' };
+  if (p.actsThisYear >= POLITICS_MAX_ACTS_PER_YEAR) {
+    return { ok: false, msg: `Agenda politik tahun ini sudah penuh (${POLITICS_MAX_ACTS_PER_YEAR}/${POLITICS_MAX_ACTS_PER_YEAR}).` };
+  }
+
+  const year = currentYear(state);
+  const rng = getRng(state);
+  const tier = state.career.tier || 0;
+
+  if (act.baseCost > 0) {
+    const cost = eraCost(act.baseCost, year);
+    coverShortfallFromAdultBank(state, cost, `Tarik dana untuk ${act.label}`, year);
+    const paid = spendMoney(state, 'Lainnya', act.label, cost);
+    if (!paid) return { ok: false, msg: `Dana tunai/rekening tidak cukup (butuh ${rp(cost)}).` };
+  }
+
+  p.actsThisYear += 1;
+
+  if (actionId === 'kebijakan_populis') {
+    const gainE = rng.int(8, 13);
+    p.electability = clamp(p.electability + gainE, 0, 100);
+    p.partySupport = clamp(p.partySupport - 4, 0, 100);
+    p.ottRisk = clamp(p.ottRisk - 3, 0, 100);
+    p.policiesPassed += 1;
+    p.lastPolicyStance = 'populis';
+    state.career.perf = clamp((state.career.perf || 60) + 5, 0, 100);
+    applyStatDelta(state, { repKampung: 8, ketenaran: 4, kebahagiaan: 4 });
+    addLog(state, `Aku mengesahkan kebijakan populis pro-rakyat. Elektabilitas melonjak ke ${p.electability}%, meski elite partai agak cemberut.`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: `Elektabilitas +${gainE}%!`,
+      resultCard: {
+        title: 'Kebijakan Populis Disahkan',
+        body: `Warga menyambut baik program pro-rakyatmu. Elektabilitas naik ke ${p.electability}% dan Risiko OTT turun ke ${p.ottRisk}%.`,
+        barLabel: 'Elektabilitas',
+        barValue: p.electability
+      }
+    };
+  }
+
+  if (actionId === 'kebijakan_investor') {
+    const gainP = rng.int(9, 14);
+    const fund = Math.round(eraCost(18_000_000, year) * (1 + tier * 0.45));
+    addIncome(state, 'Lainnya', 'Dana aspirasi & dukungan kebijakan pro-investor', fund);
+    p.partySupport = clamp(p.partySupport + gainP, 0, 100);
+    p.electability = clamp(p.electability - 5, 0, 100);
+    p.ottRisk = clamp(p.ottRisk + 4, 0, 100);
+    p.policiesPassed += 1;
+    p.lastPolicyStance = 'pro_investor';
+    state.career.perf = clamp((state.career.perf || 60) + 5, 0, 100);
+    applyStatDelta(state, { stres: 3 });
+    addLog(state, `Aku mendorong kebijakan pro-investor (+${rp(fund)} dana aspirasi). Dukungan Partai naik ke ${p.partySupport}%.`, { tone: 'twist' });
+    return {
+      ok: true,
+      msg: `Dukungan Partai +${gainP}% (+${rp(fund)})`,
+      resultCard: {
+        title: 'Kebijakan Pro-Investor Disahkan',
+        body: `Fraksi dan pengusaha menyambut antusias (+${rp(fund)}). Dukungan Partai kini ${p.partySupport}%, namun elektabilitas turun sedikit ke ${p.electability}%.`,
+        barLabel: 'Dukungan Partai',
+        barValue: p.partySupport
+      }
+    };
+  }
+
+  if (actionId === 'blusukan') {
+    const gainE = rng.int(9, 14);
+    p.electability = clamp(p.electability + gainE, 0, 100);
+    p.partySupport = clamp(p.partySupport + 3, 0, 100);
+    applyStatDelta(state, { repKampung: 9, ketenaran: 7, kebahagiaan: 5, stres: 3 });
+    addLog(state, `Aku turun blusukan menyapa warga pasar sambil diliput media. Elektabilitas naik ke ${p.electability}%.`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: `Blusukan sukses (+${gainE}% Elektabilitas)!`,
+      resultCard: {
+        title: 'Blusukan & Pencitraan Sukses',
+        body: `Foto-fotomu menyapa warga viral positif. Elektabilitas naik menjadi ${p.electability}% dan ketenaran bertambah.`,
+        barLabel: 'Elektabilitas',
+        barValue: p.electability
+      }
+    };
+  }
+
+  if (actionId === 'lobi_anggaran') {
+    const ottChance = estimatePoliticsOttChance(state);
+    const roll = typeof opts.forcedRoll === 'number' ? opts.forcedRoll : rng.int(1, 100);
+    if (roll <= ottChance) {
+      const yrs = 4 + Math.min(2, tier);
+      const prevTitle = state.career.title || 'Pejabat Publik';
+      applyPrisonConsequences(state, yrs, `OTT KPK suap anggaran (${prevTitle})`);
+      p.ottRisk = 100;
+      p.electability = clamp(p.electability - 45, 0, 100);
+      p.partySupport = clamp(p.partySupport - 40, 0, 100);
+      const smOtt = syncSocialMediaState(state);
+      if (smOtt) {
+        smOtt.doxxed = true;
+        smOtt.doxxedUntilYear = year + 3;
+      }
+      applyStatDelta(state, { kebahagiaan: -25, repKeluarga: -24, repKampung: -30, integritas: -25 });
+      setStage(state, 'penjara', 'crime', `OTT KPK (${yrs} Tahun)`);
+      addLog(state, `BREAKING NEWS! Aku terjaring OTT KPK saat lobi anggaran sebagai ${prevTitle}! Jabatan dicopot, SKCK kotor, vonis ${yrs} tahun penjara.`, { tone: 'bad' });
+      return {
+        ok: true,
+        caughtOtt: true,
+        msg: `TERJARING OTT KPK! Vonis ${yrs} tahun.`,
+        resultCard: {
+          title: 'TERJARING OTT KPK!',
+          body: `Tim penyidik menyergap transaksi lobi anggaranmu! Jabatan ${prevTitle} langsung dicopot, kamu divonis ${yrs} tahun penjara, dan berita menyebar di seluruh negeri.`,
+          barLabel: 'Risiko OTT',
+          barValue: 100
+        }
+      };
+    }
+
+    const payout = Math.round(eraCost(52_000_000, year) * (1 + tier * 0.65));
+    addIncome(state, 'Lainnya', 'Dana lobi anggaran proyek (rahasia)', payout);
+    p.totalLobbyFunds += payout;
+    p.ottRisk = clamp(p.ottRisk + rng.int(18, 25), 0, 100);
+    p.partySupport = clamp(p.partySupport + 6, 0, 100);
+    applyStatDelta(state, { integritas: -14, keimanan: -6, stres: 8 });
+    addLog(state, `Lobi anggaran proyek berjalan mulus di balik layar (+${rp(payout)}). Risiko OTT KPK naik tajam menjadi ${p.ottRisk}%!`, { tone: 'twist' });
+    return {
+      ok: true,
+      caughtOtt: false,
+      payout,
+      msg: `Lobi sukses (+${rp(payout)})! Risiko OTT ${p.ottRisk}%`,
+      resultCard: {
+        title: 'Lobi Anggaran Lolos',
+        body: `Kamu mengantongi ${rp(payout)} dari komitmen proyek. Hati-hati, Radar OTT KPK melonjak menjadi ${p.ottRisk}%!`,
+        barLabel: 'Risiko OTT KPK',
+        barValue: p.ottRisk
+      }
+    };
+  }
+
+  if (actionId === 'hadapi_netizen') {
+    const doxxed = isDoxxedActive(state);
+    if (doxxed) {
+      const intel = state.char?.stats?.kecerdasan || 50;
+      const clearChance = clamp(55 + Math.round((intel - 50) * 0.5) + Math.round(p.partySupport * 0.25), 35, 92);
+      const roll = typeof opts.forcedRoll === 'number' ? opts.forcedRoll : rng.int(1, 100);
+      if (roll <= clearChance) {
+        const smClear = syncSocialMediaState(state);
+        if (smClear) {
+          smClear.doxxed = false;
+          smClear.doxxedUntilYear = 0;
+        }
+        p.electability = clamp(p.electability + 10, 0, 100);
+        p.ottRisk = clamp(p.ottRisk - 6, 0, 100);
+        applyStatDelta(state, { stres: -10, kebahagiaan: 6, repKampung: 6 });
+        addLog(state, 'Klarifikasi tegas dan data terbuka di Twt berhasil membalikkan opini publik! Serangan doxxing netizen resmi mereda.', { tone: 'good' });
+        return {
+          ok: true,
+          clearedDoxx: true,
+          msg: 'Serangan netizen berhasil diredam!',
+          resultCard: {
+            title: 'Klarifikasi Twt Berhasil!',
+            body: `Status doxxing dicabut! Opini publik berbalik mendukungmu (+10% Elektabilitas, stres mereda).`,
+            barLabel: 'Elektabilitas',
+            barValue: p.electability
+          }
+        };
+      }
+      p.electability = clamp(p.electability - 4, 0, 100);
+      applyStatDelta(state, { stres: 6 });
+      addLog(state, 'Klarifikasiku di Twt masih dirujak warganet. Butuh pendekatan komunikasi lebih tenang.', { tone: 'warn' });
+      return {
+        ok: true,
+        clearedDoxx: false,
+        msg: 'Warganet masih ramai mengkritik.',
+        resultCard: {
+          title: 'Klarifikasi Masih Dirujak',
+          body: 'Tagar kritik belum sepenuhnya reda, namun serangan mulai melandai.',
+          barLabel: 'Elektabilitas',
+          barValue: p.electability
+        }
+      };
+    }
+
+    p.electability = clamp(p.electability + 6, 0, 100);
+    applyStatDelta(state, { ketenaran: 4, stres: -3 });
+    addLog(state, `Aku menggelar sesi tanya-jawab terbuka dengan warganet di Twt. Elektabilitas naik ke ${p.electability}%.`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: 'Dialog Twt positif (+6% Elektabilitas)!',
+      resultCard: {
+        title: 'Dialog Terbuka di Twt',
+        body: `Warganet mengapresiasi keterbukaanmu menjawab kritik. Elektabilitas kini ${p.electability}%.`,
+        barLabel: 'Elektabilitas',
+        barValue: p.electability
+      }
+    };
+  }
+
+  return { ok: false, msg: 'Aksi politik tidak tersedia.' };
+}
+
+export function processAnnualPoliticsTurn(state, closedYear = currentYear(state)) {
+  if (!state?.career?.isPolitik || !state.career.jobId) return { ottCaught: false };
+  const p = ensurePoliticsState(state);
+  p.actsThisYear = 0;
+
+  if (!state.char?.alive || isInPrison(state)) return { ottCaught: false };
+
+  if (isDoxxedActive(state)) {
+    p.electability = clamp(p.electability - 8, 0, 100);
+    p.partySupport = clamp(p.partySupport - 5, 0, 100);
+    addLog(state, `Skandal viral & doxxing di Twt menggerus elektabilitasku menjadi ${p.electability}%.`, { tone: 'warn' });
+  } else if (p.ottRisk > 0) {
+    p.ottRisk = clamp(p.ottRisk - 5, 0, 100);
+  }
+
+  // Sinergi kinerja promosi jabatan politik
+  if (p.electability >= 72 && p.partySupport >= 68) {
+    state.career.perf = clamp((state.career.perf || 60) + 8, 0, 100);
+  }
+
+  // Risiko penyelidikan KPK otomatis bila Risiko OTT >= 78
+  let ottCaught = false;
+  if (p.ottRisk >= 78) {
+    const rng = getRng(state);
+    if (rng.chance(Math.min(0.55, (p.ottRisk - 65) / 55))) {
+      ottCaught = true;
+      const yrs = 4;
+      applyPrisonConsequences(state, yrs, `investigasi KPK (${closedYear})`);
+      p.ottRisk = 100;
+      setStage(state, 'penjara', 'crime', `OTT KPK (${yrs} Tahun)`);
+      addLog(state, `Laporan harta tak wajar memicu OTT KPK terhadap jabatanku! Kamu divonis ${yrs} tahun kurungan.`, { tone: 'bad' });
+    }
+  }
+
+  return { ottCaught };
+}
+
+

@@ -16,6 +16,7 @@ import {
   buyInternetQuota,
   orderFoodDelivery,
   orderRide,
+  checkOjolDriverEligibility,
   runOjolDriverShift,
   buyOnlineShopItem,
   topUpEwallet,
@@ -25,7 +26,9 @@ import {
   handleApkScam,
   getLokerListings,
   getFoodDeliveryBrand,
-  pickAffordablePhonePayMethod
+  pickAffordablePhonePayMethod,
+  getMarketNewsForPhone,
+  getOwnedLaptopInfo
 } from '../engine/phone-engine.js?v=v45';
 import { getBankTxLog } from '../engine/finance-engine.js?v=v45';
 import { ensureCreditState, takeLoanProduct, payLoanInstallment } from '../engine/credit-pinjol-engine.js?v=v45';
@@ -466,6 +469,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     `;
 
     const bankBal = Math.max(0, Math.round(state.finance?.bankAccount?.balance || 0));
+    const laptopOwn = getOwnedLaptopInfo(state);
     const body = `
       ${feedbackHtml(ctx)}
       <div class="phone-home-widget">
@@ -491,6 +495,13 @@ export function renderPhoneModal(modalRoot, state, ctx) {
           </div>
         </div>
       </div>
+
+      ${laptopOwn.owned ? `
+        <button type="button" class="phone-laptop-shortcut" id="phone-open-laptop">
+          <span>💻 Buka Laptop OS (${esc(laptopOwn.deviceName)})</span>
+          <span>→</span>
+        </button>
+      ` : ''}
 
       ${quotaBannerHtml(state, access, year)}
 
@@ -523,6 +534,10 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       isHome: true
     });
     bindCommon();
+    modalRoot.querySelector('#phone-open-laptop')?.addEventListener('click', () => {
+      ctx._phoneFeedback = null;
+      ctx.openModal({ type: 'laptop_desktop' }, { replace: true });
+    });
     modalRoot.querySelectorAll('[data-app-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!btn.disabled) {
@@ -607,9 +622,12 @@ export function renderPhoneModal(modalRoot, state, ctx) {
         `
         : `
           <div class="phone-card">
-            <div class="phone-card-title">Mode Mitra Driver</div>
-            <p class="phone-card-sub">Syarat: 17+, e-KTP, SIM C, motor pribadi, smartphone. Sisa kuota tahun ini: <strong>${Math.max(0, 3 - (state.quotas?.phone?.ojolShift || 0))}x</strong>.</p>
-            <button type="button" class="phone-btn phone-btn-green" id="phone-ojol-shift" ${inIndonesia ? '' : 'disabled'}>Mulai Narik (Cari Penghasilan)</button>
+            <div class="phone-card-title">Mode Mitra Driver · ★ ${Number(p.ojolRating || 4.75).toFixed(2)}</div>
+            <p class="phone-card-sub">Syarat: 17+, e-KTP, SIM C, motor pribadi, smartphone. Total ${Math.max(0, Math.round(p.ojolTripsTotal || 0))} order · Sisa kuota tahun ini: <strong>${Math.max(0, 3 - (state.quotas?.phone?.ojolShift || 0))}x</strong>.</p>
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              <button type="button" class="phone-btn phone-btn-green" id="phone-ojol-arcade" ${inIndonesia ? '' : 'disabled'}>🏍️ Mulai Shift Arcade (3-Jalur)</button>
+              <button type="button" class="phone-btn" id="phone-ojol-shift" ${inIndonesia ? '' : 'disabled'}>Selesaikan Instan (Skip Minigame)</button>
+            </div>
           </div>
         `;
 
@@ -652,7 +670,16 @@ export function renderPhoneModal(modalRoot, state, ctx) {
         renderPhoneModal(modalRoot, state, ctx);
       });
     });
-    modalRoot.querySelector('#phone-ojol-shift')?.addEventListener('click', () => finishAction(runOjolDriverShift(state)));
+    modalRoot.querySelector('#phone-ojol-arcade')?.addEventListener('click', () => {
+      const elig = checkOjolDriverEligibility(state);
+      if (!elig.ok) {
+        finishAction(elig);
+        return;
+      }
+      ctx._phoneFeedback = null;
+      ctx.openModal({ type: 'ojol_runner_modal' }, { replace: true });
+    });
+    modalRoot.querySelector('#phone-ojol-shift')?.addEventListener('click', () => finishAction(runOjolDriverShift(state, { mode: 'skip' })));
     modalRoot.querySelectorAll('[data-food-id]').forEach((b) => {
       b.addEventListener('click', () => finishAction(orderFoodDelivery(state, b.dataset.foodId, getMethod())));
     });
@@ -670,6 +697,8 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     const activeTab = ctx.mbankTab || 'home';
     const hideBal = Boolean(ctx.phoneHideBalance);
     const txList = getBankTxLog(state);
+    const mktInfo = getMarketNewsForPhone(state);
+    const sentLbl = mktInfo.cryptoSentiment === 'bull' ? 'Bull Market' : mktInfo.cryptoSentiment === 'bear' ? 'Bear Market' : 'Sideways';
 
     const body = !isAdultReg ? `
       ${feedbackHtml(ctx)}
@@ -751,6 +780,17 @@ export function renderPhoneModal(modalRoot, state, ctx) {
             `).join('')}
           </div>
         `}
+        <div class="phone-section-title">Info Pasar &amp; Berita Ekonomi</div>
+        <div class="phone-card phone-market-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+            <span class="phone-card-title" style="margin:0;">Radar Bursa &amp; Kripto</span>
+            <span class="phone-mkt-badge ${mktInfo.cryptoSentiment === 'bull' ? 'is-bull' : mktInfo.cryptoSentiment === 'bear' ? 'is-bear' : ''}">${esc(sentLbl)}</span>
+          </div>
+          ${(mktInfo.news || []).map((n) => `
+            <p class="phone-card-sub" style="margin:4px 0;opacity:1;"><strong>${esc(n.source)}:</strong> ${esc(n.headline)}</p>
+          `).join('')}
+          <button type="button" class="phone-btn phone-btn-primary phone-btn-sm" id="mbank-open-invest" style="width:100%;margin-top:6px;">Buka Mini-Bursa &amp; Kripto</button>
+        </div>
       `}
     `;
 
@@ -763,6 +803,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     });
     bindCommon();
     modalRoot.querySelector('#phone-open-fin')?.addEventListener('click', () => ctx.navigateTo({ tab: 'assets', openModal: { type: 'bank_account_modal' } }));
+    modalRoot.querySelector('#mbank-open-invest')?.addEventListener('click', () => ctx.navigateTo({ tab: 'assets', openModal: { type: 'investments_modal' } }));
     modalRoot.querySelector('#mbank-toggle-bal')?.addEventListener('click', () => {
       ctx.phoneHideBalance = !ctx.phoneHideBalance;
       renderPhoneModal(modalRoot, state, ctx);

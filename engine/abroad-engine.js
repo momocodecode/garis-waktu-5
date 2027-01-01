@@ -2,7 +2,7 @@ import { eraCost, rp } from '../data/eras.js?v=v45';
 import {
   ABROAD_FUNDING_CONSTANTS, TUITION_CONSTANTS, SCHOOL_SELECTION_CONSTANTS
 } from '../data/career-edu-config.js?v=v45';
-import { clamp, clampFloat, getRng } from './rng.js?v=v45';
+import { clamp, clampFloat, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
 import { currentYear, getParents, applyStatDelta, canParentsSupport } from './rules.js?v=v45';
 import { addIncome, spendMoney, ensureFinanceState, withdrawFromBank } from './finance-engine.js?v=v45';
@@ -735,7 +735,7 @@ export function triggerBondBreachPenalty(state, reasonText = 'menetap di luar ne
 
   state.finance.loans = state.finance.loans || [];
   state.finance.loans.push({
-    id: `bond_breach_${year}_${Date.now()}`,
+    id: makeUniqueId(`bond_breach_${year}`),
     kind: 'bond_penalty',
     label: isLpdp ? 'Ganti Rugi Pelanggaran Ikatan LPDP' : 'Ganti Rugi Beasiswa Wajib Pulang',
     principal: penaltyDebt,
@@ -1073,7 +1073,7 @@ export function resolveTuitionArrearsChoice(state, choiceId, opts = {}) {
       if (nowCash > 0) spendMoney(state, 'Pendidikan', 'Sebagian pelunasan SPP/UKT', nowCash, { mandatory: true });
       state.finance.loans = state.finance.loans || [];
       state.finance.loans.push({
-        id: `tuition_loan_${year}_${Date.now()}`,
+        id: makeUniqueId(`tuition_loan_${year}`),
         kind: 'pinjol_legal',
         label: 'Pinjaman Dana Pendidikan',
         principal: gap,

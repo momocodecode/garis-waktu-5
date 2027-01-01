@@ -2,7 +2,40 @@
 // Digunakan di bagian paling atas layar utama maupun di semua modal yang bisa di-scroll.
 
 import { ageLabel, rp } from '../data/eras.js?v=v45';
+import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
 import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v45';
+import { esc } from './ui-config.js?v=v45';
+
+const MAJOR_MILESTONE_RE = /(lulus|wisuda|diterima|menikah|lamaran|cerai|properti baru|beli rumah|terjual|vonis|penjara|lapas|wafat|meninggal|naik jabatan|promosi|dipecat|phk|resign|usaha resmi|usaha ditutup|ditolak|krisis|bencana|hamil|lahir|medali|juara|beasiswa|visa|pindah negara|skck|ktp|sim\s|paspor)/i;
+const ROUTINE_ACTION_RE = /(olahraga|jogging|gym|meditasi|ibadah|shalat|doa|berkebun|laba usaha|transfer|setor|tarik|sapa|ngobrol|obrol|puji|nongkrong|makan|kopi|kumpul|bersantai|baca buku|servis|rawat|tagihan|pbb|bpjs|masak|diet|salon|pangkas|perjalanan seru|peliharaan)/i;
+
+export function shouldShowInlineOutcome(res) {
+  if (!res || typeof res !== 'object') return false;
+  if (res.ok === false || res.parentRefusal || res.openModal || res.rewindSteps || res.forceModal) return false;
+  if (res.inline === true) return true;
+  if (res.inline === false) return false;
+  const title = String(res.resultCard?.title || '');
+  const body = String(res.resultCard?.body || res.msg || '');
+  const combined = `${title} ${body}`;
+  if (MAJOR_MILESTONE_RE.test(combined)) return false;
+  if (ROUTINE_ACTION_RE.test(combined)) return true;
+  return false;
+}
+
+export function formatInlineOutcomeToast(res, deltas = []) {
+  const baseTitle = String(res?.resultCard?.title || '').trim();
+  const baseMsg = String(res?.msg || res?.resultCard?.body || '').trim();
+  const headline = baseTitle || (baseMsg.length > 72 ? `${baseMsg.slice(0, 69)}...` : baseMsg) || 'Selesai';
+  const deltaParts = (Array.isArray(deltas) ? deltas : [])
+    .slice(0, 4)
+    .map((d) => {
+      if (d?.text) return d.text;
+      if (!d?.label || !d?.diff) return '';
+      return `${d.diff > 0 ? '+' : ''}${d.diff} ${d.label}`;
+    })
+    .filter(Boolean);
+  return deltaParts.length ? `${headline} · ${deltaParts.join(', ')}` : headline;
+}
 
 export function statBarColor(v, invert = false) {
   if (invert) return v >= 70 ? 'var(--red)' : v >= 36 ? 'var(--highlighter)' : 'var(--green)';
@@ -31,9 +64,9 @@ export function getCompactStatItems(state) {
 export function renderModalStickyStatusHtml(state) {
   if (!state?.char) return '';
   const c = state.char;
-  const year = (c.birthYear || 2000) + (c.age || 0);
   const stageInfo = getLifeStageInfo(state);
   const stats = getCompactStatItems(state);
+  const finSnap = getFinanceSnapshot(state);
   const miniPortrait = renderPolaroidCard(c, {
     size: 'xs',
     stageKey: stageInfo.key,
@@ -50,11 +83,14 @@ export function renderModalStickyStatusHtml(state) {
         <div class="mss-id">
           <div class="mss-pic">${miniPortrait}</div>
           <div class="mss-txt">
-            <span class="mss-name">${c.name}</span>
+            <span class="mss-name">${esc(c.name)}</span>
             <span class="mss-age">${c.age < 1 ? ageLabel(c.age, c.ageMonths) : `${c.age} th`}</span>
           </div>
         </div>
-        <div class="mss-cash">${rp(state.finance?.cash || 0)}</div>
+        <div class="mss-cash" aria-label="Kas Tunai ${rp(finSnap.cash)}, Total Kekayaan ${rp(finSnap.netWorth)}">
+          <span class="mss-cash-line"><span class="mss-cash-k">Kas</span><strong>${rp(finSnap.cash)}</strong></span>
+          <span class="mss-cash-line is-nw"><span class="mss-cash-k">Aset</span><strong>${rp(finSnap.netWorth)}</strong></span>
+        </div>
       </div>
       <div class="mss-stats" aria-label="Ringkasan Stat Karakter">
         ${stats.map((st) => `

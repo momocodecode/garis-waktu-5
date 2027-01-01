@@ -4,7 +4,7 @@ import {
   MOVIE_GENRES, PARENT_DEALS, SPY_DISCOVERIES
 } from '../data/relationships-data.js?v=v45';
 import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
-import { clamp, getRng } from './rng.js?v=v45';
+import { clamp, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog, setStage } from './journal.js?v=v45';
 import {
   currentYear, getQuotaCount, bumpQuota, applyStatDelta, evaluateRestu,
@@ -1383,7 +1383,7 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     applyStatDelta(state, { kebahagiaan: -10 });
     if (!Array.isArray(state.finance.possessions)) state.finance.possessions = [];
     state.finance.possessions.push({
-      id: `pos_ring_${Date.now()}`,
+      id: makeUniqueId('pos_ring'),
       itemId: 'jwl_cincin_lamaran',
       name: 'Cincin Lamaran',
       category: 'perhiasan',
@@ -1730,7 +1730,61 @@ export function spendTimeWithAll(state) {
   setStage(state, 'rumah_pagi', 'happy', 'Kumpul Bersama');
   const body = `Acara kumpul bersama ${count} kerabat dan teman terdekat berlangsung hangat penuh tawa.`;
   addLog(state, `Aku menyempatkan waktu berkumpul dan makan bersama ${count} orang terdekat di sekitarku.`, { tone: 'good' });
-  return { ok: true, msg: body, resultCard: { title: 'Kumpul Bersama!', ribbonTone: 'mint', ico: 'rel', body, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  return { ok: true, inline: true, count, msg: body, resultCard: { title: 'Kumpul Bersama!', ribbonTone: 'mint', ico: 'rel', body, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+}
+
+const CORE_FAMILY_GROUPS = new Set([
+  'parents', 'step_parents', 'partner', 'children', 'step_children',
+  'siblings', 'step_siblings', 'grandparents', 'in_laws'
+]);
+
+export function gatherAndGreetFamily(state) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa berkumpul bersama keluarga selama di lapas.' };
+  if (getQuotaCount(state.quotas?.act || {}, 'family_gather') >= 1) {
+    return { ok: false, msg: 'Kumpul & Sapa Semua Keluarga sudah dilakukan tahun ini.' };
+  }
+  const family = (state.npcs || []).filter((n) => (
+    n && n.alive && !n.abandoned && CORE_FAMILY_GROUPS.has(n.group)
+  ));
+  if (family.length === 0) {
+    return { ok: false, msg: 'Belum ada anggota keluarga inti yang masih hidup untuk disapa.' };
+  }
+  if (!state.quotas) state.quotas = { act: {} };
+  if (!state.quotas.act) state.quotas.act = {};
+  bumpQuota(state.quotas.act, 'family_gather');
+
+  let localCount = 0;
+  let remoteCount = 0;
+  for (const member of family) {
+    const sameLoc = isSameLocationWithNpc(state, member);
+    member.closeness = clamp((member.closeness ?? 50) + (sameLoc ? 7 : 5));
+    member.trust = clamp((member.trust ?? 55) + 2);
+    markNpcContact(state, member);
+    if (sameLoc) localCount++;
+    else remoteCount++;
+  }
+
+  applyStatDelta(state, { kebahagiaan: 6, stres: -4, repKeluarga: 4 });
+  setStage(state, 'rumah_pagi', 'happy', 'Kumpul Keluarga');
+  const remoteNote = remoteCount > 0 ? ` (${remoteCount} lewat telepon/video call)` : '';
+  addLog(state, `Aku menyempatkan waktu untuk berkumpul dan menyapa ${family.length} anggota keluarga inti${remoteNote}. Suasana rumah terasa hangat dan akrab.`, { tone: 'good' });
+  const msg = `Berhasil menyapa ${family.length} keluarga inti${remoteNote}!`;
+  return {
+    ok: true,
+    inline: true,
+    count: family.length,
+    localCount,
+    remoteCount,
+    msg,
+    resultCard: {
+      title: `Kumpul Keluarga (${family.length} org)`,
+      ribbonTone: 'mint',
+      ico: 'rel',
+      body: msg,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
 }
 
 export function getNpcInteractionMenu(state, npc) {

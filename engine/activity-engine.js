@@ -29,6 +29,8 @@ import {
   syncSocialMediaState, registerNpwpCoretax, switchBpjsSegment, resolveDtsenMisclassification
 } from './wni-adult-engine.js?v=v45';
 import { ensureWeeklySchedule } from './schedule-engine.js?v=v45';
+import { cleanseHauntedProperty, filmHauntedContent } from './assets-shop-engine.js?v=v45';
+import { ensureUnderworldState, ensureKeratonState } from './underworld-engine.js?v=v45';
 
 
 function ensureSkills(state) {
@@ -127,12 +129,18 @@ export function getActivitySubOptions(state, actId) {
         { id: 'ganti_nama', label: 'Ganti Nama Resmi', tag: age < 18 ? 'Min 18 th' : rp(scaledActCost(state, 2500000)), cost: 0, directModal: true, locked: age < 18 }
       ];
     case 'pray': {
+      const hauntedProps = (state.finance?.properties || []).filter((p) => p && p.haunted);
       const prayOpts = [
         { id: 'ibadah_harian', label: 'Ibadah dan Doa Pribadi', tag: `Iman ${state.char.hidden.keimanan}%`, cost: 0 },
         { id: 'rumah_ibadah', label: 'Ke Rumah Ibadah', tag: state.char.religion, cost: 0 },
         { id: 'sedekah', label: 'Sedekah dan Zakat', tag: age < 15 ? 'Min 15 th' : rp(scaledActCost(state, 200000)), cost: scaledActCost(state, 200000), locked: age < 15 },
         { id: 'ziarah', label: 'Wisata Religi dan Ziarah', tag: age < 18 ? 'Min 18 th' : rp(scaledActCost(state, 28000000)), cost: scaledActCost(state, 28000000), locked: age < 18 },
-        { id: 'pindah_agama', label: 'Pindah Agama Resmi', tag: age < 17 ? 'Min 17 th' : state.char.religion, cost: 0, directModal: true, locked: age < 17 }
+        { id: 'pindah_agama', label: 'Pindah Agama Resmi', tag: age < 17 ? 'Min 17 th' : state.char.religion, cost: 0, directModal: true, locked: age < 17 },
+        ...(hauntedProps.length > 0 ? [
+          { id: 'ruwatan_angker', label: `Mistis: Panggil Ustadz / Pemuka Agama (${hauntedProps[0].name})`, tag: rp(scaledActCost(state, 2500000)), cost: 0 },
+          { id: 'paranormal_angker', label: `Mistis: Panggil Orang Pintar (${hauntedProps[0].name})`, tag: rp(scaledActCost(state, 4500000)), cost: 0 },
+          { id: 'uji_nyali_angker', label: `Mistis: Konten Uji Nyali TikTok / IG (${hauntedProps[0].name})`, tag: 'Viral & Endorse', cost: 0 }
+        ] : [])
       ];
       return imprisonedNow ? prayOpts.filter((o) => o.id === 'ibadah_harian') : prayOpts;
     }
@@ -824,6 +832,12 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   if (actId === 'pray') {
+    if (optId === 'ruwatan_angker' || optId === 'paranormal_angker' || optId === 'uji_nyali_angker') {
+      const targetHaunted = (state.finance?.properties || []).find((p) => p && p.haunted);
+      if (!targetHaunted) return { ok: false, msg: 'Kamu tidak memiliki properti berstatus angker saat ini.' };
+      if (optId === 'uji_nyali_angker') return filmHauntedContent(state, targetHaunted.id, 'tt');
+      return cleanseHauntedProperty(state, targetHaunted.id, optId === 'paranormal_angker' ? 'orang_pintar' : 'ustadz');
+    }
     setStage(state, 'ibadah', 'pray', 'Ibadah & Doa');
     markActivityDone(state, 'worship');
     if (optId === 'sedekah' || optId === 'ziarah') {
@@ -1130,12 +1144,17 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   if (actId === 'royalty') {
+    const k = ensureKeratonState(state);
     if (optId === 'lepas_gelar') {
       state.char.isRoyal = false;
+      k.privacy = 100;
+      k.allowance = 0;
       applyStatDelta(state, { kebahagiaan: 12, repKeluarga: -20 });
       addLog(state, 'Aku melepas gelar adat keraton agar bebas menentukan jalan hidup sendiri.', { tone: 'twist' });
       return { ok: true, msg: 'Gelar dilepas.', resultCard: { title: 'Gelar Adat Dilepas', body: 'Kamu resmi menjalani hidup sebagai warga biasa.', barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
     }
+    k.wibawa = clamp((k.wibawa || 60) + 6, 0, 100);
+    k.simpati = clamp((k.simpati || 58) + 8, 0, 100);
     applyStatDelta(state, { repKampung: 10, kebahagiaan: 6 });
     addLog(state, 'Aku menghadiri kirab budaya dan menyapa warga.');
     return { ok: true, msg: 'Kirab selesai.', resultCard: { title: 'Kirab Budaya', body: 'Warga menyambut kehadiranmu dengan hormat.', barLabel: 'Reputasi Kampung', barValue: state.char.reputation.kampung } };
@@ -1540,11 +1559,13 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   if (actId === 'crime') {
+    const uw = ensureUnderworldState(state);
     const risk = optId === 'korupsi' ? 0.45 : optId === 'curanmor' ? 0.48 : 0.34;
     const lootMap = { mengutil: 150000, copet: 650000, curanmor: 9500000, korupsi: 65000000 };
     if (rng.chance(risk)) {
       const yrs = optId === 'korupsi' ? 4 : optId === 'curanmor' ? 2 : 1;
       applyPrisonConsequences(state, yrs, optId);
+      uw.heat = clamp((uw.heat || 0) - 20, 0, 100);
       applyStatDelta(state, { kebahagiaan: -22, repKeluarga: -20, repKampung: -25 });
       setStage(state, 'penjara', 'crime', `Ditahan ${yrs} Tahun`);
       addLog(state, `Aksi ${optId}-ku ketahuan! Aku divonis ${yrs} tahun kurungan dan SKCK kotor permanen.`, { tone: 'bad' });
@@ -1552,6 +1573,11 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     }
     const loot = eraCost(lootMap[optId] || 200000, year);
     addIncome(state, 'Lainnya', `Hasil aksi ${optId}`, loot);
+    uw.totalEarned += loot;
+    uw.darkRep = clamp((uw.darkRep || 0) + 8, 0, 100);
+    uw.connections = clamp((uw.connections || 0) + 5, 0, 100);
+    uw.heat = clamp((uw.heat || 0) + 12, 0, 100);
+    ensureUnderworldState(state);
     applyStatDelta(state, { integritas: -15, keimanan: -8, stres: 8 });
     addLog(state, `Aku lolos dari aksi ${optId} dan mengantongi ${rp(loot)}.`, { tone: 'twist' });
     return { ok: true, msg: `Lolos (+${rp(loot)}).`, resultCard: { title: 'Lolos dari Pengawasan', body: `Kamu mengantongi ${rp(loot)}, namun rasa was-was terus membayangi.`, barLabel: 'Integritas', barValue: state.char.hidden.integritas } };
@@ -1621,25 +1647,68 @@ export function startReadingBook(state, bk, sourceLabel = 'Perpustakaan Gratis',
   };
 }
 
-export function completeBookQuiz(state, bookId, correct, total, sourceLabel = '') {
+export function estimateBookQuizPassChance(state, bookId) {
+  const bk = BOOK_CATALOG.find((b) => b.id === bookId);
+  const intel = Number(state?.char?.stats?.kecerdasan ?? 50);
+  const disiplin = Number(state?.char?.hidden?.disiplin ?? 50);
+  const kreatif = Number(state?.char?.hidden?.kreativitas ?? 50);
+  const edu = state?.edu || {};
+  const acadPerf = edu.statusAktif === 'aktif_kuliah'
+    ? Math.round((Number(edu.ipk) || 2.8) * 25)
+    : edu.statusAktif === 'aktif_sekolah'
+      ? Number(edu.nilaiRapor || 70)
+      : 65;
+  const weighted = bk?.genre === 'fiksi'
+    ? (intel * 0.35 + kreatif * 0.30 + disiplin * 0.20 + acadPerf * 0.15)
+    : (intel * 0.45 + disiplin * 0.25 + acadPerf * 0.30);
+  const pct = clamp(Math.round(weighted * 0.90 + 12), 25, 94);
+  return { pct, prob: pct / 100 };
+}
+
+export function autoResolveBookQuiz(state, bookId, sourceLabel = '') {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
+  const bk = BOOK_CATALOG.find((b) => b.id === bookId);
+  if (!bk || !bk.quiz?.length) return { ok: false, msg: 'Buku tidak ditemukan.' };
+  const est = estimateBookQuizPassChance(state, bookId);
+  const rng = getRng(state);
+  const total = bk.quiz.length;
+  const passMin = Math.ceil(total / 2);
+  const passed = rng.chance(est.prob);
+  let correct = 0;
+  if (passed) {
+    correct = (est.prob >= 0.84 && rng.chance(0.55)) ? total : Math.max(passMin, total - 1);
+  } else {
+    correct = Math.max(0, passMin - 1);
+  }
+  const res = completeBookQuiz(state, bookId, correct, total, sourceLabel, {
+    autoResolved: true,
+    chancePct: est.pct
+  });
+  return { ...res, autoResolved: true, chancePct: est.pct, correct, total };
+}
+
+export function completeBookQuiz(state, bookId, correct, total, sourceLabel = '', opts = {}) {
   if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   const bk = BOOK_CATALOG.find((b) => b.id === bookId);
   if (!bk) return { ok: false, msg: 'Buku tidak ditemukan.' };
   markActivityDone(state, 'studyOrRead');
   markActivityDone(state, 'leisure');
   const passed = correct >= Math.ceil(total / 2);
+  const manualBonus = Boolean(opts?.manual) && passed;
+  const autoNote = opts?.autoResolved ? ` (Selesai Otomatis · Peluang ~${opts.chancePct || 50}%)` : '';
+  const manualNote = manualBonus ? ' Bonus kepuasan main manual (+2 Bahagia).' : '';
 
   if (bk.genre === 'fiksi') {
     if (passed) {
       const gain = correct === total ? bk.gain : Math.max(2, Math.round(bk.gain * 0.6));
-      applyStatDelta(state, { kreativitas: gain, kebahagiaan: bk.happy, stres: -4 });
+      applyStatDelta(state, { kreativitas: gain, kebahagiaan: bk.happy + (manualBonus ? 2 : 0), stres: -4 });
       if (state.char.talents.seni) state.char.talents.seni.skill = clamp(state.char.talents.seni.skill + 3);
       addLog(state, `Aku menamatkan buku fiksi "${bk.name}" (${sourceLabel}) dan lolos kuis pemahaman (${correct}/${total}). Kreativitasku meningkat (+${gain})!`, { tone: 'good' });
       return {
         ok: true,
         resultCard: {
           title: 'Kreativitas Meningkat!',
-          body: `Kamu memahami isi buku fiksi "${bk.name}" (${correct}/${total} benar).`,
+          body: `Kamu memahami isi buku fiksi "${bk.name}" (${correct}/${total} benar).${manualNote}${autoNote}`,
           barLabel: 'Kreativitas',
           barValue: state.char.hidden.kreativitas
         }
@@ -1651,7 +1720,7 @@ export function completeBookQuiz(state, bookId, correct, total, sourceLabel = ''
       ok: true,
       resultCard: {
         title: 'Kurang Fokus Membaca',
-        body: `Skor kuismu (${correct}/${total}) belum cukup untuk menambah Kreativitas.`,
+        body: `Skor kuismu (${correct}/${total}) belum cukup untuk menambah Kreativitas.${autoNote}`,
         barLabel: 'Kreativitas',
         barValue: state.char.hidden.kreativitas
       }
@@ -1661,7 +1730,7 @@ export function completeBookQuiz(state, bookId, correct, total, sourceLabel = ''
   // Non-Fiksi -> Kecerdasan (+ dorongan bahasa asing)
   if (passed) {
     const gain = correct === total ? bk.gain : Math.max(2, Math.round(bk.gain * 0.6));
-    applyStatDelta(state, { kecerdasan: gain, disiplin: 2, stres: -2 });
+    applyStatDelta(state, { kecerdasan: gain, disiplin: 2, stres: -2, ...(manualBonus ? { kebahagiaan: 2 } : {}) });
     if (!state.char.languages) state.char.languages = { inggris: 8, jepang: 0, korea: 0, mandarin: 0, jerman_arab: 0 };
     const focusLang = state.plans?.extraLangFocus || 'inggris';
     const langGain = correct === total ? 3 : 2;
@@ -1680,7 +1749,7 @@ export function completeBookQuiz(state, bookId, correct, total, sourceLabel = ''
       ok: true,
       resultCard: {
         title: 'Kecerdasan Bertambah!',
-        body: `Kamu menuntaskan kuis buku non-fiksi "${bk.name}" (${correct}/${total} benar). Wawasan bahasamu juga ikut terasah (+${langGain}).${eduBonusTxt}`,
+        body: `Kamu menuntaskan kuis buku non-fiksi "${bk.name}" (${correct}/${total} benar). Wawasan bahasamu juga ikut terasah (+${langGain}).${eduBonusTxt}${manualNote}${autoNote}`,
         barLabel: 'Kecerdasan',
         barValue: state.char.stats.kecerdasan
       }
@@ -1691,7 +1760,7 @@ export function completeBookQuiz(state, bookId, correct, total, sourceLabel = ''
     ok: true,
     resultCard: {
       title: 'Belum Memahami Materi',
-      body: `Skor kuis (${correct}/${total}) belum memenuhi syarat untuk menambah Kecerdasan.`,
+      body: `Skor kuis (${correct}/${total}) belum memenuhi syarat untuk menambah Kecerdasan.${autoNote}`,
       barLabel: 'Kecerdasan',
       barValue: state.char.stats.kecerdasan
     }

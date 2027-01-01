@@ -1,4 +1,7 @@
-import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, LIFESTYLE_DEFAULT_ID, getLifestyleById } from '../data/finance-data.js?v=v45';
+import {
+  INCOME_CATEGORIES, EXPENSE_CATEGORIES, LIFESTYLE_DEFAULT_ID, getLifestyleById,
+  IDX_STOCKS_CATALOG, CRYPTO_COINS_CATALOG
+} from '../data/finance-data.js?v=v45';
 import { rp, eraCost, getSeason } from '../data/eras.js?v=v45';
 import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import { currentYear, applyStatDelta, getParents } from './rules.js?v=v45';
@@ -79,9 +82,13 @@ export function ensureFinanceState(state, targetYear = null) {
     fin.socialMedia = { accounts: [], followers: 0, postsThisYear: 0, doxxed: false };
   }
   if (!fin.investments || typeof fin.investments !== 'object') {
-    fin.investments = { deposito: 0, reksadana: 0, saham: 0, sbn: 0 };
+    fin.investments = { deposito: 0, reksadana: 0, saham: 0, sbn: 0, kripto: 0 };
   }
   if (typeof fin.investments.sbn !== 'number' || Number.isNaN(fin.investments.sbn)) fin.investments.sbn = 0;
+  if (typeof fin.investments.kripto !== 'number' || Number.isNaN(fin.investments.kripto)) fin.investments.kripto = 0;
+  if (typeof fin.investments.deposito !== 'number' || Number.isNaN(fin.investments.deposito)) fin.investments.deposito = 0;
+  if (typeof fin.investments.reksadana !== 'number' || Number.isNaN(fin.investments.reksadana)) fin.investments.reksadana = 0;
+  if (typeof fin.investments.saham !== 'number' || Number.isNaN(fin.investments.saham)) fin.investments.saham = 0;
   if (typeof fin.goldGrams !== 'number' || Number.isNaN(fin.goldGrams)) fin.goldGrams = 0;
 
   ensureYearLedger(state, year);
@@ -709,6 +716,162 @@ export function getAllTimeBreakdown(state) {
   };
 }
 
+export function ensureMarketState(state, { migrateLegacySaham = false } = {}) {
+  const fin = ensureFinanceState(state);
+  const year = currentYear(state);
+  if (!fin.market || typeof fin.market !== 'object') {
+    fin.market = {
+      initializedYear: year,
+      stocks: {},
+      crypto: {},
+      cryptoSentiment: 'normal',
+      marketNews: [],
+      pendingSignals: [],
+      lastAnnualSummary: null,
+      legacySahamMigrated: false
+    };
+  }
+  const m = fin.market;
+  if (!m.stocks || typeof m.stocks !== 'object') m.stocks = {};
+  if (!m.crypto || typeof m.crypto !== 'object') m.crypto = {};
+  if (!Array.isArray(m.marketNews)) m.marketNews = [];
+  if (!Array.isArray(m.pendingSignals)) m.pendingSignals = [];
+  if (!['bull', 'normal', 'bear'].includes(m.cryptoSentiment)) m.cryptoSentiment = 'normal';
+
+  // Seed deterministic initial 6-point price history so SVG chart looks rich right away
+  for (const tpl of IDX_STOCKS_CATALOG) {
+    const existing = m.stocks[tpl.code];
+    const eraBase = Math.max(50, Math.round(eraCost(tpl.basePrice, year)));
+    if (!existing || typeof existing !== 'object') {
+      const seedFactors = [0.84, 0.89, 0.93, 0.91, 0.97, 1.0];
+      const hist = seedFactors.map((f) => Math.max(50, Math.round(eraBase * f)));
+      m.stocks[tpl.code] = {
+        code: tpl.code,
+        name: tpl.name,
+        sector: tpl.sector,
+        sectorLabel: tpl.sectorLabel,
+        riskLevel: tpl.riskLevel,
+        riskLabel: tpl.riskLabel,
+        dividendYield: tpl.dividendYield,
+        price: hist[hist.length - 1],
+        prevPrice: hist[hist.length - 2],
+        lastChangePct: Math.round(((hist[hist.length - 1] - hist[hist.length - 2]) / Math.max(1, hist[hist.length - 2])) * 1000) / 10,
+        history: hist,
+        ownedShares: 0,
+        avgBuyPrice: 0
+      };
+    } else {
+      existing.code = tpl.code;
+      existing.name = tpl.name;
+      existing.sector = tpl.sector;
+      existing.sectorLabel = tpl.sectorLabel;
+      existing.riskLevel = tpl.riskLevel;
+      existing.riskLabel = tpl.riskLabel;
+      existing.dividendYield = tpl.dividendYield;
+      if (!Number.isFinite(existing.price) || existing.price < 1) existing.price = eraBase;
+      if (!Number.isFinite(existing.prevPrice) || existing.prevPrice < 1) existing.prevPrice = existing.price;
+      if (!Number.isFinite(existing.lastChangePct)) existing.lastChangePct = 0;
+      if (!Array.isArray(existing.history) || existing.history.length === 0) existing.history = [existing.price];
+      if (existing.history.length > 40) existing.history = existing.history.slice(-40);
+      if (!Number.isFinite(existing.ownedShares) || existing.ownedShares < 0) existing.ownedShares = 0;
+      if (!Number.isFinite(existing.avgBuyPrice) || existing.avgBuyPrice < 0) existing.avgBuyPrice = 0;
+    }
+  }
+
+  for (const tpl of CRYPTO_COINS_CATALOG) {
+    const existing = m.crypto[tpl.code];
+    const eraBase = Math.max(10, Math.round(eraCost(tpl.basePrice, year)));
+    if (!existing || typeof existing !== 'object') {
+      const seedFactors = [0.62, 0.95, 0.72, 1.12, 0.88, 1.0];
+      const hist = seedFactors.map((f) => Math.max(10, Math.round(eraBase * f)));
+      m.crypto[tpl.code] = {
+        code: tpl.code,
+        name: tpl.name,
+        riskLevel: tpl.riskLevel,
+        riskLabel: tpl.riskLabel,
+        price: hist[hist.length - 1],
+        prevPrice: hist[hist.length - 2],
+        lastChangePct: Math.round(((hist[hist.length - 1] - hist[hist.length - 2]) / Math.max(1, hist[hist.length - 2])) * 1000) / 10,
+        history: hist,
+        ownedUnits: 0,
+        avgBuyPrice: 0
+      };
+    } else {
+      existing.code = tpl.code;
+      existing.name = tpl.name;
+      existing.riskLevel = tpl.riskLevel;
+      existing.riskLabel = tpl.riskLabel;
+      if (!Number.isFinite(existing.price) || existing.price < 1) existing.price = eraBase;
+      if (!Number.isFinite(existing.prevPrice) || existing.prevPrice < 1) existing.prevPrice = existing.price;
+      if (!Number.isFinite(existing.lastChangePct)) existing.lastChangePct = 0;
+      if (!Array.isArray(existing.history) || existing.history.length === 0) existing.history = [existing.price];
+      if (existing.history.length > 40) existing.history = existing.history.slice(-40);
+      if (!Number.isFinite(existing.ownedUnits) || existing.ownedUnits < 0) existing.ownedUnits = 0;
+      if (!Number.isFinite(existing.avgBuyPrice) || existing.avgBuyPrice < 0) existing.avgBuyPrice = 0;
+    }
+  }
+
+  // Safely migrate legacy lump-sum `finance.investments.saham` into BCNA blue-chip shares on save load / market open
+  const currentStocksVal = Object.values(m.stocks).reduce((s, st) => s + Math.round((st.ownedShares || 0) * (st.price || 0)), 0);
+  const legacySaham = Math.max(0, Math.round(Number(fin.investments?.saham) || 0));
+  if (migrateLegacySaham && legacySaham > 0 && currentStocksVal === 0 && !m.legacySahamMigrated) {
+    const bcna = m.stocks.BCNA;
+    if (bcna && bcna.price > 0) {
+      bcna.ownedShares = Math.round((legacySaham / bcna.price) * 10000) / 10000;
+      bcna.avgBuyPrice = bcna.price;
+      m.legacySahamMigrated = true;
+    }
+  }
+
+  return m;
+}
+
+export function getMarketPortfolioSummary(state) {
+  const m = ensureMarketState(state);
+  const catalogCodes = new Set(IDX_STOCKS_CATALOG.map((tpl) => tpl.code));
+  const catalogStocks = IDX_STOCKS_CATALOG.map((tpl) => m.stocks[tpl.code]).filter(Boolean);
+  const ipoStocks = Object.values(m.stocks || {}).filter((st) => st && st.isPlayerIpo && !catalogCodes.has(st.code));
+  const stocksList = [...ipoStocks, ...catalogStocks];
+  const cryptoList = CRYPTO_COINS_CATALOG.map((tpl) => m.crypto[tpl.code]).filter(Boolean);
+
+  let stocksValue = 0;
+  let stocksCost = 0;
+  for (const st of stocksList) {
+    const val = Math.round((st.ownedShares || 0) * (st.price || 0));
+    const cost = Math.round((st.ownedShares || 0) * (st.avgBuyPrice || 0));
+    stocksValue += val;
+    stocksCost += cost;
+  }
+
+  let cryptoValue = 0;
+  let cryptoCost = 0;
+  for (const c of cryptoList) {
+    const val = Math.round((c.ownedUnits || 0) * (c.price || 0));
+    const cost = Math.round((c.ownedUnits || 0) * (c.avgBuyPrice || 0));
+    cryptoValue += val;
+    cryptoCost += cost;
+  }
+
+  const sortedCrypto = [...cryptoList].sort((a, b) => (b.lastChangePct || 0) - (a.lastChangePct || 0));
+  const topMover = sortedCrypto[0] || null;
+  const worstDrop = sortedCrypto[sortedCrypto.length - 1] || null;
+
+  return {
+    stocks: stocksList,
+    crypto: cryptoList,
+    stocksValue,
+    stocksCost,
+    stocksPnlPct: stocksCost > 0 ? Math.round(((stocksValue - stocksCost) / stocksCost) * 1000) / 10 : 0,
+    cryptoValue,
+    cryptoCost,
+    cryptoPnlPct: cryptoCost > 0 ? Math.round(((cryptoValue - cryptoCost) / cryptoCost) * 1000) / 10 : 0,
+    cryptoSentiment: m.cryptoSentiment || 'normal',
+    topMover,
+    worstDrop,
+    marketNews: m.marketNews || []
+  };
+}
+
 export function getFinanceSnapshot(state) {
   const fin = ensureFinanceState(state);
   const year = currentYear(state);
@@ -725,14 +888,30 @@ export function getFinanceSnapshot(state) {
   const goldValue = Math.round((fin.goldGrams || 0) * goldUnitPrice);
   const deposito = Math.round(fin.investments?.deposito || 0);
   const reksadana = Math.round(fin.investments?.reksadana || 0);
-  const saham = Math.round(fin.investments?.saham || 0);
   const sbn = Math.round(fin.investments?.sbn || 0);
-  const investmentsTotal = deposito + reksadana + saham + sbn;
+  let marketStocksVal = 0;
+  let marketCryptoVal = 0;
+  if (fin.market?.stocks) {
+    marketStocksVal = Object.values(fin.market.stocks).reduce((s, st) => s + Math.round((st?.ownedShares || 0) * (st?.price || 0)), 0);
+  }
+  if (fin.market?.crypto) {
+    marketCryptoVal = Object.values(fin.market.crypto).reduce((s, c) => s + Math.round((c?.ownedUnits || 0) * (c?.price || 0)), 0);
+  }
+  const saham = marketStocksVal > 0 ? marketStocksVal : Math.round(fin.investments?.saham || 0);
+  const kripto = marketCryptoVal > 0 ? marketCryptoVal : Math.round(fin.investments?.kripto || 0);
+  const investmentsTotal = deposito + reksadana + saham + sbn + kripto;
   const businesses = state?.career?.businesses || [];
   const businessCashTotal = businesses.reduce((s, b) => s + Math.max(0, Math.round(b.cashBox || 0)), 0);
+  const businessEquityTotal = businesses.reduce((s, b) => {
+    if (!b || !b.valuation) return s;
+    const hasListedIpoStock = Boolean(b.ipoListed && b.ipoCode && (fin.market?.stocks?.[b.ipoCode]?.ownedShares || 0) > 0);
+    if (hasListedIpoStock) return s; // sudah dihitung lewat nilai saham IPO di Bursa IDX
+    const pct = typeof b.shareOwnedPct === 'number' ? b.shareOwnedPct : 100;
+    return s + Math.max(0, Math.round(b.valuation * (pct / 100)));
+  }, 0);
   const blockedAccountAmount = Math.max(0, Math.round(state?.char?.visa?.blockedAccountAmount || 0));
 
-  const totalAssets = cash + bankBalance + eWalletBalance + jhtBalance + vehiclesTotal + propertiesTotal + possessionsTotal + premiumAssetsTotal + goldValue + investmentsTotal + businessCashTotal + blockedAccountAmount;
+  const totalAssets = cash + bankBalance + eWalletBalance + jhtBalance + vehiclesTotal + propertiesTotal + possessionsTotal + premiumAssetsTotal + goldValue + investmentsTotal + businessCashTotal + businessEquityTotal + blockedAccountAmount;
 
   const autoDebt = Math.round(fin.debt || 0);
   const loansTotal = (fin.loans || []).reduce((s, l) => s + Math.round(l.amount || 0), 0);
@@ -758,10 +937,11 @@ export function getFinanceSnapshot(state) {
     goldGrams: fin.goldGrams || 0,
     goldUnitPrice,
     goldValue,
-    investments: { deposito, reksadana, saham, sbn },
+    investments: { deposito, reksadana, saham, sbn, kripto },
     investmentsTotal,
     businesses,
     businessCashTotal,
+    businessEquityTotal,
     blockedAccountAmount,
     totalAssets,
     autoDebt,
@@ -1111,3 +1291,110 @@ export function applyAnnualLifestyle(state, year, opts = {}) {
     macroMult
   };
 }
+
+// ===== SPRINT 1: 1-KLIK BAYAR SEMUA TAGIHAN & RAWAT ASET =====
+export function getPendingBillsAndUpkeepSummary(state) {
+  const fin = ensureFinanceState(state);
+  const year = currentYear(state);
+  const items = [];
+
+  const bpjsArrears = Math.max(0, Math.round(state?.char?.bpjsArrears || 0));
+  if (bpjsArrears > 0) {
+    items.push({ kind: 'bpjs', label: 'Tunggakan BPJS Kesehatan', cost: bpjsArrears });
+  }
+
+  for (const p of (fin.properties || [])) {
+    if (!p) continue;
+    const pbb = Math.max(0, Math.round(p.pbbArrears || 0));
+    if (pbb > 0) {
+      items.push({ kind: 'pbb', id: p.id, label: `Tunggakan PBB (${p.name})`, cost: pbb });
+    }
+    const cond = Math.round(p.condition ?? 100);
+    if (cond < 95) {
+      const cost = Math.max(eraCost(2500000, year), Math.round((p.value || 100000000) * 0.04));
+      items.push({ kind: 'property_care', id: p.id, label: `Perawatan ${p.name} (${cond}%)`, cost });
+    }
+  }
+
+  for (const v of (fin.vehicles || [])) {
+    if (!v) continue;
+    const cond = Math.round(v.condition ?? 100);
+    if (cond < 95) {
+      const cost = Math.max(eraCost(120000, year), Math.round((v.value || 1000000) * 0.04));
+      items.push({ kind: 'vehicle_care', id: v.id, label: `Servis ${v.name} (${cond}%)`, cost });
+    }
+  }
+
+  const totalCost = items.reduce((s, it) => s + it.cost, 0);
+  return { items, count: items.length, totalCost };
+}
+
+export function payAllBillsAndMaintainAssets(state) {
+  if (Number(state?.char?.inPrison || 0) > 0) {
+    return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  }
+  const fin = ensureFinanceState(state);
+  const year = currentYear(state);
+  const summary = getPendingBillsAndUpkeepSummary(state);
+  if (summary.count === 0 || summary.totalCost <= 0) {
+    return { ok: false, msg: 'Semua tagihan BPJS/PBB & kondisi aset sudah beres.' };
+  }
+  const liquid = getLiquidFunds(state).total;
+  if (liquid < summary.totalCost) {
+    return {
+      ok: false,
+      shortfall: summary.totalCost - liquid,
+      msg: `Dana cair (Kas + Bank) belum cukup untuk melunasi semua tagihan & perawatan (butuh ${rp(summary.totalCost)}, tersedia ${rp(liquid)}).`
+    };
+  }
+
+  const sp = spendLiquidMoney(state, 'Properti dan KPR', `Bayar semua tagihan & rawat aset (${summary.count} pos)`, summary.totalCost, { mandatory: false, year });
+  if (!sp.ok) return sp;
+
+  if ((state.char.bpjsArrears || 0) > 0) {
+    state.char.bpjsArrears = 0;
+    state.char.bpjsPartialRestriction = false;
+    state.char.bpjsSwitchedWithArrears = false;
+    if (state.char.bpjsStatus === 'menunggak' || state.char.bpjsStatus === 'nonaktif') {
+      state.char.bpjsStatus = 'mandiri_aktif';
+    }
+  }
+  for (const p of (fin.properties || [])) {
+    if (!p) continue;
+    if ((p.pbbArrears || 0) > 0) {
+      p.pbbArrears = 0;
+      p.pbbMissedYears = 0;
+    }
+    if ((p.condition ?? 100) < 95) {
+      p.condition = 100;
+      p.value = Math.round((p.value || 0) * 1.05);
+    }
+  }
+  for (const v of (fin.vehicles || [])) {
+    if (!v) continue;
+    if ((v.condition ?? 100) < 95) {
+      v.condition = 100;
+    }
+  }
+
+  applyStatDelta(state, { disiplin: 3, stres: -3 });
+  const labels = summary.items.slice(0, 3).map((i) => i.label).join(', ');
+  const more = summary.items.length > 3 ? ` +${summary.items.length - 3} lainnya` : '';
+  addLog(state, `Aku melunasi seluruh tagihan & merawat aset sekaligus (${labels}${more}) senilai ${rp(summary.totalCost)}.`, { tone: 'good' });
+  const msg = `Semua tagihan & perawatan aset (${summary.count} pos · ${rp(summary.totalCost)}) lunas!`;
+  return {
+    ok: true,
+    inline: true,
+    totalPaid: summary.totalCost,
+    itemsCount: summary.count,
+    breakdown: summary.items,
+    msg,
+    resultCard: {
+      title: 'Tagihan & Rawat Aset Lunas',
+      body: msg,
+      barLabel: 'Disiplin',
+      barValue: state.char.hidden.disiplin
+    }
+  };
+}
+

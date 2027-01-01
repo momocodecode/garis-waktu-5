@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
 
 import { createNewGame } from '../engine/state.js?v=v45';
 import { currentYear, checkRepeatInteractionAnger } from '../engine/rules.js?v=v45';
@@ -143,7 +142,7 @@ test('P2.5: Exported catalog arrays across data/*.js have zero duplicate IDs', a
   const files = fs.readdirSync(dataDir).filter((f) => f.endsWith('.js'));
   assert.ok(files.length >= 30);
   for (const f of files) {
-    const mod = await import(path.join(dataDir.pathname, f));
+    const mod = await import(new URL(f, dataDir).href);
     for (const [expName, val] of Object.entries(mod)) {
       if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'object' && val[0] !== null && 'id' in val[0]) {
         const seen = new Set();

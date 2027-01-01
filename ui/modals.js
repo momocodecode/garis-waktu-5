@@ -28,6 +28,10 @@ import { renderAssetsModal } from './assets-modals.js?v=v45';
 import { renderPartnerModal } from './partner-modals.js?v=v45';
 import { renderWorkModal } from './work-dashboard.js?v=v45';
 import { renderFitnessModal, stopFitnessLoops } from './fitness-hub.js?v=v45';
+import { renderLaptopModal, stopLaptopLoops } from './laptop-modal.js?v=v45';
+import { renderSandboxModal } from './sandbox-modals.js?v=v45';
+import { mountOjolRunnerGame, stopOjolRunnerLoop } from './ojol-runner-game.js?v=v45';
+import { runOjolDriverShift } from '../engine/phone-engine.js?v=v45';
 import { openAvatarCustomizerModal, closeAvatarCustomizerModal } from './avatar-customizer-modal.js?v=v45';
 import { migrateLegacyAvatar, sanitizeAvatarForGender, avatarConfigToLegacy } from '../engine/avatar-v2-engine.js?v=v45';
 import { esc } from './ui-config.js?v=v45';
@@ -67,8 +71,15 @@ import {
 } from '../data/les-data.js?v=v45';
 import { getParentsMonthlyIncome, PURCHASE_CONSTANTS, defyParentPurchase, canUseParentFunding } from '../engine/funding.js?v=v45';
 import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v45';
-import { startReadingBook, completeBookQuiz, runActivityOption, runJoggingSession, runInstrumentSession } from '../engine/activity-engine.js?v=v45';
-import { finalizeJobApplication, resolvePromotionQuiz, interactCoworker, begJobBack, runFreelanceGig, applyPartTimeJob, quitPartTimeJob } from '../engine/career-assets-engine.js?v=v45';
+import {
+  startReadingBook, completeBookQuiz, estimateBookQuizPassChance, autoResolveBookQuiz,
+  runActivityOption, runJoggingSession, runInstrumentSession
+} from '../engine/activity-engine.js?v=v45';
+import {
+  finalizeJobApplication, estimateJobInterviewPassChance, autoResolveJobInterview,
+  resolvePromotionQuiz, estimatePromoQuizPassChance, autoResolvePromotionQuiz,
+  interactCoworker, begJobBack, runFreelanceGig, applyPartTimeJob, quitPartTimeJob
+} from '../engine/career-assets-engine.js?v=v45';
 import { FREELANCE_GIGS, TEEN_JOBS } from '../data/career-assets-data.js?v=v45';
 import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v45';
 import { triggerDeath } from '../engine/time-loop.js?v=v45';
@@ -206,7 +217,9 @@ export const MANDATORY_MODAL_TYPES = new Set([
   'minigame_sim',
   'minigame_judol',
   'olympiad_game',
-  'olympiad_result'
+  'olympiad_result',
+  'business_event_modal',
+  'ojol_runner_modal'
 ]);
 
 export function isMandatoryModal(modal, state, isTempModal = false) {
@@ -218,10 +231,12 @@ export function isMandatoryModal(modal, state, isTempModal = false) {
   return false;
 }
 
-function stopAllModalLoops() {
+export function stopAllModalLoops() {
   stopQuizTimer();
   stopFitnessLoops();
   stopOlympiadLoops();
+  stopOjolRunnerLoop();
+  stopLaptopLoops();
   closeAvatarCustomizerModal();
 }
 
@@ -309,6 +324,44 @@ function renderActiveModalBody(root, state, ctx) {
     return;
   }
   if (renderFitnessModal(root, modal, state, ctx, { closeTemp, closeTempAndRefresh, goBack, closeQueue })) {
+    return;
+  }
+  if (renderLaptopModal(root, modal, state, ctx, { closeTemp, closeTempAndRefresh, goBack, closeQueue })) {
+    return;
+  }
+  if (renderSandboxModal(root, modal, state, ctx, { closeTemp, closeTempAndRefresh, goBack, closeQueue })) {
+    return;
+  }
+
+  // ===== MINIGAME ARCADE NGOJEK 3-JALUR =====
+  if (modal.type === 'ojol_runner_modal') {
+    root.innerHTML = `
+      <div class="modal-backdrop" id="ojol-bd">
+        <div class="modal-card ojol-modal-card">
+          <div id="ojol-runner-mount"></div>
+        </div>
+      </div>
+    `;
+    const mountEl = root.querySelector('#ojol-runner-mount');
+    mountOjolRunnerGame(mountEl, {
+      state,
+      onCancel: () => {
+        stopOjolRunnerLoop();
+        ctx.ngojekTab = 'driver';
+        ctx.tempModal = { type: 'phone_ngojek' };
+        ctx.refresh();
+      },
+      onFinish: (runnerRes) => {
+        stopOjolRunnerLoop();
+        const res = runOjolDriverShift(state, runnerRes);
+        ctx.save();
+        ctx._phoneFeedback = { ok: res?.ok !== false, msg: res?.msg || '' };
+        if (res?.msg) ctx.toast(res.msg, { inline: true });
+        ctx.ngojekTab = 'driver';
+        ctx.tempModal = { type: 'phone_ngojek' };
+        ctx.refresh();
+      }
+    });
     return;
   }
 
@@ -1993,7 +2046,8 @@ function renderActiveModalBody(root, state, ctx) {
   // ===== 1.2 UJIAN SIM 5 SOAL PER GOLONGAN =====
   if (modal.type === 'sim_exam_modal') {
     if (modal._idx === undefined) { modal._idx = 0; modal._ok = 0; modal._snap = snapshotMetrics(state); }
-    const q = modal.questions[modal._idx];
+    const q = modal.questions?.[modal._idx];
+    if (!q) { closeTemp(); return; }
     modal._currentQObj = q;
     modal._hintCtx = 'Lalu lintas & SIM';
     const advanceSim = (isRight) => {
@@ -2913,7 +2967,8 @@ function renderActiveModalBody(root, state, ctx) {
       });
       modal._idx = 0; modal._ok = 0;
     }
-    const mq = modal._qs[modal._idx];
+    const mq = modal._qs?.[modal._idx];
+    if (!mq) { closeTemp(); return; }
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="bl-card">
@@ -2990,6 +3045,8 @@ function renderActiveModalBody(root, state, ctx) {
     if (!bk || !bk.quiz?.length) { closeTemp(); return; }
     if (modal._idx === undefined) { modal._idx = 0; modal._ok = 0; modal._snap = snapshotMetrics(state); }
     const q = bk.quiz[modal._idx];
+    if (!q) { closeTemp(); return; }
+    const autoEst = estimateBookQuizPassChance(state, bk.id);
     modal._currentQObj = q;
     modal._hintCtx = bk.genreLabel || 'Literasi';
     const advanceBook = (isRight) => {
@@ -2997,7 +3054,7 @@ function renderActiveModalBody(root, state, ctx) {
       if (isRight) modal._ok += 1;
       modal._idx += 1;
       if (modal._idx >= bk.quiz.length) {
-        const res = completeBookQuiz(state, bk.id, modal._ok, bk.quiz.length, modal.sourceLabel || '');
+        const res = completeBookQuiz(state, bk.id, modal._ok, bk.quiz.length, modal.sourceLabel || '', { manual: true });
         ctx.showActionOutcome(res, modal._snap);
       } else {
         renderActiveModal(root, state, ctx);
@@ -3018,6 +3075,10 @@ function renderActiveModalBody(root, state, ctx) {
             <div class="choice-stack">
               ${q.opts.map((o, i) => `<button class="choice-btn" data-bq="${i}">${o}</button>`).join('')}
             </div>
+            <div class="quiz-auto-wrap">
+              <button type="button" class="quiz-auto-btn" id="btn-book-auto">${pxIcon('bolt', 13)} Jawab Otomatis (Berdasarkan Stat) <span class="quiz-auto-pct">Peluang Lulus ~${autoEst.pct}%</span></button>
+              <div class="quiz-auto-hint">Main manual memberi sedikit bonus kepuasan (+2 Bahagia) &amp; skor penuh.</div>
+            </div>
           </div>
         </div>
       </div>`;
@@ -3028,13 +3089,20 @@ function renderActiveModalBody(root, state, ctx) {
     root.querySelectorAll('[data-bq]').forEach((b) => b.addEventListener('click', () => {
       advanceBook(Number(b.dataset.bq) === q.a);
     }));
+    root.querySelector('#btn-book-auto')?.addEventListener('click', () => {
+      stopQuizTimer();
+      const res = autoResolveBookQuiz(state, bk.id, modal.sourceLabel || '');
+      ctx.showActionOutcome(res, modal._snap);
+    });
     return;
   }
 
   // ===== JOB INTERVIEW MODAL =====
   if (modal.type === 'job_interview') {
     const q = modal.question;
+    if (!q) { closeTemp(); return; }
     const snap = modal._snap || (modal._snap = snapshotMetrics(state));
+    const autoEst = estimateJobInterviewPassChance(state, modal.jobId);
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="bl-card">
@@ -3048,22 +3116,33 @@ function renderActiveModalBody(root, state, ctx) {
             <div class="choice-stack">
               ${q.opts.map((o, i) => `<button class="choice-btn" data-iv="${i}">${o}</button>`).join('')}
             </div>
+            <div class="quiz-auto-wrap">
+              <button type="button" class="quiz-auto-btn" id="btn-iv-auto">${pxIcon('bolt', 13)} Jawab Otomatis (Berdasarkan Stat) <span class="quiz-auto-pct">Peluang Lulus ~${autoEst.pct}%</span></button>
+              <div class="quiz-auto-hint">Menjawab tepat secara manual memberi peluang wawancara maksimal &amp; kepuasan ekstra.</div>
+            </div>
           </div>
         </div>
       </div>`;
     root.querySelector('#m-close').addEventListener('click', closeTemp);
     root.querySelectorAll('[data-iv]').forEach((b) => b.addEventListener('click', () => {
       const well = Number(b.dataset.iv) === q.good;
-      const res = finalizeJobApplication(state, modal.jobId, well);
+      const res = finalizeJobApplication(state, modal.jobId, well, { manual: true });
+      if (well && res?.ok) applyStatDelta(state, { kebahagiaan: 2 });
       ctx.showActionOutcome(res, snap);
     }));
+    root.querySelector('#btn-iv-auto')?.addEventListener('click', () => {
+      const res = autoResolveJobInterview(state, modal.jobId);
+      ctx.showActionOutcome(res, snap);
+    });
     return;
   }
 
   // ===== PROMOTION 3-QUESTION PROFESSIONAL MINI-GAME =====
   if (modal.type === 'promo_quiz') {
     if (modal._idx === undefined) { modal._idx = 0; modal._ok = 0; modal._snap = snapshotMetrics(state); }
-    const q = modal.questions[modal._idx];
+    const q = modal.questions?.[modal._idx];
+    if (!q) { closeTemp(); return; }
+    const autoEst = estimatePromoQuizPassChance(state);
     modal._currentQObj = q;
     modal._hintCtx = 'Karier & Profesi';
     const advancePromo = (isRight) => {
@@ -3072,6 +3151,7 @@ function renderActiveModalBody(root, state, ctx) {
       modal._idx += 1;
       if (modal._idx >= modal.questions.length) {
         const res = resolvePromotionQuiz(state, modal._ok);
+        if (modal._ok >= 2 && res?.ok) applyStatDelta(state, { kebahagiaan: 2 });
         ctx.showActionOutcome(res, modal._snap);
       } else {
         renderActiveModal(root, state, ctx);
@@ -3092,6 +3172,10 @@ function renderActiveModalBody(root, state, ctx) {
             <div class="choice-stack">
               ${q.opts.map((o, i) => `<button class="choice-btn" data-pq="${i}">${o}</button>`).join('')}
             </div>
+            <div class="quiz-auto-wrap">
+              <button type="button" class="quiz-auto-btn" id="btn-promo-auto">${pxIcon('bolt', 13)} Jawab Otomatis (Berdasarkan Stat) <span class="quiz-auto-pct">Peluang Lulus ~${autoEst.pct}%</span></button>
+              <div class="quiz-auto-hint">Menjawab 3/3 secara manual memberi jalur naik jabatan paling pasti + bonus kepuasan.</div>
+            </div>
           </div>
         </div>
       </div>`;
@@ -3102,6 +3186,11 @@ function renderActiveModalBody(root, state, ctx) {
     root.querySelectorAll('[data-pq]').forEach((b) => b.addEventListener('click', () => {
       advancePromo(Number(b.dataset.pq) === q.a);
     }));
+    root.querySelector('#btn-promo-auto')?.addEventListener('click', () => {
+      stopQuizTimer();
+      const res = autoResolvePromotionQuiz(state);
+      ctx.showActionOutcome(res, modal._snap);
+    });
     return;
   }
 
@@ -3338,6 +3427,7 @@ function renderActiveModalBody(root, state, ctx) {
               <div class="diary-choices-stack">
                 ${view.choices.map((c, i) => `<button class="diary-choice-btn" data-sch="${i}"><span class="diary-choice-lbl">${c.label}</span></button>`).join('')}
               </div>
+              ${view.choices.length > 1 ? `<button type="button" class="diary-random-btn" id="sch-random">${pxIcon('spark', 13)} Acak Pilihan</button>` : ''}
             ` : `
               <div class="diary-result-box anim-diary-result">
                 <div class="diary-result-head">Catatan Hasil</div>
@@ -3358,34 +3448,41 @@ function renderActiveModalBody(root, state, ctx) {
         </div>
       </div>`;
     if (!isRes) {
-      root.querySelectorAll('[data-sch]').forEach((b) => {
-        b.addEventListener('click', () => {
-          const beforeSnap = snapshotMetrics(state);
-          const beforeJournal = state.journal?.[state.journal.length - 1]?.entries?.length || 0;
-          resolveStoryChoice(state, modal.eventId, Number(b.dataset.sch), {
-            originId: modal.originId || null,
-            originSummary: modal.originSummary || null
-          });
-          const latestEntries = state.journal?.[state.journal.length - 1]?.entries || [];
-          const newestText = latestEntries.length > beforeJournal
-            ? latestEntries[latestEntries.length - 1]?.text
-            : 'Keputusan ini tercatat dalam perjalanan hidupku.';
-          const deltas = computeDeltaList(beforeSnap, state);
-          const cashDiff = (state.finance?.cash ?? 0) - (beforeSnap?.cash ?? 0);
-          if (cashDiff !== 0) {
-            deltas.push({
-              label: 'Uang',
-              diff: cashDiff,
-              text: `Uang ${cashDiff > 0 ? '+' : '-'}${rp(Math.abs(cashDiff))}`,
-              tone: cashDiff > 0 ? 'good' : 'bad'
-            });
-          }
-          playStamp();
-          modal._phase = 'result';
-          modal._res = { story: newestText, deltas };
-          ctx.save();
-          renderActiveModal(root, state, ctx);
+      const pickStoryChoice = (choiceIdx) => {
+        const beforeSnap = snapshotMetrics(state);
+        const beforeJournal = state.journal?.[state.journal.length - 1]?.entries?.length || 0;
+        resolveStoryChoice(state, modal.eventId, choiceIdx, {
+          originId: modal.originId || null,
+          originSummary: modal.originSummary || null
         });
+        const latestEntries = state.journal?.[state.journal.length - 1]?.entries || [];
+        const newestText = latestEntries.length > beforeJournal
+          ? latestEntries[latestEntries.length - 1]?.text
+          : 'Keputusan ini tercatat dalam perjalanan hidupku.';
+        const deltas = computeDeltaList(beforeSnap, state);
+        const cashDiff = (state.finance?.cash ?? 0) - (beforeSnap?.cash ?? 0);
+        if (cashDiff !== 0) {
+          deltas.push({
+            label: 'Uang',
+            diff: cashDiff,
+            text: `Uang ${cashDiff > 0 ? '+' : '-'}${rp(Math.abs(cashDiff))}`,
+            tone: cashDiff > 0 ? 'good' : 'bad'
+          });
+        }
+        playStamp();
+        modal._phase = 'result';
+        modal._res = { story: newestText, deltas };
+        ctx.save();
+        renderActiveModal(root, state, ctx);
+      };
+      root.querySelectorAll('[data-sch]').forEach((b) => {
+        b.addEventListener('click', () => pickStoryChoice(Number(b.dataset.sch)));
+      });
+      root.querySelector('#sch-random')?.addEventListener('click', () => {
+        if (!view.choices.length) return;
+        const rng = getRng(state);
+        const idx = rng.int(0, view.choices.length - 1);
+        pickStoryChoice(idx);
       });
     } else {
       root.querySelector('#sch-done')?.addEventListener('click', () => closeQueue());
@@ -3528,22 +3625,30 @@ function renderActiveModalBody(root, state, ctx) {
   }
 
   if (modal.type === 'choice_event') {
+    const choices = Array.isArray(modal.choices) ? modal.choices : [];
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-box">
           <div class="modal-head"><div class="modal-title">${modal.title}</div></div>
           <div class="modal-body">${modal.body}</div>
           <div class="choice-stack">
-            ${modal.choices.map((c, i) => `<button class="choice-btn" data-ch="${i}">${c.label}</button>`).join('')}
+            ${choices.map((c, i) => `<button class="choice-btn" data-ch="${i}">${c.label}</button>`).join('')}
           </div>
+          ${choices.length > 1 ? `<button type="button" class="diary-random-btn" id="ch-random">${pxIcon('spark', 13)} Acak Pilihan</button>` : ''}
         </div>
       </div>`;
+    const runChoice = (idx) => {
+      const ch = choices[idx];
+      if (ch && ch.effect) ch.effect(state);
+      closeQueue();
+    };
     root.querySelectorAll('[data-ch]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const ch = modal.choices[Number(b.dataset.ch)];
-        if (ch && ch.effect) ch.effect(state);
-        closeQueue();
-      });
+      b.addEventListener('click', () => runChoice(Number(b.dataset.ch)));
+    });
+    root.querySelector('#ch-random')?.addEventListener('click', () => {
+      if (!choices.length) return;
+      const rng = getRng(state);
+      runChoice(rng.int(0, choices.length - 1));
     });
     return;
   }
@@ -4157,6 +4262,7 @@ function renderActiveModalBody(root, state, ctx) {
   if (modal.type === 'minigame_sim') {
     if (modal._idx === undefined) { modal._idx = 0; modal._ok = 0; }
     const q = SIM_QUESTIONS[modal._idx];
+    if (!q) { closeTemp(); return; }
     const simType = modal.simType || 'C';
     const cost = eraCost(simType === 'A' ? 450000 : 250000, currentYear(state));
     root.innerHTML = `

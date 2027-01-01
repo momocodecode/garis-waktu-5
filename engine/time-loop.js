@@ -1,9 +1,9 @@
 import { getCity, getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
 import { pickNameProfile } from '../data/names.js?v=v45';
-import { clamp, clampFloat, getRng } from './rng.js?v=v45';
+import { clamp, clampFloat, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog, setStage, pickVariedTemplate, resolveAnnualOpenerPoolKey } from './journal.js?v=v45';
 import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, removeIllness, canParentsSupport, getNpcCallName } from './rules.js?v=v45';
-import { firePlayer } from './career-assets-engine.js?v=v45';
+import { firePlayer, processAnnualMarketTurn, processAnnualBusinessesTurn, processAnnualPoliticsTurn } from './career-assets-engine.js?v=v45';
 import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v45';
 import { checkAnnualTilang } from './license-engine.js?v=v45';
 import { applyWeeklyScheduleOnNewYear } from './schedule-engine.js?v=v45';
@@ -28,7 +28,6 @@ import { TUITION_CONSTANTS } from '../data/career-edu-config.js?v=v45';
 import { ensureAbroadEduFields, isCharacterAbroad, returnCharacterToIndonesia, setActiveVisa, refundBlockedAccount } from './abroad-engine.js?v=v45';
 import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
-import { BUSINESS_DEGREE_BONUSES, hasMajorInHistory, hasDegreeLevel } from '../data/degree-career-rules.js?v=v45';
 import {
   ensureWniAdultState, computeAnnualPbb, processAnnualBpjs, isBpjsActive,
   isFormalJobForBpjsTk, accrueAnnualJht, computeFormalPayrollDeductions, getJpPensionAge, computeAnnualPph21
@@ -41,6 +40,30 @@ import { runAnnualWorkCycle } from './work-events-engine.js?v=v45';
 import { processAnnualSocialMaintenance } from './social-interaction-engine.js?v=v45';
 import { processAnnualFitnessTurn } from './fitness-engine.js?v=v45';
 import { processAnnualStatRebalance, resetAnnualStatGain } from './stat-balance-engine.js?v=v45';
+import {
+  processAnnualUnderworldTurn, processAnnualKeratonTurn, processAnnualEliteTurn,
+  ELITE_PHILANTHROPY_RIBBON_THRESHOLD
+} from './underworld-engine.js?v=v45';
+
+export const PROGRESSIVE_UNLOCK_MILESTONES = [
+  { age: 6, id: 'school_schedule', title: 'Sekolah & Jadwal', summary: 'Fitur Baru Terbuka: Sekolah, Jadwal 168 Jam, dan Belanja Anak kini aktif.' },
+  { age: 10, id: 'phone_chat', title: 'HP & ChatAja', summary: 'Fitur Baru Terbuka: Menu HP & ChatAja kini terbuka untuk menyapa keluarga dan teman.' },
+  { age: 13, id: 'social_romance', title: 'Medsos & Asmara', summary: 'Fitur Baru Terbuka: Media Sosial, Asmara Remaja, dan Lingkaran Pergaulan kini aktif.' },
+  { age: 18, id: 'adult_career_finance', title: 'Karier Dewasa, Investasi, Bisnis & Pinjol', summary: 'Fitur Baru Terbuka: Karier Dewasa, Bisnis, Investasi, Properti & Pinjaman kini terbuka.' }
+];
+
+export function getFeatureUnlockFlags(age) {
+  const a = Number(age) || 0;
+  return {
+    isEarlyChild: a < 6,
+    schoolAndSchedule: a >= 6,
+    assetsBasic: a >= 6,
+    phoneAndChat: a >= 10,
+    partTimeWork: a >= 12,
+    medsosAndRomance: a >= 13,
+    adultFinanceAndCareer: a >= 18
+  };
+}
 
 function getIbu(s) { return s.npcs.find((n) => n.group === 'parents' && n.gender === 'P' && n.alive) || null; }
 function getAyah(s) { return s.npcs.find((n) => n.group === 'parents' && n.gender === 'L' && n.alive) || null; }
@@ -209,10 +232,12 @@ const NPC_ILLNESSES = ['intoleransi laktosa', 'tipes ringan', 'demam berdarah', 
 
 export function computeRibbon(state) {
   if (state.char.causeOfDeath === 'Sesi diakhiri lebih awal') return 'Hidup Terhenti';
+  if ((state.elite?.totalPhilanthropy || 0) >= ELITE_PHILANTHROPY_RIBBON_THRESHOLD) return 'Filantropis Nusantara';
   const net = getFinanceSnapshot(state).netWorth;
   if (net >= 1_500_000_000) return 'Sultan Nusantara';
   if (state.career.isAsn && state.career.years >= 12) return 'Abdi Negara';
   if (state.npcs.filter((n) => n.group === 'children').length >= 4) return 'Banyak Anak Banyak Rezeki';
+  if ((state.underworld?.rankIdx || 0) >= 3 && !state.char.skckClean) return 'Bos Sindikat Legendaris';
   if (!state.char.skckClean) return 'Pembuat Onar';
   if (state.char.hidden.ketenaran >= 50) return 'Bintang Publik';
   if (state.char.age >= 90) return 'Panjang Umur';
@@ -228,7 +253,7 @@ export function triggerDeath(state, cause) {
   addLog(state, `Aku berpulang dengan tenang di usia ${state.char.age} tahun (${cause}). Gelar akhir hayat: ${ribbon}.`, { tone: 'bad' });
   const net = getFinanceSnapshot(state).netWorth;
   addToCemetery({
-    id: `cem_${Date.now()}`,
+    id: makeUniqueId('cem'),
     name: state.char.name,
     birthYear: state.char.birthYear,
     deathYear: currentYear(state),
@@ -360,6 +385,8 @@ export function processParentInheritance(state, year) {
     miskin: 15000000,
     menengah_bawah: 60000000,
     menengah: 200000000,
+    atas: 900000000,
+    konglomerat: 3200000000,
     kaya: 900000000,
     sultan: 3200000000
   };
@@ -390,11 +417,40 @@ export function advanceTurn(state) {
   if (!state.char.alive) return;
   if (state.modalQueue.length > 0) return;
 
-  // Save snapshot for Time Machine (max 6)
+  // Save snapshot for Time Machine (max 3, trimmed to prevent localStorage bloat)
   if (state.meta.mode === 'santai') {
-    const snap = JSON.parse(JSON.stringify({ ...state, snapshots: [] }));
+    const trimJournalToMaxEntries = (journal, maxEntries = 80) => {
+      if (!Array.isArray(journal) || journal.length === 0) return [];
+      // Handle both grouped journal [{ ageKey, entries: [...] }] and flat entries safely
+      if (journal[0] && Array.isArray(journal[0].entries)) {
+        const keptGroups = [];
+        let remaining = maxEntries;
+        for (let i = journal.length - 1; i >= 0 && remaining > 0; i--) {
+          const g = journal[i];
+          if (!g || !Array.isArray(g.entries) || g.entries.length === 0) continue;
+          if (g.entries.length <= remaining) {
+            keptGroups.push(g);
+            remaining -= g.entries.length;
+          } else {
+            keptGroups.push({ ...g, entries: g.entries.slice(-remaining) });
+            remaining = 0;
+          }
+        }
+        return keptGroups.reverse();
+      }
+      return journal.slice(-maxEntries);
+    };
+    const trimmedSource = {
+      ...state,
+      snapshots: [],
+      journal: trimJournalToMaxEntries(state.journal, 80)
+    };
+    delete trimmedSource._prevVisualSnap;
+    delete trimmedSource._deferredFromSnap;
+    delete trimmedSource._uiCache;
+    const snap = JSON.parse(JSON.stringify(trimmedSource));
     state.snapshots.push(snap);
-    if (state.snapshots.length > 6) state.snapshots.shift();
+    while (state.snapshots.length > 3) state.snapshots.shift();
   }
 
   ensureFinanceState(state);
@@ -432,6 +488,15 @@ export function advanceTurn(state) {
     jobTitle: state.career?.title || 'pekerja'
   }, rng);
   if (openerText) addLog(state, openerText, { tone: imprisonedNow || state.char.isBurnout ? 'warn' : 'normal' });
+
+  // Progressive Feature Unlocking: 1-line summary banner & log at key age milestones (no modal spam)
+  const unlockMilestone = PROGRESSIVE_UNLOCK_MILESTONES.find((m) => m.age === age) || null;
+  if (state.meta) {
+    state.meta.lastUnlockNotice = unlockMilestone ? { ...unlockMilestone } : null;
+  }
+  if (unlockMilestone) {
+    addLog(state, unlockMilestone.summary, { tone: 'good' });
+  }
 
   // Update stage background naturally by age & status
   if (imprisonedNow) {
@@ -485,7 +550,7 @@ export function advanceTurn(state) {
       usedNames: state.npcs.map((n) => n.name)
     });
     const adik = createNpc(rng, {
-      id: `npc_adik_${Date.now()}`,
+      id: makeUniqueId('npc_adik'),
       name: adikProfile.fullName,
       nickname: adikProfile.nickname,
       culture: adikProfile.culture,
@@ -541,6 +606,7 @@ export function advanceTurn(state) {
     else if (macroRoll < 0.12) macroCondition = 'boom';
   }
   state.meta.macroCondition = macroCondition;
+  state.meta.lastMacroCondition = macroCondition;
   if (macroCondition === 'recession') {
     addLog(state, 'Tekanan resesi dan inflasi melanda perekonomian. Biaya hidup melonjak +10%, pasar modal tertekan, dan dunia kerja lebih ketat.', { tone: 'twist' });
     applyStatDelta(state, { stres: 5 });
@@ -766,29 +832,7 @@ export function advanceTurn(state) {
   }
 
   if (!imprisonedNow) {
-    const hasBizS2 = hasDegreeLevel(state, 'S2') && hasMajorInHistory(state, ['manajemen', 'ekonomi', 'akuntansi', 'agribisnis'], { minRank: 5 });
-    const hasBizS1 = hasMajorInHistory(state, BUSINESS_DEGREE_BONUSES.majors, { minRank: 4 });
-    const bizDegreeMult = hasBizS2 ? BUSINESS_DEGREE_BONUSES.s2BonusMult : (hasBizS1 ? BUSINESS_DEGREE_BONUSES.s1BonusMult : 1);
-    const bizMacroMult = macroCondition === 'recession' ? 0.80 : macroCondition === 'boom' ? 1.18 : 1.0;
-    const bizAbroadNow = isCharacterAbroad(state);
-    state.career.businesses = state.career.businesses.filter((biz) => {
-      const helperCount = biz.helpers?.length || 0;
-      const helperMult = 1 + Math.min(0.3, helperCount * 0.1);
-      const abroadDrag = bizAbroadNow ? (helperCount > 0 ? 0.78 : 0.48) : 1.0;
-      const mult = (rng.int(75, 135) / 100) * helperMult * bizDegreeMult * bizMacroMult * abroadDrag;
-      const grossAnnualProfit = Math.round(biz.monthlyNet * 12 * mult - biz.monthlyNet * 3);
-      // PPh Final UMKM 0,5% (PP 55/2022) atas omzet/laba positif tahunan
-      const umkmTax = grossAnnualProfit > 0 ? Math.round(grossAnnualProfit * 0.005) : 0;
-      biz.lastTaxPaid = umkmTax;
-      const netAnnualProfit = grossAnnualProfit - umkmTax;
-      biz.cashBox += netAnnualProfit;
-      if (netAnnualProfit < 0) biz.lossStreak += 1; else biz.lossStreak = 0;
-      if (biz.lossStreak >= 2 || biz.cashBox < -biz.monthlyNet * 6) {
-        addLog(state, `Usaha ${biz.name} terpaksa tutup karena terus merugi dua tahun berturut-turut.`, { tone: 'bad' });
-        return false;
-      }
-      return true;
-    });
+    processAnnualBusinessesTurn(state, closedYear, macroCondition);
   }
 
   const abroadForProps = isCharacterAbroad(state);
@@ -797,23 +841,47 @@ export function advanceTurn(state) {
     const upgrades = Array.isArray(p.upgrades) ? p.upgrades : [];
     const strat = RENT_PRICING_STRATEGIES[p.rentStrategy] || RENT_PRICING_STRATEGIES.standar;
 
-    if ((p.monthlyRent || 0) > 0 && p.rented !== false && !p.isLand) {
+    // Lahan Produktif (Sawah / Kebun Sawit / Tambak Udang): hasil panen tahunan
+    if (p.isProductiveLand && (p.monthlyRent || 0) > 0) {
+      const condHarvestMult = propCond >= 75 ? 1.0 : propCond >= 45 ? 0.82 : 0.6;
+      const macroHarvestMult = macroCondition === 'boom' ? 1.18 : macroCondition === 'recession' ? 0.86 : 1.0;
+      const seasonMult = rng.int(88, 118) / 100;
+      const annualHarvest = Math.round(p.monthlyRent * 12 * condHarvestMult * macroHarvestMult * seasonMult);
+      if (annualHarvest > 0) {
+        addIncome(state, 'Lainnya', `${p.harvestLabel || 'Hasil panen'} ${p.name}`, annualHarvest, { year: closedYear });
+      }
+      p.condition = clamp(propCond - rng.int(3, 6), 20, 100);
+    }
+
+    if ((p.monthlyRent || 0) > 0 && p.rented !== false && !p.isLand && !p.isProductiveLand) {
       const condRentMult = propCond >= 75 ? 1.0 : propCond >= 45 ? 0.80 : 0.55;
-      const baseVacancy = propCond >= 75 ? 0.08 : propCond >= 45 ? 0.18 : 0.35;
-      const vacancyRisk = clampFloat(baseVacancy + (strat.vacancyDelta || 0), 0.02, 0.55);
-      const paidMonths = rng.chance(vacancyRisk) ? rng.int(8, 10) : 12;
+      const baseVacancy = (propCond >= 75 ? 0.08 : propCond >= 45 ? 0.18 : 0.35) + (p.haunted ? 0.20 : 0);
+      const vacancyRisk = clampFloat(baseVacancy + (strat.vacancyDelta || 0), 0.02, 0.65);
+      const paidMonths = rng.chance(vacancyRisk) ? rng.int(6, 10) : 12;
       const annualRent = Math.round(p.monthlyRent * paidMonths * condRentMult * (strat.rentMult || 1));
       if (annualRent > 0) {
         addIncome(state, 'Sewa Kos', `Sewa tahunan ${p.name} (${strat.label})`, annualRent, { year: closedYear });
       }
       if (paidMonths < 12) {
-        addLog(state, `Properti ${p.name} sempat kosong ${12 - paidMonths} bulan tahun ini (strategi ${strat.label}, kondisi ${propCond}%).`, { tone: 'warn' });
+        addLog(state, `Properti ${p.name} sempat kosong ${12 - paidMonths} bulan tahun ini (${p.haunted ? 'karena rumor angker, ' : ''}strategi ${strat.label}, kondisi ${propCond}%).`, { tone: 'warn' });
+      }
+      // Penyewa sesekali nunggak sewa -> bisa ditagih 1-klik di detail properti
+      if (rng.chance(0.14) && (p.tenantArrears || 0) === 0) {
+        const overdue = Math.round(p.monthlyRent * 2);
+        p.tenantArrears = overdue;
+        addLog(state, `Penyewa di ${p.name} menunggak 2 bulan sewa (${rp(overdue)}). Kelola dan tagih di menu Properti.`, { tone: 'warn' });
       }
       if (rng.chance(strat.incidentRisk || 0.06)) {
         const dmg = rng.int(5, 10);
         p.condition = clamp(propCond - dmg, 15, 100);
         addLog(state, `Penyewa di ${p.name} meninggalkan kerusakan ringan pada interior (kondisi turun −${dmg}%).`, { tone: 'warn' });
       }
+    }
+
+    // Properti Angker yang ditempati sendiri menimbulkan gangguan tidur ringan
+    if (p.haunted && !p.isLand && !p.rented && !abroadForProps) {
+      applyStatDelta(state, { stres: 4, kebahagiaan: -2 });
+      addLog(state, `Suara aneh di malam hari dari ${p.name} membuat tidurku agak terganggu. Pertimbangkan ruwatan atau jadikan konten uji nyali!`, { tone: 'warn' });
     }
     // Cek kewajiban hunian FLPP (tidak boleh kosong > 1 th, ditinggal ke luar negeri, atau disewakan ilegal)
     if (p.isFlpp) {
@@ -909,7 +977,8 @@ export function advanceTurn(state) {
       }
     }
     const hasPbbArrears = (p.pbbArrears || 0) > 0;
-    const propAppMult = propCond < 45 ? 0.98 : (propCond >= 75 && !hasPbbArrears ? 1.045 : 1.018);
+    const baseAppMult = propCond < 45 ? 0.98 : (propCond >= 75 && !hasPbbArrears ? 1.045 : 1.018);
+    const propAppMult = baseAppMult + (macroCondition === 'boom' ? 0.045 : 0);
     p.value = Math.round(p.value * propAppMult);
   });
 
@@ -952,10 +1021,24 @@ export function advanceTurn(state) {
   const sahRange = macroCondition === 'recession' ? [-26, -4] : macroCondition === 'boom' ? [8, 34] : [-16, 26];
   state.finance.investments.deposito = Math.round((state.finance.investments.deposito || 0) * depRate);
   state.finance.investments.reksadana = Math.round((state.finance.investments.reksadana || 0) * (1 + rng.int(rekRange[0], rekRange[1]) / 100));
-  state.finance.investments.saham = Math.round((state.finance.investments.saham || 0) * (1 + rng.int(sahRange[0], sahRange[1]) / 100));
+  const hasIndividualStocks = Boolean(
+    state.finance.market?.legacySahamMigrated
+    || Object.values(state.finance.market?.stocks || {}).some((st) => Number(st?.ownedShares || 0) > 0)
+  );
+  if (!hasIndividualStocks) {
+    state.finance.investments.saham = Math.round((state.finance.investments.saham || 0) * (1 + rng.int(sahRange[0], sahRange[1]) / 100));
+  }
+  // Sprint 3: Mini-bursa saham IDX, dividen otomatis, kripto KoinLoka & sinyal berita ekonomi
+  processAnnualMarketTurn(state, closedYear, macroCondition);
 
   // Pembaruan kondisi aset, SBN/ORI, VIP perks, dan Aset Premium Nusantara
   processAnnualAssetsAndPremium(state, closedYear);
+
+  // Sprint 6: Siklus tahunan Sandbox (Dunia Bawah, Politik, Keraton, & Lingkar Elite)
+  processAnnualUnderworldTurn(state, closedYear);
+  processAnnualPoliticsTurn(state, closedYear);
+  processAnnualKeratonTurn(state, closedYear);
+  processAnnualEliteTurn(state);
 
   // Bagian 3.2: Tunjangan hidup beasiswa LN cair lebih dulu sebelum SPP/UKT & gaya hidup dipotong
   if (!imprisonedNow) {
@@ -1546,8 +1629,11 @@ export function advanceTurn(state) {
   state.char.avgHealthSum += state.char.stats.kesehatan;
   state.char.avgHealthCount += 1;
 
-  // Kloter 5: Progresi penyakit tidak diobati & pemulihan alami penyakit akut ringan
-  const ACUTE_MILD_ILLNESSES = new Set(['Flu Demam', 'Tipes Ringan']);
+  // Kloter 5 & Sprint 0: Progresi penyakit tidak diobati, pemulihan alami, & perawatan otomatis orang tua
+  const ACUTE_MILD_ILLNESSES = new Set(['Flu Demam', 'Demam Musiman', 'Tipes Ringan', 'Flu Berat']);
+  const NON_FATAL_CHRONIC_ILLNESSES = new Set(['Maag / GERD', 'Maag Kronis', 'Asam Lambung']);
+  const parentsCanCareChild = Boolean(!imprisonedNow && age < 17 && state.char.livingWithParents && livingParents.length > 0);
+  let parentCareDoneThisYear = false;
   const activeIllnessesSnapshot = Array.isArray(state.char.illnesses) ? [...state.char.illnesses] : [];
   for (const ill of activeIllnessesSnapshot) {
     if (!ill || typeof ill !== 'object') continue;
@@ -1557,15 +1643,37 @@ export function advanceTurn(state) {
       addLog(state, `Daya tahan tubuhku membaik; ${ill.name} yang sempat kualami akhirnya pulih sendiri.`, { tone: 'good' });
       continue;
     }
+    if (parentsCanCareChild && !ill.treated && (yrsSinceDiag >= 1 || state.char.stats.kesehatan < 50)) {
+      const careParent = getIbu(state) || getAyah(state) || livingParents[0];
+      const pCall = careParent ? getNpcCallName(state, careParent) : 'Orang tua';
+      if (ACUTE_MILD_ILLNESSES.has(ill.name) && ill.severity !== 'berat') {
+        removeIllness(state, ill.name);
+        addLog(state, `${pCall} membawaku berobat ke puskesmas/dokter hingga ${ill.name} sembuh total.`, { tone: 'good' });
+      } else {
+        ill.treated = true;
+        addLog(state, `${pCall} membawaku memeriksakan ${ill.name} ke puskesmas/dokter sehingga kondisiku tertangani dengan baik.`, { tone: 'good' });
+      }
+      if (!parentCareDoneThisYear) {
+        applyStatDelta(state, { kesehatan: state.char.stats.kesehatan < 50 ? 22 : 12 });
+        parentCareDoneThisYear = true;
+      }
+      continue;
+    }
     if (!ill.treated) {
       if (ill.severity === 'ringan' && yrsSinceDiag >= 2) {
         ill.severity = 'sedang';
         addLog(state, `${ill.name} yang tidak kunjung diobati selama ${yrsSinceDiag} tahun kini memburuk menjadi tingkat sedang.`, { tone: 'bad' });
-      } else if (ill.severity === 'sedang' && yrsSinceDiag >= 4) {
+      } else if (ill.severity === 'sedang' && yrsSinceDiag >= 4 && !NON_FATAL_CHRONIC_ILLNESSES.has(ill.name)) {
         ill.severity = 'berat';
         addLog(state, `Kondisi ${ill.name} yang dibiarkan tanpa pengobatan memburuk menjadi berat dan mulai mengancam keselamatan!`, { tone: 'bad' });
       }
     }
+  }
+  if (parentsCanCareChild && !parentCareDoneThisYear && state.char.stats.kesehatan < 50) {
+    const careParent = getIbu(state) || getAyah(state) || livingParents[0];
+    const pCall = careParent ? getNpcCallName(state, careParent) : 'Orang tua';
+    applyStatDelta(state, { kesehatan: 18 });
+    addLog(state, `${pCall} melihat kondisiku melemah dan segera membawaku periksa ke puskesmas/dokter hingga kesehatanku membaik.`, { tone: 'good' });
   }
 
   // Kloter 5: Kesepian lansia (usia 70+ tinggal sendiri & jarang bersosialisasi)
@@ -1603,7 +1711,8 @@ export function advanceTurn(state) {
     pDeath *= 0.78;
   }
   if (state.char.stats.kesehatan < 15) pDeath += 0.25 * Math.pow((15 - state.char.stats.kesehatan) / 15, 2);
-  if (age >= 1 && rng.chance(Math.min(0.9, pDeath))) {
+  const allowRandomDeath = age >= 18 || state.char.stats.kesehatan <= 5;
+  if (age >= 1 && allowRandomDeath && rng.chance(Math.min(0.9, pDeath))) {
     const deathCause = state.char.stats.kesehatan <= 15
       ? 'Komplikasi kesehatan berat'
       : severeUntreatedCount > 0

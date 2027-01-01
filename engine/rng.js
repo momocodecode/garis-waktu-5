@@ -39,3 +39,12 @@ export function getRng(state) {
     next: () => { const v = r.next(); state.rngState = r.state; return v; }
   };
 }
+
+let _uniqueIdSeq = 0;
+
+export function makeUniqueId(prefix = 'id') {
+  _uniqueIdSeq = (_uniqueIdSeq + 1) % 1000000;
+  const rand = Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
+  return `${prefix}_${Date.now()}_${_uniqueIdSeq.toString(36)}${rand}`;
+}
+

@@ -52,6 +52,7 @@ export const ACTIVITIES_32 = [
   { id: 'adoption', name: 'Adopsi Anak', cat: 'sosial', ico: '👶', minAge: 25, limit: 1 },
   { id: 'fame', name: 'Ketenaran', cat: 'sosial', ico: '🌟', minAge: 16, requireFame: true, limit: 2 },
   { id: 'royalty', name: 'Keraton', cat: 'sosial', ico: '👑', minAge: 6, requireRoyal: true, limit: 2 },
+  { id: 'high_society', name: 'Lingkar Elite', cat: 'sosial', ico: '💎', minAge: 18, requireElite: true, limit: 3 },
 
   { id: 'movie', name: 'Bioskop', cat: 'hiburan', ico: '🎬', minAge: 5, limit: 2 },
   { id: 'zoo', name: 'Kebun Binatang', cat: 'hiburan', ico: '🐅', minAge: 4, limit: 2 },

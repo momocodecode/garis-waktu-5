@@ -1,0 +1,991 @@
+// =====================================================================
+// MESIN SANDBOX SPRINT 6:
+// 1. DUNIA BAWAH & DOUBLE LIFE (Peringkat, Koneksi, Wilayah, Heat, Cuci Uang)
+// 2. KERATON / NINGRAT (Gelar, Tunjangan Adat, Pengaruh, Privasi, Wibawa, Simpati)
+// 3. LINGKAR ELITE / HIGH SOCIETY (Money Sink, Filantropi, Klub Golf VIP, Lobi)
+// =====================================================================
+
+import { eraCost, rp, getCity } from '../data/eras.js?v=v45';
+import { pickNameProfile } from '../data/names.js?v=v45';
+import { clamp, getRng } from './rng.js?v=v45';
+import {
+  currentYear, applyStatDelta, isInPrison, applyPrisonConsequences
+} from './rules.js?v=v45';
+import { addLog, setStage } from './journal.js?v=v45';
+import {
+  addIncome, spendMoney, getFinanceSnapshot, coverShortfallFromAdultBank
+} from './finance-engine.js?v=v45';
+import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
+import { createNpc } from './state.js?v=v45';
+
+// =====================================================================
+// 1. DUNIA BAWAH & DOUBLE LIFE
+// =====================================================================
+
+export const UNDERWORLD_RANKS = [
+  { idx: 0, id: 'anak_baru', label: 'Anak Baru', minRep: 0, minConn: 0 },
+  { idx: 1, id: 'preman', label: 'Preman', minRep: 20, minConn: 15 },
+  { idx: 2, id: 'koordinator', label: 'Koordinator', minRep: 50, minConn: 40 },
+  { idx: 3, id: 'bos_sindikat', label: 'Bos Sindikat', minRep: 80, minConn: 70 }
+];
+
+export const UNDERWORLD_RISK_MODES = [
+  {
+    id: 'hati_hati',
+    label: 'Hati-Hati',
+    shortDesc: 'Risiko tertangkap turun drastis, hasil lebih kecil.',
+    successBonus: 12,
+    caughtMult: 0.55,
+    lootMult: 0.72,
+    heatMult: 0.65
+  },
+  {
+    id: 'seimbang',
+    label: 'Terukur',
+    shortDesc: 'Keseimbangan antara hasil dan keamanan operasi.',
+    successBonus: 0,
+    caughtMult: 1.0,
+    lootMult: 1.0,
+    heatMult: 1.0
+  },
+  {
+    id: 'nekat',
+    label: 'Agresif',
+    shortDesc: 'Hasil melonjak tajam, namun radar polisi & KPK meningkat.',
+    successBonus: -10,
+    caughtMult: 1.45,
+    lootMult: 1.45,
+    heatMult: 1.4
+  }
+];
+
+export const UNDERWORLD_BRANCHES = [
+  { id: 'jalanan', label: 'Kriminal Jalanan', desc: 'Aksi cepat modal nekat di jalanan dan pasar.' },
+  { id: 'ormas', label: 'Ormas & Wilayah', desc: 'Bangun posko, tarik uang keamanan, dan kuasai wilayah.' },
+  { id: 'mafia', label: 'Mafia Proyek (Double Life)', desc: 'Main proyek & suap diam-diam sambil pegang karier/bisnis resmi.' },
+  { id: 'cuci', label: 'Cuci Uang & Pengacara', desc: 'Dinginkan radar polisi/KPK lewat pengacara dan pencucian dana.' }
+];
+
+export const UNDERWORLD_ACTIONS = [
+  {
+    id: 'street_copet',
+    branch: 'jalanan',
+    label: 'Copet & Pungli Jalanan',
+    desc: 'Aksi cepat di keramaian pasar atau terminal.',
+    minAge: 8,
+    minRank: 0,
+    baseLoot: 850000,
+    baseSuccess: 72,
+    baseCaught: 22,
+    heatGain: 10,
+    darkRepGain: 7,
+    connGain: 4,
+    prisonYears: 1
+  },
+  {
+    id: 'street_curanmor',
+    branch: 'jalanan',
+    label: 'Jaringan Curanmor Cepat',
+    desc: 'Operasi pencurian kendaraan terorganisir untuk penadah.',
+    minAge: 14,
+    minRank: 0,
+    baseLoot: 11500000,
+    baseSuccess: 62,
+    baseCaught: 30,
+    heatGain: 16,
+    darkRepGain: 12,
+    connGain: 7,
+    prisonYears: 2
+  },
+  {
+    id: 'ormas_keamanan',
+    branch: 'ormas',
+    label: 'Tarik Uang Keamanan Wilayah',
+    desc: 'Pungut setoran rutin dari lapak dan parkir di wilayah binaan.',
+    minAge: 16,
+    minRank: 0,
+    baseLoot: 14000000,
+    baseSuccess: 70,
+    baseCaught: 24,
+    heatGain: 14,
+    darkRepGain: 11,
+    connGain: 9,
+    territoryGain: 0,
+    prisonYears: 2
+  },
+  {
+    id: 'ormas_ekspansi',
+    branch: 'ormas',
+    label: 'Ekspansi Posko & Wilayah Baru',
+    desc: 'Perluas cengkeraman wilayah untuk setoran pasif tahunan.',
+    minAge: 17,
+    minRank: 1,
+    baseLoot: 8000000,
+    baseSuccess: 64,
+    baseCaught: 28,
+    heatGain: 18,
+    darkRepGain: 15,
+    connGain: 12,
+    territoryGain: 1,
+    prisonYears: 2
+  },
+  {
+    id: 'mafia_tender',
+    branch: 'mafia',
+    label: 'Mark-up Tender & Suap Proyek',
+    desc: 'Mainkan kuota & suap proyek. Hasil +35% jika menjalankan Double Life.',
+    minAge: 18,
+    minRank: 0,
+    doubleLifeBoost: true,
+    baseLoot: 58000000,
+    baseSuccess: 64,
+    baseCaught: 28,
+    heatGain: 22,
+    darkRepGain: 16,
+    connGain: 14,
+    prisonYears: 4
+  },
+  {
+    id: 'mafia_kartel',
+    branch: 'mafia',
+    label: 'Kartel Pengadaan & Jalur Belakang',
+    desc: 'Kendalikan jaringan broker proyek bernilai ratusan juta.',
+    minAge: 20,
+    minRank: 2,
+    doubleLifeBoost: true,
+    baseLoot: 135000000,
+    baseSuccess: 58,
+    baseCaught: 34,
+    heatGain: 26,
+    darkRepGain: 20,
+    connGain: 16,
+    territoryGain: 1,
+    prisonYears: 5
+  },
+  {
+    id: 'clean_pengacara',
+    branch: 'cuci',
+    label: 'Sewa Pengacara Hitam & Hapus Jejak',
+    desc: 'Bayar tim pengacara untuk meredam penyelidikan polisi/KPK.',
+    minAge: 16,
+    minRank: 0,
+    isCleanup: true,
+    baseCost: 12000000,
+    heatReduction: 26
+  },
+  {
+    id: 'clean_launder',
+    branch: 'cuci',
+    label: 'Cuci Uang Lewat Bisnis / Aset',
+    desc: 'Samarkan aliran dana lewat pembukuan usaha (diskon 40% jika punya bisnis).',
+    minAge: 18,
+    minRank: 0,
+    isCleanup: true,
+    baseCost: 22000000,
+    heatReduction: 38
+  }
+];
+
+export const UNDERWORLD_MAX_OPS_PER_YEAR = 3;
+
+export function hasDoubleLifeCover(state) {
+  const hasJob = Boolean(state?.career?.jobId);
+  const hasBiz = Array.isArray(state?.career?.businesses) && state.career.businesses.length > 0;
+  return hasJob || hasBiz;
+}
+
+export function computeUnderworldRank(darkRep = 0, connections = 0) {
+  let matched = UNDERWORLD_RANKS[0];
+  for (const r of UNDERWORLD_RANKS) {
+    if (darkRep >= r.minRep && connections >= r.minConn) {
+      matched = r;
+    }
+  }
+  return matched;
+}
+
+export function ensureUnderworldState(state) {
+  if (!state.underworld || typeof state.underworld !== 'object') {
+    state.underworld = {
+      rankIdx: 0,
+      rankLabel: UNDERWORLD_RANKS[0].label,
+      connections: 0,
+      territory: 0,
+      heat: 0,
+      darkRep: 0,
+      totalEarned: 0,
+      opsThisYear: 0,
+      doubleLifeActive: false,
+      lastRiskMode: 'seimbang',
+      activeBranch: 'jalanan'
+    };
+  }
+  const uw = state.underworld;
+  uw.connections = clamp(Number(uw.connections) || 0, 0, 100);
+  uw.territory = clamp(Number(uw.territory) || 0, 0, 12);
+  uw.heat = clamp(Number(uw.heat) || 0, 0, 100);
+  uw.darkRep = clamp(Number(uw.darkRep) || 0, 0, 100);
+  uw.totalEarned = Math.max(0, Math.round(Number(uw.totalEarned) || 0));
+  uw.opsThisYear = Math.max(0, Math.round(Number(uw.opsThisYear) || 0));
+  if (!['hati_hati', 'seimbang', 'nekat'].includes(uw.lastRiskMode)) uw.lastRiskMode = 'seimbang';
+  if (!UNDERWORLD_BRANCHES.some((b) => b.id === uw.activeBranch)) uw.activeBranch = 'jalanan';
+  const rank = computeUnderworldRank(uw.darkRep, uw.connections);
+  uw.rankIdx = rank.idx;
+  uw.rankLabel = rank.label;
+  uw.doubleLifeActive = Boolean(hasDoubleLifeCover(state) && (uw.darkRep > 0 || uw.connections > 0 || uw.heat > 0));
+  return uw;
+}
+
+export function estimateUnderworldOpOdds(state, actionId, riskMode = null) {
+  const uw = ensureUnderworldState(state);
+  const action = UNDERWORLD_ACTIONS.find((a) => a.id === actionId);
+  if (!action) return null;
+  const mode = UNDERWORLD_RISK_MODES.find((m) => m.id === (riskMode || uw.lastRiskMode)) || UNDERWORLD_RISK_MODES[1];
+  const year = currentYear(state);
+
+  if (action.isCleanup) {
+    const hasBiz = Array.isArray(state?.career?.businesses) && state.career.businesses.length > 0;
+    const rawCost = eraCost(action.baseCost, year);
+    const finalCost = action.id === 'clean_launder' && hasBiz ? Math.round(rawCost * 0.6) : rawCost;
+    const heatDrop = Math.min(uw.heat, action.heatReduction + (action.id === 'clean_launder' && hasBiz ? 8 : 0));
+    return {
+      isCleanup: true,
+      cost: finalCost,
+      heatReduction: heatDrop,
+      hasBizDiscount: Boolean(action.id === 'clean_launder' && hasBiz)
+    };
+  }
+
+  const intel = state?.char?.stats?.kecerdasan || 50;
+  const skill = state?.char?.skills?.keterampilan || 10;
+  const doubleCover = hasDoubleLifeCover(state);
+
+  const successPct = clamp(
+    Math.round(
+      action.baseSuccess
+      + mode.successBonus
+      + (intel - 50) * 0.28
+      + uw.connections * 0.22
+      + skill * 0.12
+      - uw.heat * 0.30
+    ),
+    15,
+    95
+  );
+
+  const caughtPct = clamp(
+    Math.round(
+      (action.baseCaught + uw.heat * 0.42 - uw.connections * 0.18 - (intel - 50) * 0.15)
+      * mode.caughtMult
+    ),
+    4,
+    82
+  );
+
+  const territoryMult = 1 + uw.territory * 0.12;
+  const rankMult = 1 + uw.rankIdx * 0.22;
+  const doubleMult = (action.doubleLifeBoost && doubleCover) ? 1.35 : 1.0;
+  const estLoot = Math.round(eraCost(action.baseLoot, year) * mode.lootMult * territoryMult * rankMult * doubleMult);
+  const heatGain = Math.max(4, Math.round(action.heatGain * mode.heatMult));
+
+  return {
+    isCleanup: false,
+    modeId: mode.id,
+    modeLabel: mode.label,
+    successPct,
+    caughtPct,
+    estLoot,
+    heatGain,
+    doubleLifeBonus: Boolean(action.doubleLifeBoost && doubleCover)
+  };
+}
+
+export function runUnderworldAction(state, actionId, opts = {}) {
+  if (isInPrison(state)) return { ok: false, msg: 'Kamu sedang berada di dalam Lapas.' };
+  const uw = ensureUnderworldState(state);
+  const action = UNDERWORLD_ACTIONS.find((a) => a.id === actionId);
+  if (!action) return { ok: false, msg: 'Aksi Dunia Bawah tidak dikenal.' };
+
+  const age = state.char?.age || 0;
+  if (age < action.minAge) {
+    return { ok: false, msg: `Aksi ini baru terbuka di usia ${action.minAge} tahun.` };
+  }
+  if ((action.minRank || 0) > uw.rankIdx) {
+    const reqRank = UNDERWORLD_RANKS[action.minRank]?.label || 'Lebih Tinggi';
+    return { ok: false, msg: `Butuh peringkat minimal "${reqRank}" untuk aksi ini.` };
+  }
+  if (uw.opsThisYear >= UNDERWORLD_MAX_OPS_PER_YEAR) {
+    return { ok: false, msg: `Kuota operasi Dunia Bawah tahun ini sudah habis (${UNDERWORLD_MAX_OPS_PER_YEAR}/${UNDERWORLD_MAX_OPS_PER_YEAR}).` };
+  }
+
+  const modeId = opts.riskMode || uw.lastRiskMode || 'seimbang';
+  uw.lastRiskMode = modeId;
+  uw.activeBranch = action.branch;
+  const odds = estimateUnderworldOpOdds(state, actionId, modeId);
+  const year = currentYear(state);
+  const rng = getRng(state);
+
+  // Cuci uang / Pengacara
+  if (action.isCleanup) {
+    if (uw.heat <= 0) {
+      return { ok: false, msg: 'Radar Polisi/KPK (Heat) sudah 0%. Tidak perlu biaya pembersihan.' };
+    }
+    coverShortfallFromAdultBank(state, odds.cost, `Tarik dana untuk ${action.label}`, year);
+    const paid = spendMoney(state, 'Lainnya', action.label, odds.cost);
+    if (!paid) {
+      return { ok: false, msg: `Dana tunai tidak cukup (butuh ${rp(odds.cost)}).` };
+    }
+    const prevHeat = uw.heat;
+    uw.heat = clamp(uw.heat - odds.heatReduction, 0, 100);
+    uw.opsThisYear += 1;
+    uw.connections = clamp(uw.connections + 3, 0, 100);
+    applyStatDelta(state, { stres: -6 });
+    ensureUnderworldState(state);
+    addLog(state, `Aku memakai jasa ${action.label} (${rp(odds.cost)}). Radar polisi/KPK turun dari ${prevHeat}% ke ${uw.heat}%.`, { tone: 'twist' });
+    return {
+      ok: true,
+      msg: `Heat turun ke ${uw.heat}%!`,
+      resultCard: {
+        title: action.label,
+        body: `Jejak berhasil diredam dengan biaya ${rp(odds.cost)}. Radar Polisi/KPK turun dari ${prevHeat}% menjadi ${uw.heat}%.`,
+        barLabel: 'Radar Polisi/KPK (Heat)',
+        barValue: uw.heat
+      }
+    };
+  }
+
+  uw.opsThisYear += 1;
+  const roll = typeof opts.forcedRoll === 'number' ? opts.forcedRoll : rng.int(1, 100);
+  const wasDoubleLife = hasDoubleLifeCover(state);
+
+  // 1. Tertangkap Polisi / KPK
+  if (roll <= odds.caughtPct) {
+    const yrs = Math.max(1, action.prisonYears + (uw.heat >= 70 ? 1 : 0));
+    const prevJobTitle = state.career?.title || null;
+    applyPrisonConsequences(state, yrs, action.label);
+    applyStatDelta(state, { kebahagiaan: -22, repKeluarga: -20, repKampung: -24, integritas: -15 });
+    uw.heat = clamp(uw.heat - 35, 10, 100);
+    const sm = syncSocialMediaState(state);
+    if (sm) {
+      sm.doxxed = true;
+      sm.doxxedUntilYear = year + 2;
+    }
+    setStage(state, 'penjara', 'crime', `Ditahan ${yrs} Tahun`);
+    const doubleMsg = wasDoubleLife && prevJobTitle
+      ? ` Kehidupan ganda (Double Life) saat menjabat sebagai ${prevJobTitle} terbongkar ke publik!`
+      : '';
+    addLog(state, `Operasi "${action.label}" (${odds.modeLabel}) gagal total dan aku diciduk aparat! Vonis ${yrs} tahun penjara + SKCK kotor permanen.${doubleMsg}`, { tone: 'bad' });
+    ensureUnderworldState(state);
+    return {
+      ok: true,
+      caught: true,
+      msg: `Tertangkap! Vonis ${yrs} tahun.`,
+      resultCard: {
+        title: action.branch === 'mafia' ? 'OTT KPK / Polisi!' : 'Tertangkap Aparat!',
+        body: `Operasi "${action.label}" terbongkar. Kamu divonis ${yrs} tahun kurungan, catatan SKCK kotor permanen, dan namamu viral di media.${doubleMsg}`,
+        barLabel: 'Radar Polisi/KPK (Heat)',
+        barValue: uw.heat
+      }
+    };
+  }
+
+  // 2. Operasi Berhasil
+  const successThreshold = odds.caughtPct + Math.round((100 - odds.caughtPct) * (odds.successPct / 100));
+  if (roll <= successThreshold) {
+    const loot = odds.estLoot;
+    addIncome(state, 'Lainnya', `Operasi bawah tanah (${action.label})`, loot);
+    uw.totalEarned += loot;
+    uw.heat = clamp(uw.heat + odds.heatGain, 0, 100);
+    uw.darkRep = clamp(uw.darkRep + (action.darkRepGain || 8), 0, 100);
+    uw.connections = clamp(uw.connections + (action.connGain || 5), 0, 100);
+    if (action.territoryGain) {
+      uw.territory = clamp(uw.territory + action.territoryGain, 0, 12);
+    }
+    const prevRank = uw.rankLabel;
+    ensureUnderworldState(state);
+    const promoted = uw.rankLabel !== prevRank;
+    applyStatDelta(state, { integritas: -10, keimanan: -5, stres: 6 });
+    const dlTag = odds.doubleLifeBonus ? ' (Bonus Double Life aktif!)' : '';
+    const promoNote = promoted ? ` Peringkat Dunia Bawah naik menjadi ${uw.rankLabel}!` : '';
+    addLog(state, `Operasi "${action.label}" dengan taktik ${odds.modeLabel} sukses! Mengantongi ${rp(loot)}, Radar Heat kini ${uw.heat}%.${dlTag}${promoNote}`, { tone: 'twist' });
+    return {
+      ok: true,
+      caught: false,
+      succeeded: true,
+      loot,
+      promoted,
+      msg: `Sukses +${rp(loot)}!`,
+      resultCard: {
+        title: promoted ? `Naik Peringkat: ${uw.rankLabel}!` : 'Operasi Berhasil!',
+        body: `Kamu mengantongi ${rp(loot)} dari "${action.label}"${dlTag}. Radar Polisi/KPK naik ke ${uw.heat}%.${promoNote}`,
+        barLabel: 'Reputasi Gelap',
+        barValue: uw.darkRep
+      }
+    };
+  }
+
+  // 3. Batal / Kabur Nyaris Tertangkap (tidak masuk penjara, tapi heat naik)
+  const smallHeat = Math.max(4, Math.round(odds.heatGain * 0.55));
+  uw.heat = clamp(uw.heat + smallHeat, 0, 100);
+  applyStatDelta(state, { stres: 8, integritas: -4 });
+  ensureUnderworldState(state);
+  addLog(state, `Operasi "${action.label}" terpaksa dibatalkan di tengah jalan karena situasi terlalu panas. Untung lolos, namun Radar Heat naik ke ${uw.heat}%.`, { tone: 'warn' });
+  return {
+    ok: true,
+    caught: false,
+    succeeded: false,
+    msg: 'Operasi batal, lolos dari aparat.',
+    resultCard: {
+      title: 'Nyaris Terbongkar!',
+      body: `Situasi di lapangan tidak aman sehingga kamu membatalkan "${action.label}". Tidak ada hasil, dan Radar Polisi/KPK naik menjadi ${uw.heat}%.`,
+      barLabel: 'Radar Polisi/KPK (Heat)',
+      barValue: uw.heat
+    }
+  };
+}
+
+export function processAnnualUnderworldTurn(state, closedYear = currentYear(state)) {
+  if (!state?.underworld) return { tribute: 0, raided: false };
+  const uw = ensureUnderworldState(state);
+  const hadOps = uw.opsThisYear > 0;
+  uw.opsThisYear = 0;
+
+  if (!state.char?.alive || isInPrison(state)) {
+    uw.heat = clamp(uw.heat - 8, 0, 100);
+    return { tribute: 0, raided: false };
+  }
+
+  let tribute = 0;
+  if (uw.territory > 0 && uw.rankIdx >= 2) {
+    tribute = Math.round(eraCost(6500000, closedYear) * uw.territory * (uw.rankIdx === 3 ? 1.45 : 1.0));
+    addIncome(state, 'Lainnya', `Setoran wilayah sindikat (${uw.territory} sektor)`, tribute, { year: closedYear });
+    uw.totalEarned += tribute;
+    uw.heat = clamp(uw.heat + 4, 0, 100);
+    addLog(state, `Jaringan ${uw.rankLabel}-ku di ${uw.territory} wilayah menyetor uang keamanan tahunan sebesar ${rp(tribute)}.`, { tone: 'twist' });
+  }
+
+  // Pendinginan pasif heat jika tidak beroperasi tahun lalu
+  if (!hadOps && uw.heat > 0) {
+    uw.heat = clamp(uw.heat - 8, 0, 100);
+  } else if (uw.heat > 0) {
+    uw.heat = clamp(uw.heat - 3, 0, 100);
+  }
+
+  // Risiko penggerebekan jika Heat >= 82 tidak segera dicuci
+  let raided = false;
+  if (uw.heat >= 82) {
+    const rng = getRng(state);
+    const raidChance = Math.min(0.65, (uw.heat - 70) / 50);
+    if (rng.chance(raidChance)) {
+      raided = true;
+      const yrs = uw.rankIdx >= 2 ? 3 : 2;
+      applyPrisonConsequences(state, yrs, 'penggerebekan sindikat (Heat terlalu tinggi)');
+      uw.heat = clamp(uw.heat - 45, 15, 100);
+      applyStatDelta(state, { kebahagiaan: -20, repKampung: -20 });
+      setStage(state, 'penjara', 'crime', `Ditahan ${yrs} Tahun`);
+      addLog(state, `Karena Radar Polisi/KPK terlalu panas tanpa dibersihkan, markasmu digerebek aparat! Kamu divonis ${yrs} tahun penjara.`, { tone: 'bad' });
+    }
+  }
+
+  ensureUnderworldState(state);
+  return { tribute, raided };
+}
+
+// =====================================================================
+// 2. DASHBOARD KERATON / NINGRAT
+// =====================================================================
+
+export const KERATON_MAX_ACTS_PER_YEAR = 3;
+
+export function getKeratonTitle(state) {
+  if (!state?.char?.isRoyal) return 'Warga Biasa';
+  const city = getCity(state.char.cityId);
+  const female = state.char.gender === 'P';
+  if (city?.isBali) {
+    return female ? 'Anak Agung Istri' : 'Cokorda Putra';
+  }
+  const age = state.char.age || 0;
+  if (age >= 25) return female ? 'Gusti Kanjeng Ratu' : 'Gusti Pangeran';
+  return female ? 'Raden Ajeng' : 'Raden Mas';
+}
+
+export function ensureKeratonState(state) {
+  const year = currentYear(state);
+  if (!state.keraton || typeof state.keraton !== 'object') {
+    state.keraton = {
+      influence: 55,
+      privacy: 62,
+      wibawa: 60,
+      simpati: 58,
+      actsThisYear: 0,
+      totalAllowance: 0
+    };
+  }
+  const k = state.keraton;
+  k.influence = clamp(Number(k.influence) || 0, 0, 100);
+  k.privacy = clamp(Number(k.privacy) || 0, 0, 100);
+  k.wibawa = clamp(Number(k.wibawa) || 0, 0, 100);
+  k.simpati = clamp(Number(k.simpati) || 0, 0, 100);
+  k.actsThisYear = Math.max(0, Math.round(Number(k.actsThisYear) || 0));
+  k.totalAllowance = Math.max(0, Math.round(Number(k.totalAllowance) || 0));
+  k.title = getKeratonTitle(state);
+  const mult = 0.75 + (k.wibawa / 100) * 0.75;
+  k.allowance = state.char?.isRoyal ? Math.round(eraCost(24000000, year) * mult) : 0;
+  return k;
+}
+
+export const KERATON_ACTIONS = [
+  {
+    id: 'kirab',
+    label: 'Kirab Budaya Keraton',
+    desc: 'Pimpin prosesi adat tahunan dan sapa rakyat sepanjang jalan.',
+    minAge: 6,
+    baseCost: 0
+  },
+  {
+    id: 'baksos',
+    label: 'Bakti Sosial Keraton',
+    desc: 'Bagikan sembako & santunan adat untuk mendongkrak Simpati Rakyat.',
+    minAge: 10,
+    baseCost: 5000000
+  },
+  {
+    id: 'mediasi',
+    label: 'Mediasi Tokoh & Patronase Bisnis',
+    desc: 'Gunakan wibawa ningrat untuk mediasi elite lokal & raih honor patronase.',
+    minAge: 17,
+    baseCost: 0
+  },
+  {
+    id: 'skandal',
+    label: 'Manajemen Privasi & Sorotan Istana',
+    desc: 'Jika privasi rendah: tutup akses media; jika tinggi: gelar sorotan pers berisiko drama.',
+    minAge: 15,
+    baseCost: 0
+  },
+  {
+    id: 'lepas_gelar',
+    label: 'Lepas Gelar Adat (Jadi Warga Biasa)',
+    desc: 'Bebas penuh dari protokol keraton, namun Tunjangan Adat berhenti permanen.',
+    minAge: 17,
+    baseCost: 0,
+    danger: true
+  }
+];
+
+export function runKeratonAction(state, actionId) {
+  if (!state?.char?.isRoyal) return { ok: false, msg: 'Fitur ini khusus keluarga Trah Keraton.' };
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa menjalankan tugas adat saat di Lapas.' };
+  const k = ensureKeratonState(state);
+  const act = KERATON_ACTIONS.find((a) => a.id === actionId);
+  if (!act) return { ok: false, msg: 'Aksi Keraton tidak dikenal.' };
+  if ((state.char.age || 0) < act.minAge) {
+    return { ok: false, msg: `Aksi ini baru terbuka di usia ${act.minAge} tahun.` };
+  }
+  if (actionId !== 'lepas_gelar' && k.actsThisYear >= KERATON_MAX_ACTS_PER_YEAR) {
+    return { ok: false, msg: `Agenda Keraton tahun ini sudah penuh (${KERATON_MAX_ACTS_PER_YEAR}/${KERATON_MAX_ACTS_PER_YEAR}).` };
+  }
+
+  const year = currentYear(state);
+  const rng = getRng(state);
+
+  if (actionId === 'lepas_gelar') {
+    state.char.isRoyal = false;
+    k.privacy = 100;
+    k.allowance = 0;
+    applyStatDelta(state, { kebahagiaan: 14, stres: -12, repKeluarga: -20 });
+    addLog(state, 'Aku secara resmi melepas gelar adat keraton demi kebebasan penuh menentukan jalan hidup sendiri.', { tone: 'twist' });
+    return {
+      ok: true,
+      msg: 'Gelar adat dilepas.',
+      resultCard: {
+        title: 'Gelar Adat Dilepas',
+        body: 'Kamu kini menjalani hidup bebas sebagai warga biasa dengan privasi 100%, tanpa tunjangan adat lagi.',
+        barLabel: 'Kebahagiaan',
+        barValue: state.char.stats.kebahagiaan
+      }
+    };
+  }
+
+  k.actsThisYear += 1;
+
+  if (actionId === 'kirab') {
+    k.wibawa = clamp(k.wibawa + 7, 0, 100);
+    k.simpati = clamp(k.simpati + 9, 0, 100);
+    k.influence = clamp(k.influence + 5, 0, 100);
+    k.privacy = clamp(k.privacy - 6, 0, 100);
+    applyStatDelta(state, { repKampung: 10, kebahagiaan: 6, ketenaran: 4 });
+    ensureKeratonState(state);
+    addLog(state, `Aku memimpin Kirab Budaya sebagai ${k.title}. Warga menyambut penuh hormat (+Wibawa & Simpati).`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: 'Kirab Budaya sukses!',
+      resultCard: {
+        title: 'Kirab Budaya Keraton',
+        body: 'Prosesi adat berlangsung khidmat. Wibawa Adat dan Simpati Rakyat meningkat pesat.',
+        barLabel: 'Simpati Rakyat',
+        barValue: k.simpati
+      }
+    };
+  }
+
+  if (actionId === 'baksos') {
+    const cost = eraCost(act.baseCost, year);
+    coverShortfallFromAdultBank(state, cost, 'Dana Bakti Sosial Keraton', year);
+    const paid = spendMoney(state, 'Lainnya', 'Bakti Sosial Keraton', cost);
+    if (!paid) return { ok: false, msg: `Dana tunai tidak cukup (butuh ${rp(cost)}).` };
+    k.simpati = clamp(k.simpati + 14, 0, 100);
+    k.wibawa = clamp(k.wibawa + 6, 0, 100);
+    k.influence = clamp(k.influence + 6, 0, 100);
+    applyStatDelta(state, { repKampung: 12, kebahagiaan: 8, keimanan: 5 });
+    ensureKeratonState(state);
+    addLog(state, `Aku menggelar Bakti Sosial Keraton (${rp(cost)}). Simpati rakyat melesat menjadi ${k.simpati}%.`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: 'Bakti Sosial sukses!',
+      resultCard: {
+        title: 'Bakti Sosial Keraton',
+        body: `Bantuan ${rp(cost)} disalurkan langsung ke warga. Simpati Rakyat kini ${k.simpati}% dan Wibawa Adat ${k.wibawa}%.`,
+        barLabel: 'Simpati Rakyat',
+        barValue: k.simpati
+      }
+    };
+  }
+
+  if (actionId === 'mediasi') {
+    const honor = Math.round(eraCost(14000000, year) * (0.8 + k.influence / 100));
+    addIncome(state, 'Lainnya', 'Patronase bisnis & mediasi tokoh Keraton', honor);
+    k.influence = clamp(k.influence + 10, 0, 100);
+    k.wibawa = clamp(k.wibawa + 5, 0, 100);
+    k.privacy = clamp(k.privacy - 4, 0, 100);
+    let bizBonusMsg = '';
+    if (Array.isArray(state.career?.businesses) && state.career.businesses.length > 0) {
+      state.career.businesses.forEach((b) => {
+        b.reputation = clamp((b.reputation || 50) + 6, 0, 100);
+      });
+      bizBonusMsg = ' Reputasi seluruh usahamu juga ikut naik berkat restu patronase!';
+    }
+    applyStatDelta(state, { ketenaran: 5, kecerdasan: 3 });
+    ensureKeratonState(state);
+    addLog(state, `Aku memediasi tokoh daerah dan membuka patronase bisnis (+${rp(honor)}). Pengaruh Keraton kini ${k.influence}%.${bizBonusMsg}`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: `Mediasi sukses (+${rp(honor)})!`,
+      resultCard: {
+        title: 'Patronase & Mediasi Tokoh',
+        body: `Kewibawaanmu mendamaikan konflik bisnis lokal dan menghasilkan imbalan ${rp(honor)}.${bizBonusMsg}`,
+        barLabel: 'Pengaruh Keraton',
+        barValue: k.influence
+      }
+    };
+  }
+
+  if (actionId === 'skandal') {
+    if (k.privacy < 50) {
+      k.privacy = clamp(k.privacy + 20, 0, 100);
+      k.wibawa = clamp(k.wibawa + 3, 0, 100);
+      applyStatDelta(state, { stres: -8, ketenaran: -3 });
+      ensureKeratonState(state);
+      addLog(state, `Aku menertibkan akses media di lingkungan istana. Privasi pulih menjadi ${k.privacy}%.`, { tone: 'good' });
+      return {
+        ok: true,
+        msg: `Privasi pulih ke ${k.privacy}%!`,
+        resultCard: {
+          title: 'Protokol Privasi Diperketat',
+          body: `Wartawan dan kamera dijauhkan dari urusan keluarga. Privasi naik ke ${k.privacy}% dan stres menurun.`,
+          barLabel: 'Privasi',
+          barValue: k.privacy
+        }
+      };
+    }
+    const backfired = rng.chance(0.42);
+    k.privacy = clamp(k.privacy - 18, 0, 100);
+    if (backfired) {
+      k.wibawa = clamp(k.wibawa - 10, 0, 100);
+      k.simpati = clamp(k.simpati - 7, 0, 100);
+      applyStatDelta(state, { ketenaran: 12, stres: 9, repKeluarga: -8 });
+      ensureKeratonState(state);
+      addLog(state, 'Sorotan media tentang kehidupan pribadiku di keraton memicu gosip dan skandal privasi! Wibawa menurun namun namaku makin viral.', { tone: 'bad' });
+      return {
+        ok: true,
+        msg: 'Skandal privasi mencuat!',
+        resultCard: {
+          title: 'Skandal Privasi Istana',
+          body: `Wawancara terbuka justru dipelintir tabloid. Privasi turun ke ${k.privacy}% dan Wibawa Adat berkurang, meski ketenaran naik.`,
+          barLabel: 'Wibawa Adat',
+          barValue: k.wibawa
+        }
+      };
+    }
+    k.simpati = clamp(k.simpati + 10, 0, 100);
+    applyStatDelta(state, { ketenaran: 10, kebahagiaan: 6 });
+    ensureKeratonState(state);
+    addLog(state, 'Dokumenter eksklusif tentang keseharianku di keraton menuai pujian luas (+Simpati & Ketenaran).', { tone: 'good' });
+    return {
+      ok: true,
+      msg: 'Sorotan media positif!',
+      resultCard: {
+        title: 'Sorotan Istana Memikat Publik',
+        body: `Publik terpesona oleh sisi humanismu. Simpati Rakyat naik ke ${k.simpati}% (Privasi turun ke ${k.privacy}%).`,
+        barLabel: 'Simpati Rakyat',
+        barValue: k.simpati
+      }
+    };
+  }
+
+  return { ok: false, msg: 'Aksi Keraton tidak tersedia.' };
+}
+
+export function processAnnualKeratonTurn(state, closedYear = currentYear(state)) {
+  if (!state?.char?.isRoyal) return { allowance: 0 };
+  const k = ensureKeratonState(state);
+  k.actsThisYear = 0;
+  if (!state.char.alive || isInPrison(state)) return { allowance: 0 };
+
+  k.privacy = clamp(k.privacy + 4, 0, 100);
+  let allowance = 0;
+  if ((state.char.age || 0) >= 17) {
+    allowance = k.allowance;
+    if (allowance > 0) {
+      addIncome(state, 'Pemberian Keluarga', `Tunjangan adat Keraton (${k.title})`, allowance, { year: closedYear });
+      k.totalAllowance += allowance;
+      addLog(state, `Tunjangan adat tahunan sebagai ${k.title} cair sebesar ${rp(allowance)}.`, { tone: 'good' });
+    }
+  }
+  return { allowance };
+}
+
+// =====================================================================
+// 3. LINGKAR ELITE / HIGH SOCIETY (MONEY SINK SULTAN & MILIARDER)
+// =====================================================================
+
+export const ELITE_NET_WORTH_THRESHOLD = 5_000_000_000;
+export const ELITE_FAME_THRESHOLD = 65;
+export const ELITE_PHILANTHROPY_RIBBON_THRESHOLD = 1_000_000_000;
+export const ELITE_MAX_ACTS_PER_YEAR = 3;
+
+export function isHighSocietyUnlocked(state) {
+  if (!state?.char || (state.char.age || 0) < 18) return false;
+  const net = getFinanceSnapshot(state).netWorth || 0;
+  const fame = state.char.hidden?.ketenaran || 0;
+  const strata = state.char.strata;
+  const royal = Boolean(state.char.isRoyal);
+  return net >= ELITE_NET_WORTH_THRESHOLD || fame >= ELITE_FAME_THRESHOLD || strata === 'konglomerat' || royal;
+}
+
+export function ensureEliteState(state) {
+  if (!state.elite || typeof state.elite !== 'object') {
+    state.elite = {
+      connections: state.char?.strata === 'konglomerat' ? 35 : state.char?.isRoyal ? 25 : 10,
+      vipEvents: 0,
+      totalPhilanthropy: 0,
+      socialInfluence: state.char?.strata === 'konglomerat' ? 30 : 12,
+      actsThisYear: 0,
+      eliteContactCount: 0
+    };
+  }
+  const el = state.elite;
+  el.connections = clamp(Number(el.connections) || 0, 0, 100);
+  el.vipEvents = Math.max(0, Math.round(Number(el.vipEvents) || 0));
+  el.totalPhilanthropy = Math.max(0, Math.round(Number(el.totalPhilanthropy) || 0));
+  el.socialInfluence = clamp(Number(el.socialInfluence) || 0, 0, 100);
+  el.actsThisYear = Math.max(0, Math.round(Number(el.actsThisYear) || 0));
+  el.eliteContactCount = Math.max(0, Math.round(Number(el.eliteContactCount) || 0));
+  return el;
+}
+
+export const ELITE_ACTIONS = [
+  {
+    id: 'donasi_beasiswa',
+    label: 'Donasi Beasiswa & Fasilitas Umum',
+    desc: 'Danai beasiswa & bangun fasilitas publik. Mengubah gelar akhir hayat menjadi Filantropis Nusantara!',
+    baseCost: 250_000_000
+  },
+  {
+    id: 'arisan_golf',
+    label: 'Arisan Konglomerat & Klub Golf VIP',
+    desc: 'Perluas relasi miliarder, dongkrak bisnis, dan kenali calon relasi/pasangan elite baru.',
+    baseCost: 150_000_000
+  },
+  {
+    id: 'gala_pribadi',
+    label: 'Gelar Gala Pribadi & Lelang Amal',
+    desc: 'Tuan rumah malam gala mewah di hotel bintang lima (+Acara VIP, Ketenaran, & Pengaruh).',
+    baseCost: 400_000_000
+  },
+  {
+    id: 'lobi_tertutup',
+    label: 'Lobi Lingkar Tertutup',
+    desc: 'Rapat eksklusif untuk meredam Heat/Risiko OTT, menaikkan valuasi bisnis & dukungan politik.',
+    baseCost: 500_000_000
+  }
+];
+
+export function getEliteActionCost(state, actionId) {
+  const act = ELITE_ACTIONS.find((a) => a.id === actionId);
+  if (!act) return 0;
+  return eraCost(act.baseCost, currentYear(state));
+}
+
+export function runEliteAction(state, actionId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Akses Lingkar Elite dibekukan selama di Lapas.' };
+  if (!isHighSocietyUnlocked(state)) {
+    return { ok: false, msg: 'Lingkar Elite terbuka saat Net Worth >= Rp 5 Miliar, Ketenaran >= 65, Konglomerat, atau Trah Keraton.' };
+  }
+  const el = ensureEliteState(state);
+  const act = ELITE_ACTIONS.find((a) => a.id === actionId);
+  if (!act) return { ok: false, msg: 'Aksi Lingkar Elite tidak dikenal.' };
+  if (el.actsThisYear >= ELITE_MAX_ACTS_PER_YEAR) {
+    return { ok: false, msg: `Agenda VIP tahun ini sudah penuh (${ELITE_MAX_ACTS_PER_YEAR}/${ELITE_MAX_ACTS_PER_YEAR}).` };
+  }
+
+  const year = currentYear(state);
+  const cost = getEliteActionCost(state, actionId);
+  coverShortfallFromAdultBank(state, cost, `Tarik dana untuk ${act.label}`, year);
+  const paid = spendMoney(state, 'Gaya Hidup', act.label, cost);
+  if (!paid) {
+    return { ok: false, msg: `Dana tunai/rekening tidak cukup (butuh ${rp(cost)}).` };
+  }
+
+  el.actsThisYear += 1;
+  const rng = getRng(state);
+
+  if (actionId === 'donasi_beasiswa') {
+    el.totalPhilanthropy += cost;
+    el.socialInfluence = clamp(el.socialInfluence + 14, 0, 100);
+    el.connections = clamp(el.connections + 6, 0, 100);
+    applyStatDelta(state, { repKampung: 16, repKeluarga: 10, kebahagiaan: 12, keimanan: 8, ketenaran: 9 });
+    const legacyHit = el.totalPhilanthropy >= ELITE_PHILANTHROPY_RIBBON_THRESHOLD;
+    const legacyNote = legacyHit ? ' Kontribusimu menembus ambang gelar akhir hayat "Filantropis Nusantara"!' : '';
+    addLog(state, `Aku menyalurkan donasi beasiswa & fasilitas umum sebesar ${rp(cost)} (Total Filantropi: ${rp(el.totalPhilanthropy)}).${legacyNote}`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: `Filantropi +${rp(cost)}!`,
+      resultCard: {
+        title: 'Warisan Kebaikan Elite',
+        body: `Donasi ${rp(cost)} mengharumkan namamu di masyarakat. Total Filantropi: ${rp(el.totalPhilanthropy)}.${legacyNote}`,
+        barLabel: 'Pengaruh Sosial',
+        barValue: el.socialInfluence
+      }
+    };
+  }
+
+  if (actionId === 'arisan_golf') {
+    el.connections = clamp(el.connections + 14, 0, 100);
+    el.socialInfluence = clamp(el.socialInfluence + 9, 0, 100);
+    el.vipEvents += 1;
+    applyStatDelta(state, { kebahagiaan: 8, stres: -7, ketenaran: 6 });
+
+    let extraNotes = [];
+    if (Array.isArray(state.career?.businesses) && state.career.businesses.length > 0) {
+      state.career.businesses.forEach((b) => {
+        b.reputation = clamp((b.reputation || 50) + 8, 0, 100);
+        b.valuation = Math.round((b.valuation || 100000000) * 1.06);
+      });
+      extraNotes.push('Valuasi & reputasi bisnismu naik +6% dari obrolan di lapangan golf.');
+    }
+
+    // Kenalkan relasi konglomerat / calon pasangan elite baru (maks 3 NPC elite)
+    if (el.eliteContactCount < 3 && Array.isArray(state.npcs)) {
+      const gender = state.char.gender === 'L' ? (rng.chance(0.65) ? 'P' : 'L') : (rng.chance(0.65) ? 'L' : 'P');
+      const city = getCity(state.char.cityId);
+      const prof = pickNameProfile(rng, city?.culture || 'jawa', gender);
+      const eliteNpc = createNpc(rng, {
+        name: prof.fullName,
+        gender,
+        age: clamp((state.char.age || 28) + rng.int(-4, 5), 21, 55),
+        role: 'Koneksi Konglomerat',
+        group: 'friends',
+        job: rng.pick(['Direktur Investasi', 'Pewaris Grup Bisnis', 'Komisaris Bank', 'Founder Unicorn']),
+        monthlySalary: eraCost(rng.int(45_000_000, 110_000_000), year),
+        c: rng.int(55, 72),
+        t: rng.int(52, 70),
+        r: rng.int(58, 76),
+        isEliteContact: true
+      });
+      state.npcs.push(eliteNpc);
+      el.eliteContactCount += 1;
+      extraNotes.push(`Kamu berkenalan akrab dengan ${eliteNpc.name} (${eliteNpc.job})!`);
+    }
+
+    const extraText = extraNotes.length ? ` ${extraNotes.join(' ')}` : '';
+    addLog(state, `Aku menghadiri Arisan Konglomerat & Klub Golf VIP (${rp(cost)}). Koneksi Elite naik menjadi ${el.connections}%.${extraText}`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: 'Koneksi Elite meningkat!',
+      resultCard: {
+        title: 'Klub Golf & Arisan Konglomerat',
+        body: `Pertemuan eksklusif membuka pintu jaringan papan atas.${extraText}`,
+        barLabel: 'Koneksi Elite',
+        barValue: el.connections
+      }
+    };
+  }
+
+  if (actionId === 'gala_pribadi') {
+    el.vipEvents += 1;
+    el.socialInfluence = clamp(el.socialInfluence + 16, 0, 100);
+    el.connections = clamp(el.connections + 10, 0, 100);
+    el.totalPhilanthropy += Math.round(cost * 0.25);
+    applyStatDelta(state, { ketenaran: 14, kebahagiaan: 10, repKeluarga: 8, repKampung: 8 });
+    addLog(state, `Aku menggelar Gala Pribadi & Lelang Amal mewah (${rp(cost)}). Acara VIP ke-${el.vipEvents} sukses besar!`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: `Gala VIP #${el.vipEvents} sukses!`,
+      resultCard: {
+        title: 'Gala Pribadi Bintang Lima',
+        body: `Seluruh tokoh papan atas dan media menyorot kemewahan malam galamu. Pengaruh Sosial melonjak ke ${el.socialInfluence}%.`,
+        barLabel: 'Pengaruh Sosial',
+        barValue: el.socialInfluence
+      }
+    };
+  }
+
+  if (actionId === 'lobi_tertutup') {
+    el.connections = clamp(el.connections + 12, 0, 100);
+    el.socialInfluence = clamp(el.socialInfluence + 11, 0, 100);
+    const effects = [];
+    if (state.underworld && (state.underworld.heat || 0) > 0) {
+      state.underworld.heat = clamp(state.underworld.heat - 25, 0, 100);
+      effects.push(`Radar Dunia Bawah turun ke ${state.underworld.heat}%`);
+    }
+    if (state.politics && state.career?.isPolitik) {
+      state.politics.ottRisk = clamp((state.politics.ottRisk || 0) - 20, 0, 100);
+      state.politics.partySupport = clamp((state.politics.partySupport || 50) + 12, 0, 100);
+      effects.push(`Dukungan Partai naik ke ${state.politics.partySupport}% & Risiko OTT turun ke ${state.politics.ottRisk}%`);
+    }
+    if (Array.isArray(state.career?.businesses) && state.career.businesses.length > 0) {
+      state.career.businesses.forEach((b) => {
+        b.valuation = Math.round((b.valuation || 100000000) * 1.08);
+        b.reputation = clamp((b.reputation || 50) + 6, 0, 100);
+      });
+      effects.push('Valuasi portofolio bisnis naik +8%');
+    }
+    const effMsg = effects.length ? ` Hasil nyata: ${effects.join('; ')}.` : ' Jaringan belakang layarmu makin solid.';
+    addLog(state, `Aku menggelar Lobi Lingkar Tertutup (${rp(cost)}).${effMsg}`, { tone: 'twist' });
+    return {
+      ok: true,
+      msg: 'Lobi Lingkar Tertutup tuntas!',
+      resultCard: {
+        title: 'Lobi Lingkar Tertutup',
+        body: `Kesepakatan strategis tercapai di ruang tertutup.${effMsg}`,
+        barLabel: 'Koneksi Elite',
+        barValue: el.connections
+      }
+    };
+  }
+
+  return { ok: false, msg: 'Aksi Lingkar Elite tidak tersedia.' };
+}
+
+export function processAnnualEliteTurn(state) {
+  if (!state?.elite) return;
+  const el = ensureEliteState(state);
+  el.actsThisYear = 0;
+  if (!state.char?.alive || isInPrison(state)) return;
+  if (el.connections >= 60 && Array.isArray(state.career?.businesses) && state.career.businesses.length > 0) {
+    state.career.businesses.forEach((b) => {
+      b.reputation = clamp((b.reputation || 50) + 2, 0, 100);
+    });
+  }
+}

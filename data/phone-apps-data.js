@@ -348,6 +348,91 @@ export const ONLINE_SHOP_CATALOG = [
   }
 ];
 
+export const ELECTRONICS_COMPUTERS = [
+  { id: 'lp_netbook', name: 'Netbook Pelajar', brand: 'Acer', subCategory: 'laptop', price: 4500000, minAge: 10, allowInstallment: true, prestige: 3, perfScore: 45, desc: 'Netbook ringkas untuk tugas sekolah, mengetik, dan Laptop OS.' },
+  { id: 'gd_laptop', name: 'Laptop Kerja', brand: 'Lenovo', subCategory: 'laptop', price: 10500000, minAge: 12, allowInstallment: true, prestige: 6, perfScore: 68, desc: 'Laptop andal untuk freelance, coding, dan manajemen portofolio.' },
+  { id: 'lp_ultrabook', name: 'MacBook Ultrabook', brand: 'Apple', subCategory: 'laptop', price: 19500000, minAge: 14, allowInstallment: true, prestige: 9, perfScore: 86, desc: 'Tipis, awet, dan kencang untuk proyek kreatif serta bisnis.' },
+  { id: 'lp_gaming', name: 'Laptop Gaming RTX', brand: 'ASUS', subCategory: 'laptop', price: 23500000, minAge: 14, allowInstallment: true, prestige: 9, perfScore: 95, desc: 'Performa puncak untuk coding berat, editing video, dan gaming.' },
+  { id: 'pc_harian', name: 'PC Rakitan Harian', brand: 'Rakitan', subCategory: 'pc_gaming', price: 6800000, minAge: 10, allowInstallment: true, prestige: 4, perfScore: 55, desc: 'PC meja serbaguna untuk belajar, coding, dan hiburan rumah.' },
+  { id: 'pc_workstation', name: 'PC Workstation Editing', brand: 'Custom Pro', subCategory: 'pc_gaming', price: 26000000, minAge: 15, allowInstallment: true, prestige: 10, perfScore: 98, desc: 'Workstation kelas pro untuk studio kreatif dan trading aktif.' }
+];
+
+export const LAPTOP_FREELANCE_PROJECTS = [
+  {
+    id: 'lp_web_umkm',
+    title: 'Landing Page & Toko Online UMKM',
+    skillFocus: 'kecerdasan',
+    minAge: 12,
+    minIntel: 35,
+    basePay: 1800000,
+    stress: 5,
+    desc: 'Buat website katalog dan integrasi tombol WhatsApp untuk toko lokal.'
+  },
+  {
+    id: 'lp_data_script',
+    title: 'Otomasi Data & Script Python/Excel',
+    skillFocus: 'kecerdasan',
+    minAge: 14,
+    minIntel: 52,
+    basePay: 3600000,
+    stress: 7,
+    desc: 'Rapikan laporan keuangan ribuan baris menjadi dashboard otomatis.'
+  },
+  {
+    id: 'lp_ui_design',
+    title: 'Desain UI/UX Aplikasi Startup',
+    skillFocus: 'kreativitas',
+    minAge: 15,
+    minIntel: 48,
+    basePay: 5200000,
+    stress: 8,
+    desc: 'Rancang antarmuka mobile app & prototipe interaktif untuk klien startup.'
+  },
+  {
+    id: 'lp_fullstack_remote',
+    title: 'Proyek Full-Stack & Audit API Remote',
+    skillFocus: 'kecerdasan',
+    minAge: 17,
+    minIntel: 68,
+    basePay: 9500000,
+    stress: 10,
+    desc: 'Kontrak proyek remote berbayaran tinggi berbasis logika & performa perangkat.'
+  }
+];
+
+export const LAPTOP_DARKWEB_OPS = [
+  {
+    id: 'dw_insider_leak',
+    title: 'Beli Bocoran Rumor Pasar Gelap',
+    minAge: 18,
+    risk: 0.22,
+    prisonYears: 1,
+    lootBase: 4500000,
+    integrityLoss: -12,
+    desc: 'Akses forum anonim untuk mendapatkan sinyal gelap saham & kripto plus komisi broker.'
+  },
+  {
+    id: 'dw_data_scrape',
+    title: 'Eksploitasi Celah Sistem Korporat',
+    minAge: 18,
+    risk: 0.36,
+    prisonYears: 2,
+    lootBase: 18000000,
+    integrityLoss: -18,
+    desc: 'Bayaran besar di dunia bawah, tetapi jejak IP bisa dilacak unit siber!'
+  },
+  {
+    id: 'dw_heist_crypto',
+    title: 'Retas Dompet Sindikat Gelap',
+    minAge: 18,
+    risk: 0.48,
+    prisonYears: 4,
+    lootBase: 55000000,
+    integrityLoss: -25,
+    desc: 'Risiko ekstrem: hadiah fantastis, namun jika tertangkap langsung vonis penjara & SKCK kotor.'
+  }
+];
+
 export function getOnlineShopCatalogForYear() {
   const nonGadgets = ONLINE_SHOP_CATALOG.filter((it) => it.category !== 'gadget');
   const modernPhones = ELECTRONICS_PHONES.map((ph) => ({
@@ -371,7 +456,24 @@ export function getOnlineShopCatalogForYear() {
     shortSpec: formatPhoneShortSpec(ph),
     desc: ph.desc
   }));
-  return [...nonGadgets, ...modernPhones];
+  const computers = ELECTRONICS_COMPUTERS.map((pc) => ({
+    id: `shop_${pc.id}`,
+    name: pc.name,
+    category: 'gadget',
+    subCategory: pc.subCategory,
+    possessionId: pc.id,
+    brand: pc.brand,
+    perfScore: pc.perfScore,
+    prestige: pc.prestige || 5,
+    basePrice: pc.price,
+    shippingFee: pc.price >= 15000000 ? 55000 : 35000,
+    serviceFee: pc.price >= 15000000 ? 25000 : 15000,
+    minAge: pc.minAge || 10,
+    paylaterEligible: Boolean(pc.allowInstallment),
+    shortSpec: `${pc.brand} · Performa ${pc.perfScore}/100 · Buka Laptop OS`,
+    desc: pc.desc
+  }));
+  return [...nonGadgets, ...modernPhones, ...computers];
 }
 
 export const CHAT_TEMPLATES = {

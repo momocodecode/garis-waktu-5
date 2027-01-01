@@ -1,4 +1,4 @@
-import { CITIES, STRATA, RELIGIONS, BALI_CASTES, getCity, getEraInfo, eraCost } from '../data/eras.js?v=v45';
+import { CITIES, STRATA, RELIGIONS, BALI_CASTES, getCity, getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
 import {
   pickRandomName, pickGivenName, pickNameProfile, getNameNickname, NPC_TRAITS, PARENTING_STYLES, PARENT_JOBS,
   SKIN_TONES, HAIR_COLORS, HAIR_STYLES
@@ -1109,5 +1109,416 @@ export function applyStartingStage(state, startStage = 'birth') {
   return state;
 }
 
+export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
+  if (!prevState?.char || !heirNpc) {
+    return createNewGame({});
+  }
+  const prevChar = prevState.char;
+  const heirAge = Math.max(0, Math.round(Number(heirNpc.age) || 0));
+  const prevDeathYear = (Number(prevChar.birthYear) || 2000) + (Number(prevChar.age) || 0);
+  const heirBirthYear = prevDeathYear - heirAge;
+  const heirCityId = heirNpc.cityId || prevChar.cityId || 'madiun';
+  const heirReligion = heirNpc.religion || prevChar.religion || 'Islam';
+  const heirCaste = heirNpc.caste ?? prevChar.caste ?? null;
+  const heirGender = heirNpc.gender === 'P' ? 'P' : 'L';
+  const nextGen = (Number(prevState.meta?.generation) || 1) + 1;
+
+  // Bangun kerangka state valid memakai createNewGame, lalu timpa dengan data otentik anak
+  const next = createNewGame({
+    name: heirNpc.name,
+    gender: heirGender,
+    birthYear: clamp(heirBirthYear, 1970, 2030),
+    cityId: heirCityId,
+    strata: prevChar.strata,
+    familyDynamic: prevChar.familyDynamic || '',
+    religion: heirReligion,
+    caste: heirCaste,
+    mode: prevState.meta?.mode || 'santai',
+    generation: nextGen,
+    avatar: heirNpc.avatar,
+    avatarConfig: heirNpc.avatarConfig && heirNpc.avatarConfig.v === 2 ? heirNpc.avatarConfig : undefined
+  });
+
+  // 1. Pertahankan usia asli, tahun lahir otentik, identitas, dan avatarConfig v2 anak
+  next.char.birthYear = heirBirthYear;
+  next.char.age = heirAge;
+  next.char.ageMonths = 0;
+  next.char.name = heirNpc.name;
+  next.char.gender = heirGender;
+  next.char.genderIdentity = heirGender === 'L' ? 'Laki-laki' : 'Perempuan';
+  next.char.religion = heirReligion;
+  next.char.religionHistory = [heirReligion];
+  next.char.cityId = heirCityId;
+  next.char.originCityId = heirCityId;
+  next.char.caste = heirCaste;
+  next.char.strata = prevChar.strata;
+  next.meta.generation = nextGen;
+
+  if (heirNpc.avatarConfig && heirNpc.avatarConfig.v === 2) {
+    next.char.avatarConfig = normalizeAvatarConfig(JSON.parse(JSON.stringify(heirNpc.avatarConfig)));
+    next.char.avatar = { ...(heirNpc.avatar || next.char.avatar), ...avatarConfigToLegacy(next.char.avatarConfig) };
+  } else if (heirNpc.avatar) {
+    next.char.avatar = { ...next.char.avatar, ...heirNpc.avatar };
+    next.char.avatarConfig = migrateLegacyAvatar(next.char.avatar, {
+      age: heirAge,
+      gender: heirGender,
+      religion: heirReligion,
+      seed: `${heirNpc.name}|${heirGender}|${heirAge}|gen${nextGen}`
+    });
+  }
+
+  // 2. Bangun relasi keluarga autentik dari prevState
+  const rng = new SeededRNG((Number(next.rngState) || 1337) ^ (nextGen * 9973));
+  const cloneObj = (o) => (o ? JSON.parse(JSON.stringify(o)) : null);
+  const rebuiltNpcs = [];
+
+  // 2a. Karakter pemain sebelumnya -> orang tua (almarhum/almarhumah)
+  const latePlayerParent = createNpc(rng, {
+    id: `npc_parent_prev_gen${nextGen - 1}`,
+    name: prevChar.name,
+    gender: prevChar.gender === 'P' ? 'P' : 'L',
+    role: prevChar.gender === 'P' ? 'Ibu' : 'Ayah',
+    group: 'parents',
+    age: Number(prevChar.age) || 0,
+    birthYear: prevChar.birthYear,
+    job: prevState.career?.title || 'Warga',
+    monthlySalary: 0,
+    savings: 0,
+    cityId: prevChar.cityId,
+    religion: prevChar.religion,
+    strata: prevChar.strata,
+    caste: prevChar.caste,
+    closeness: clamp(Number(heirNpc.closeness) || 80, 20, 100),
+    avatar: cloneObj(prevChar.avatar),
+    avatarConfig: prevChar.avatarConfig && prevChar.avatarConfig.v === 2 ? cloneObj(prevChar.avatarConfig) : undefined
+  });
+  latePlayerParent.alive = false;
+  latePlayerParent.inHousehold = false;
+  latePlayerParent.causeOfDeath = prevChar.causeOfDeath || 'Tutup usia';
+  rebuiltNpcs.push(latePlayerParent);
+
+  // 2b. Pasangan hidup karakter sebelumnya -> orang tua kedua (jika masih hidup atau tercatat)
+  const prevNpcs = Array.isArray(prevState.npcs) ? prevState.npcs : [];
+  const livingSpouse = prevNpcs.find((n) => n && n.alive && n.group === 'partner' && (n.role === 'Suami' || n.role === 'Istri'))
+    || (heirNpc.otherParentId ? prevNpcs.find((n) => n && n.id === heirNpc.otherParentId && n.alive) : null);
+  const deceasedSpouse = !livingSpouse
+    ? prevNpcs.find((n) => n && !n.alive && (n.id === heirNpc.otherParentId || n.role === 'Suami' || n.role === 'Istri'))
+    : null;
+
+  const secondParentSrc = livingSpouse || deceasedSpouse;
+  if (secondParentSrc) {
+    const spGender = secondParentSrc.gender === 'P' ? 'P' : 'L';
+    const secondParent = createNpc(rng, {
+      id: secondParentSrc.id || `npc_parent_spouse_gen${nextGen - 1}`,
+      name: secondParentSrc.name,
+      nickname: secondParentSrc.nickname,
+      culture: secondParentSrc.culture,
+      gender: spGender,
+      role: spGender === 'P' ? 'Ibu' : 'Ayah',
+      group: 'parents',
+      age: Number(secondParentSrc.age) || Math.max(heirAge + 22, 40),
+      birthYear: secondParentSrc.birthYear,
+      job: secondParentSrc.job || 'Warga',
+      monthlySalary: Number(secondParentSrc.monthlySalary) || 0,
+      savings: Number(secondParentSrc.savings) || 0,
+      cityId: secondParentSrc.cityId || prevChar.cityId,
+      religion: secondParentSrc.religion || prevChar.religion,
+      strata: secondParentSrc.strata || prevChar.strata,
+      caste: secondParentSrc.caste ?? prevChar.caste,
+      trait: secondParentSrc.trait,
+      closeness: clamp(Number(secondParentSrc.closeness) || 75, 20, 100),
+      avatar: cloneObj(secondParentSrc.avatar),
+      avatarConfig: secondParentSrc.avatarConfig && secondParentSrc.avatarConfig.v === 2 ? cloneObj(secondParentSrc.avatarConfig) : undefined
+    });
+    secondParent.alive = Boolean(secondParentSrc.alive);
+    secondParent.causeOfDeath = secondParentSrc.alive ? null : (secondParentSrc.causeOfDeath || 'Tutup usia');
+    secondParent.inHousehold = Boolean(secondParent.alive && heirAge < 18);
+    rebuiltNpcs.push(secondParent);
+  }
+
+  // 2c. Anak-anak lain dari prevState -> saudara kandung (siblings)
+  const otherChildren = prevNpcs.filter((n) => n && n.group === 'children' && n.id !== heirNpc.id);
+  for (const sib of otherChildren) {
+    const sibAge = Math.max(0, Math.round(Number(sib.age) || 0));
+    const sibGender = sib.gender === 'P' ? 'P' : 'L';
+    const isOlder = sibAge >= heirAge;
+    const sibNpc = createNpc(rng, {
+      id: sib.id || `npc_sib_${rebuiltNpcs.length + 1}`,
+      name: sib.name,
+      nickname: sib.nickname,
+      culture: sib.culture,
+      gender: sibGender,
+      role: isOlder ? (sibGender === 'P' ? 'Kakak Perempuan' : 'Kakak Laki-laki') : (sibGender === 'P' ? 'Adik Perempuan' : 'Adik Laki-laki'),
+      group: 'siblings',
+      age: sibAge,
+      birthYear: sib.birthYear ?? (prevDeathYear - sibAge),
+      job: sib.job || (sibAge < 6 ? 'Balita' : sibAge < 18 ? 'Pelajar' : 'Warga'),
+      monthlySalary: Number(sib.monthlySalary) || 0,
+      savings: Number(sib.savings) || 0,
+      cityId: sib.cityId || heirCityId,
+      religion: sib.religion || heirReligion,
+      strata: sib.strata || prevChar.strata,
+      caste: sib.caste ?? heirCaste,
+      trait: sib.trait,
+      closeness: clamp(Number(sib.closeness) || 70, 15, 100),
+      avatar: cloneObj(sib.avatar),
+      avatarConfig: sib.avatarConfig && sib.avatarConfig.v === 2 ? cloneObj(sib.avatarConfig) : undefined
+    });
+    sibNpc.alive = sib.alive !== false;
+    sibNpc.causeOfDeath = sibNpc.alive ? null : (sib.causeOfDeath || 'Tutup usia');
+    sibNpc.inHousehold = Boolean(sibNpc.alive && sibAge < 18 && heirAge < 18 && Boolean(livingSpouse));
+    rebuiltNpcs.push(sibNpc);
+  }
+
+  next.npcs = rebuiltNpcs;
+  next.rngState = rng.state;
+  const hasLivingParent = rebuiltNpcs.some((n) => n && n.group === 'parents' && n.alive);
+  next.char.parentInheritanceClaimed = !hasLivingParent;
+
+  // 3. Hitung pembagian warisan sesuai Surat Wasiat (willType) & wariskan aset nyata
+  const willType = prevChar.willType || 'bagi_rata';
+  const livingChildren = prevNpcs.filter((n) => n && n.group === 'children' && n.alive !== false);
+  const effectiveChildren = livingChildren.some((c) => c.id === heirNpc.id)
+    ? livingChildren
+    : [heirNpc, ...livingChildren];
+
+  let shareRatio = 0;
+  let willLabel = 'Bagi Rata';
+  if (willType === 'wakaf') {
+    shareRatio = 0;
+    willLabel = 'Wakaf Panti Asuhan';
+  } else if (willType === 'satu_ahli' || willType === 'tunggal') {
+    willLabel = 'Pewaris Tunggal';
+    const designated = (prevChar.willHeirId && effectiveChildren.find((c) => c.id === prevChar.willHeirId))
+      || effectiveChildren.slice().sort((a, b) => (Number(b.age) || 0) - (Number(a.age) || 0))[0];
+    shareRatio = designated && designated.id === heirNpc.id ? 1 : 0;
+  } else if (willType === 'faraid') {
+    willLabel = 'Hukum Faraid';
+    const poolFactor = livingSpouse ? 0.875 : 1; // 1/8 untuk pasangan yang masih hidup
+    const weightOf = (c) => (c.gender === 'P' ? 1 : 2);
+    const totalW = effectiveChildren.reduce((s, c) => s + weightOf(c), 0) || 1;
+    shareRatio = poolFactor * (weightOf(heirNpc) / totalW);
+  } else {
+    willLabel = 'Bagi Rata';
+    shareRatio = 1 / Math.max(1, effectiveChildren.length);
+  }
+
+  // Hitung kas/likuid bersih orang tua
+  const prevFin = prevState.finance || {};
+  const prevInv = prevFin.investments || {};
+  const prevMarketStocks = prevFin.market?.stocks || {};
+  const hasMarketStockHoldings = Object.values(prevMarketStocks).some((st) => (st?.ownedShares || 0) > 0);
+  const prevLiquidGross = Math.max(0, Number(prevFin.cash) || 0)
+    + Math.max(0, Number(prevFin.bankAccount?.balance) || 0)
+    + Math.max(0, Number(prevInv.deposito) || 0)
+    + Math.max(0, Number(prevInv.sbn) || 0)
+    + Math.max(0, Number(prevInv.reksadana) || 0)
+    + (hasMarketStockHoldings ? 0 : Math.max(0, Number(prevInv.saham) || 0));
+  const prevDebt = Math.max(0, Number(prevFin.debt) || 0);
+  let liquidPool = Math.max(0, Math.round(prevLiquidGross - prevDebt));
+  if (liquidPool === 0 && Number(inheritedNet) > 0 && prevLiquidGross === 0) {
+    liquidPool = Math.max(0, Math.round(Number(inheritedNet)));
+  }
+
+  const cashShare = Math.max(0, Math.round(liquidPool * shareRatio));
+
+  // Wariskan aset nyata sesuai porsi kepemilikan
+  const prevProps = Array.isArray(prevFin.properties) ? prevFin.properties.filter(Boolean) : [];
+  const prevVehicles = Array.isArray(prevFin.vehicles) ? prevFin.vehicles.filter(Boolean) : [];
+  const prevGold = Math.max(0, Number(prevFin.goldGrams) || 0);
+  const prevBusinesses = Array.isArray(prevState.career?.businesses)
+    ? prevState.career.businesses.filter((b) => b && !b.closed && b.status !== 'bangkrut')
+    : [];
+
+  const sliceAssets = (arr) => {
+    if (!arr.length || shareRatio <= 0) return [];
+    if (shareRatio >= 0.99) return arr.map((item) => cloneObj(item));
+    const count = Math.min(arr.length, Math.max(1, Math.round(arr.length * shareRatio)));
+    return arr.slice(0, count).map((item) => cloneObj(item));
+  };
+
+  const inheritedProps = sliceAssets(prevProps);
+  const inheritedVehicles = sliceAssets(prevVehicles);
+  const inheritedGold = shareRatio > 0 ? Math.round(prevGold * shareRatio * 100) / 100 : 0;
+  const inheritedBusinesses = sliceAssets(prevBusinesses);
+
+  // Wariskan portofolio saham IDX & saham perusahaan IPO milik orang tua sesuai shareRatio
+  let inheritedStockVal = 0;
+  if (hasMarketStockHoldings && shareRatio > 0) {
+    const inheritedStocks = {};
+    for (const [code, st] of Object.entries(prevMarketStocks)) {
+      if (!st) continue;
+      const cloned = cloneObj(st);
+      const shares = Number(cloned.ownedShares || 0);
+      cloned.ownedShares = shares > 0 ? Math.round(shares * shareRatio * 10000) / 10000 : 0;
+      inheritedStocks[code] = cloned;
+      if (cloned.ownedShares > 0) {
+        inheritedStockVal += Math.round(cloned.ownedShares * (cloned.price || 0));
+      }
+    }
+    next.finance.market = {
+      ...(cloneObj(prevFin.market) || {}),
+      stocks: inheritedStocks,
+      legacySahamMigrated: true
+    };
+    next.finance.investments = next.finance.investments || { deposito: 0, reksadana: 0, saham: 0, sbn: 0, kripto: 0 };
+    next.finance.investments.saham = inheritedStockVal;
+  }
+
+  next.finance.cash = cashShare;
+  next.finance.properties = inheritedProps;
+  next.finance.vehicles = inheritedVehicles;
+  next.finance.goldGrams = inheritedGold;
+  next.career.businesses = inheritedBusinesses;
+
+  next.finance.ledger = {
+    [String(prevDeathYear)]: {
+      year: prevDeathYear,
+      openingBalance: 0,
+      totalIn: cashShare,
+      totalOut: 0,
+      closingBalance: cashShare,
+      debtAdded: 0,
+      entries: cashShare > 0
+        ? [{
+          type: 'in',
+          category: 'Pemberian Keluarga',
+          label: `Warisan dari ${prevChar.name} (${willLabel})`,
+          amount: cashShare,
+          year: prevDeathYear
+        }]
+        : []
+    }
+  };
+
+  next.meta.legacyInheritance = {
+    fromName: prevChar.name,
+    willType,
+    willLabel,
+    shareRatio,
+    cashShare,
+    goldGrams: inheritedGold,
+    stockValue: inheritedStockVal,
+    propertyCount: inheritedProps.length,
+    vehicleCount: inheritedVehicles.length,
+    businessCount: inheritedBusinesses.length
+  };
+
+  // 4. Sesuaikan pendidikan, dokumen (KTP), tempat tinggal, & stage sesuai usia anak
+  const city = getCity(heirCityId);
+  next.modalQueue = [];
+  next.journal = [];
+  next.char.lastDone = {
+    exercise: heirAge,
+    studyOrRead: heirAge,
+    grooming: heirAge,
+    leisure: heirAge,
+    worship: heirAge,
+    social: heirAge,
+    healthCheck: heirAge
+  };
+
+  if (heirAge >= 18) {
+    next.char.licenses.ktp = true;
+    next.char.licenses.ktpYear = heirBirthYear + 17;
+    next.char.livingChoicePrompted = true;
+    next.char.livingWithParents = Boolean(hasLivingParent && heirAge < 22 && inheritedProps.length === 0);
+    next.char.kkStatus = next.char.livingWithParents ? 'tercatat' : 'mandiri';
+    next.edu.ijazahTertinggi = 'SMA';
+    next.edu.ijazahList = ['SD', 'SMP', 'SMA'];
+    next.edu.statusAktif = 'lulus_sma';
+    next.edu.jenjangAktif = 'Lulus SMA';
+    next.edu.kelasAtauSemester = 12;
+    next.edu.nilaiRapor = 80;
+    next.edu.institusi = { id: `legacy_sma_${heirCityId}`, name: `SMA Negeri 1 ${city.name}`, level: 'SMA', type: 'negeri', cityId: heirCityId };
+    next.stage = { bg: 'rumah_pagi', anim: 'idle', partnerId: null, caption: 'Babak Dewasa', collapsed: false };
+  } else if (heirAge >= 15) {
+    next.char.licenses.ktp = heirAge >= 17;
+    next.char.licenses.ktpYear = heirAge >= 17 ? prevDeathYear : null;
+    next.char.livingWithParents = hasLivingParent;
+    next.edu.ijazahTertinggi = 'SMP';
+    next.edu.ijazahList = ['SD', 'SMP'];
+    next.edu.statusAktif = 'aktif_sekolah';
+    next.edu.jenjangAktif = 'SMA';
+    next.edu.kelasAtauSemester = Math.min(12, Math.max(10, heirAge - 5));
+    next.edu.nilaiRapor = 78;
+    next.edu.institusi = { id: `legacy_sma_${heirCityId}`, name: `SMA Negeri 1 ${city.name}`, level: 'SMA', type: 'negeri', cityId: heirCityId };
+    next.stage = { bg: 'rumah_pagi', anim: 'idle', partnerId: livingSpouse ? livingSpouse.id : null, caption: 'Masa SMA', collapsed: false };
+  } else if (heirAge >= 12) {
+    next.char.livingWithParents = hasLivingParent;
+    next.edu.ijazahTertinggi = 'SD';
+    next.edu.ijazahList = ['SD'];
+    next.edu.statusAktif = 'aktif_sekolah';
+    next.edu.jenjangAktif = 'SMP';
+    next.edu.kelasAtauSemester = Math.min(9, Math.max(7, heirAge - 5));
+    next.edu.nilaiRapor = 78;
+    next.edu.institusi = { id: `legacy_smp_${heirCityId}`, name: `SMP Negeri 1 ${city.name}`, level: 'SMP', type: 'negeri', cityId: heirCityId };
+    next.stage = { bg: 'rumah_pagi', anim: 'idle', partnerId: livingSpouse ? livingSpouse.id : null, caption: 'Masa SMP', collapsed: false };
+  } else if (heirAge >= 6) {
+    next.char.livingWithParents = hasLivingParent;
+    next.edu.ijazahTertinggi = 'Belum Ada';
+    next.edu.ijazahList = [];
+    next.edu.statusAktif = 'aktif_sekolah';
+    next.edu.jenjangAktif = 'SD';
+    next.edu.kelasAtauSemester = Math.min(6, Math.max(1, heirAge - 5));
+    next.edu.nilaiRapor = 78;
+    next.edu.institusi = { id: `legacy_sd_${heirCityId}`, name: `SD Negeri 1 ${city.name}`, level: 'SD', type: 'negeri', cityId: heirCityId };
+    next.stage = { bg: 'rumah_pagi', anim: 'idle', partnerId: livingSpouse ? livingSpouse.id : null, caption: 'Masa SD', collapsed: false };
+  } else {
+    next.char.livingWithParents = hasLivingParent;
+    next.edu.statusAktif = heirAge >= 4 ? 'paud_tk' : 'belum_sekolah';
+    next.edu.jenjangAktif = heirAge >= 4 ? 'PAUD' : 'Belum Sekolah';
+    next.stage = { bg: 'kamar_bayi', anim: heirAge <= 2 ? 'baby' : 'idle', partnerId: livingSpouse ? livingSpouse.id : null, caption: 'Masa Kecil', collapsed: false };
+  }
+
+  // Catat jurnal pembuka generasi baru & rincian warisan
+  const lateRole = prevChar.gender === 'P' ? 'Ibuku' : 'Ayahku';
+  addLog(
+    next,
+    `Generasi ke-${nextGen} dimulai. Di usia ${heirAge} tahun, aku (${heirNpc.name}) melanjutkan kisah keluarga di ${city.name} setelah berpulangnya ${lateRole}, ${prevChar.name} (${prevChar.causeOfDeath || 'tutup usia'}).` +
+    (livingSpouse ? ` ${livingSpouse.gender === 'P' ? 'Ibuku' : 'Ayahku'}, ${livingSpouse.name}, masih setia mendampingi.` : '') +
+    (otherChildren.length ? ` Aku memiliki ${otherChildren.length} saudara kandung.` : ''),
+    { tone: 'good' }
+  );
+
+  if (willType === 'wakaf') {
+    addLog(
+      next,
+      `Sesuai Surat Wasiat (${willLabel}) dari ${prevChar.name}, seluruh harta peninggalan diwakafkan untuk Panti Asuhan dan kegiatan sosial.`,
+      { tone: 'normal' }
+    );
+  } else if (shareRatio <= 0) {
+    addLog(
+      next,
+      `Sesuai Surat Wasiat (${willLabel}) dari ${prevChar.name}, aku tidak tercantum sebagai penerima bagian harta warisan.`,
+      { tone: 'warn' }
+    );
+  } else {
+    const assetParts = [];
+    if (cashShare > 0) assetParts.push(`dana tunai ${rp(cashShare)}`);
+    if (inheritedProps.length > 0) assetParts.push(`${inheritedProps.length} properti (${inheritedProps.map((p) => p.name).join(', ')})`);
+    if (inheritedVehicles.length > 0) assetParts.push(`${inheritedVehicles.length} kendaraan (${inheritedVehicles.map((v) => v.name).join(', ')})`);
+    if (inheritedGold > 0) assetParts.push(`${inheritedGold} gram emas`);
+    if (inheritedBusinesses.length > 0) assetParts.push(`${inheritedBusinesses.length} bisnis aktif (${inheritedBusinesses.map((b) => b.name).join(', ')})`);
+    if (assetParts.length > 0) {
+      addLog(
+        next,
+        `Berdasarkan Surat Wasiat (${willLabel}) dari ${prevChar.name}, aku mewarisi: ${assetParts.join('; ')}.`,
+        { tone: 'good' }
+      );
+    } else {
+      addLog(
+        next,
+        `Berdasarkan Surat Wasiat (${willLabel}) dari ${prevChar.name}, tidak ada sisa harta bersih yang dibagikan namun perjuangan keluarga tetap kulanjutkan.`,
+        { tone: 'normal' }
+      );
+    }
+  }
+
+  ensureFitnessState(next);
+  return next;
+}
+
 export { createNewGame as createInitialState };
+
 

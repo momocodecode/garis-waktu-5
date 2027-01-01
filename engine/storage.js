@@ -4,6 +4,7 @@ import { getNameNickname } from '../data/names.js?v=v45';
 import { EKSKUL_CATALOG, LEGACY_EKSKUL_ID_MAP, getEkskulLevelMeta } from '../data/education-data.js?v=v45';
 import { getDefaultFamilyDynamicForStrata, getFamilyDynamicById } from '../data/family-dynamics-data.js?v=v45';
 import { migrateLegacyAvatar, avatarConfigToLegacy } from './avatar-v2-engine.js?v=v45';
+import { ensureMarketState } from './finance-engine.js?v=v45';
 
 const memFallback = {};
 
@@ -19,8 +20,19 @@ export const SafeStorage = {
   set(key, val) {
     try {
       window.localStorage.setItem(key, JSON.stringify(val));
-    } catch {
+      return { ok: true };
+    } catch (err) {
       memFallback[key] = val;
+      const isQuota = Boolean(
+        err && (
+          err.name === 'QuotaExceededError'
+          || err.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+          || err.code === 22
+          || err.code === 1014
+          || /quota/i.test(String(err.message || ''))
+        )
+      );
+      return { ok: false, reason: isQuota ? 'quota' : 'storage_error' };
     }
   },
   remove(key) {
@@ -49,9 +61,20 @@ export function loadSlot(slotKey) {
 }
 
 export function saveSlot(slotKey, state) {
-  if (!slotKey || !state) return;
+  if (!slotKey || !state) return { ok: false, reason: 'invalid' };
   state.meta.updatedAt = new Date().toISOString();
-  SafeStorage.set(slotKey, state);
+  const first = SafeStorage.set(slotKey, state);
+  if (first.ok) return first;
+  if (first.reason === 'quota' && Array.isArray(state.snapshots) && state.snapshots.length > 0) {
+    const trimmedState = { ...state, snapshots: [] };
+    const retry = SafeStorage.set(slotKey, trimmedState);
+    if (retry.ok) {
+      state.snapshots = [];
+      return { ok: true, trimmedSnapshots: true };
+    }
+    return retry;
+  }
+  return first;
 }
 
 export function deleteSlot(slotKey) {
@@ -289,6 +312,7 @@ export function migrateState(s) {
         entries: []
       };
     }
+    ensureMarketState(s, { migrateLegacySaham: true });
   }
   return s;
 }

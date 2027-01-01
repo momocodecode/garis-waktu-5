@@ -470,6 +470,89 @@ export const BUSINESS_CATALOG = [
   { id: 'pt_besar', name: 'Perusahaan Terbatas (PT)', modal: 280000000, monthlyNet: 44000000, staff: 15 }
 ];
 
+export const BUSINESS_LEVELS = ['UMKM', 'Bercabang', 'PT Menengah', 'Holding Group', 'Tbk (IPO)'];
+
+export const BUSINESS_STRATEGIES = [
+  {
+    id: 'margin',
+    label: 'Fokus Margin',
+    desc: 'Efisiensi operasional ketat: laba tahunan +15%, moral staf −2.',
+    profitMult: 1.15,
+    valGrowth: 1.04,
+    moraleDelta: -2,
+    repDelta: 1,
+    strikeRisk: 0.08
+  },
+  {
+    id: 'ekspansi',
+    label: 'Ekspansi Agresif',
+    desc: 'Promo & penetrasi pasar: valuasi +12%, reputasi +4, laba awal sedikit tertekan (95%), moral −4.',
+    profitMult: 0.95,
+    valGrowth: 1.12,
+    moraleDelta: -4,
+    repDelta: 4,
+    strikeRisk: 0.14
+  },
+  {
+    id: 'karyawan',
+    label: 'Jaga Karyawan',
+    desc: 'Bonus & budaya sehat: moral +8, reputasi +5, risiko mogok minim, laba stabil (96%).',
+    profitMult: 0.96,
+    valGrowth: 1.05,
+    moraleDelta: 8,
+    repDelta: 5,
+    strikeRisk: 0.02
+  }
+];
+
+export const BUSINESS_ANNUAL_EVENTS = [
+  {
+    id: 'akuisisi',
+    title: 'Tawaran Akuisisi Investor',
+    desc: 'Grup investor besar melirik kinerja usahamu dan mengajukan penawaran beli tunai di atas harga pasar (1,35x valuasi).',
+    choices: [
+      { id: 'accept', label: 'Terima Akuisisi (Jual Tunai 1,35x Valuasi)', hint: 'Cair dana besar · Bisnis berpindah tangan' },
+      { id: 'reject', label: 'Tolak & Pertahankan Kontrol', hint: '+6 Reputasi · Fokus bangun kerajaan bisnis sendiri' }
+    ]
+  },
+  {
+    id: 'viral_tiktok',
+    title: 'Usaha Viral di TikTok!',
+    desc: 'Konten pelanggan yang mengulas produkmu mendadak tembus jutaan tayangan. Antrean pesanan membludak drastis!',
+    choices: [
+      { id: 'push', label: 'Gencarkan Produksi & Live Promo', hint: '+35% Laba tahun ini · +8 Reputasi · −4 Moral staf' },
+      { id: 'steady', label: 'Jaga Kualitas & Batasi Kuota Harian', hint: '+15% Laba · +5 Reputasi · Moral tetap aman' }
+    ]
+  },
+  {
+    id: 'mogok_kerja',
+    title: 'Karyawan Ancam Mogok Kerja',
+    desc: 'Sebagian staf mengeluhkan beban lembur dan menuntut kenaikan insentif tahunan.',
+    choices: [
+      { id: 'bonus', label: 'Beri Bonus & Dialog Terbuka', hint: 'Bayar insentif dari kas usaha · +14 Moral · +4 Reputasi' },
+      { id: 'strict', label: 'Tegas Tolak & Potong Tunjangan', hint: 'Hemat kas · −15 Moral · −6 Reputasi · Omzet turun' }
+    ]
+  },
+  {
+    id: 'audit_pajak',
+    title: 'Pemeriksaan & Audit Pajak',
+    desc: 'Tim pemeriksa pajak melakukan audit kepatuhan pembukuan usahamu tahun ini.',
+    choices: [
+      { id: 'comply', label: 'Kooperatif & Bayar Koreksi Resmi', hint: 'Bayar koreksi ringan · +5 Reputasi · Bebas masalah hukum' },
+      { id: 'dodge', label: 'Pakai Celah Konsultan Nakal', hint: 'Risiko denda berat & −10 Integritas jika ketahuan' }
+    ]
+  },
+  {
+    id: 'mitra_curang',
+    title: 'Mitra Pemasok Curang',
+    desc: 'Tim operasional menemukan indikasi penggelapan stok bahan baku oleh pemasok lama.',
+    choices: [
+      { id: 'sue', label: 'Ganti Vendor & Proses Hukum', hint: 'Biaya hukum ringan · +5 Reputasi · Laba kembali sehat' },
+      { id: 'quiet', label: 'Putus Kontrak Diam-Diam', hint: 'Rugi sebagian kas usaha · Cepat selesai tanpa ribut' }
+    ]
+  }
+];
+
 export const PROMO_QUIZ_BANK = {
   korporat: [
     { q: 'Saat proyek tim mundur dari tenggat karena miskomunikasi antar divisi, langkah manajerial terbaik adalah...', opts: ['Menyalahkan divisi lain di grup', 'Menyusun ulang prioritas dan menyamakan jalur koordinasi', 'Menunda laporan sampai masalah hilang', 'Mengundurkan diri dari proyek'], a: 1 },
@@ -549,8 +632,21 @@ export const VEHICLES = [
 ];
 
 export const PROPERTIES = [
-  { id: 'rumah_kpr', name: 'Rumah Subsidi / KPR', price: 210000000, dp: 35000000, monthlyRent: 0, upkeep: 2400000 },
-  { id: 'rumah_kota', name: 'Rumah Tapak Kota', price: 650000000, dp: 130000000, monthlyRent: 0, upkeep: 6000000 },
-  { id: 'kos_4pintu', name: 'Kontrakan / Kos 4 Pintu', price: 480000000, dp: 110000000, monthlyRent: 3400000, upkeep: 4200000 },
-  { id: 'tanah_desa', name: 'Tanah Lahan Luas Desa', price: 180000000, dp: 180000000, monthlyRent: 0, upkeep: 600000, isLand: true }
+  // 1. Hunian
+  { id: 'rumah_kpr', name: 'Rumah Subsidi / KPR', segment: 'hunian', price: 210000000, dp: 35000000, monthlyRent: 1100000, upkeep: 2400000 },
+  { id: 'apartemen_studio', name: 'Apartemen Studio Kota', segment: 'hunian', price: 420000000, dp: 85000000, monthlyRent: 2800000, upkeep: 4800000 },
+  { id: 'rumah_kota', name: 'Rumah Tapak Kota', segment: 'hunian', price: 650000000, dp: 130000000, monthlyRent: 3800000, upkeep: 6000000 },
+  { id: 'vila_bali', name: 'Vila Pribadi Bali / Puncak', segment: 'hunian', price: 4800000000, dp: 1100000000, monthlyRent: 38000000, upkeep: 45000000 },
+  { id: 'penthouse_jakarta', name: 'Penthouse Jakarta SCBD', segment: 'hunian', price: 9500000000, dp: 2200000000, monthlyRent: 72000000, upkeep: 85000000 },
+  // 2. Komersial / Sewa
+  { id: 'kos_4pintu', name: 'Kontrakan / Kos 4 Pintu', segment: 'komersial', price: 480000000, dp: 110000000, monthlyRent: 3600000, upkeep: 4200000 },
+  { id: 'kos_eksklusif', name: 'Kos Eksklusif 12 Pintu', segment: 'komersial', price: 2200000000, dp: 480000000, monthlyRent: 19500000, upkeep: 22000000 },
+  { id: 'ruko_strategis', name: 'Ruko 2 Lantai Pinggir Jalan', segment: 'komersial', price: 1350000000, dp: 300000000, monthlyRent: 9500000, upkeep: 11000000 },
+  // 3. Lahan Produktif (Farm Market Lokal)
+  { id: 'tanah_desa', name: 'Tanah Lahan Luas Desa', segment: 'lahan_produktif', price: 180000000, dp: 180000000, monthlyRent: 0, upkeep: 600000, isLand: true },
+  { id: 'sawah_produktif', name: 'Sawah Irigasi Produktif (2 Ha)', segment: 'lahan_produktif', price: 240000000, dp: 240000000, monthlyRent: 3200000, upkeep: 1800000, isProductiveLand: true, harvestLabel: 'Panen Padi' },
+  { id: 'kebun_sawit', name: 'Kebun Kelapa Sawit (5 Ha)', segment: 'lahan_produktif', price: 680000000, dp: 220000000, monthlyRent: 9500000, upkeep: 5400000, isProductiveLand: true, harvestLabel: 'Panen Sawit' },
+  { id: 'tambak_udang', name: 'Tambak Udang Vaname Modern', segment: 'lahan_produktif', price: 520000000, dp: 180000000, monthlyRent: 8200000, upkeep: 6200000, isProductiveLand: true, harvestLabel: 'Panen Udang' },
+  // 4. Properti Khusus Angker
+  { id: 'rumah_tua_angker', name: 'Rumah Tua Harga Miring (Angker)', segment: 'angker', price: 160000000, dp: 160000000, monthlyRent: 2600000, upkeep: 2200000, haunted: true }
 ];

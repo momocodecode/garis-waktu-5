@@ -1,6 +1,6 @@
 import {
   CAREER_SECTORS, ADULT_JOBS, STATE_TRACKS, TEEN_JOBS,
-  FREELANCE_GIGS, BUSINESS_CATALOG, CERTIFICATIONS
+  FREELANCE_GIGS, BUSINESS_CATALOG, CERTIFICATIONS, BUSINESS_STRATEGIES
 } from '../../data/career-assets-data.js?v=v45';
 import {
   ABROAD_SECTORS, ABROAD_JOBS, getAbroadEconomyProfile, getAbroadVisaLabel, checkAbroadLanguageReq
@@ -16,7 +16,8 @@ import { currentYear } from '../../engine/rules.js?v=v45';
 import {
   getCareerStatusLabel, initiateJobApplication, applyPartTimeJob, quitPartTimeJob,
   initiatePromotion, workAction, takeCertification, enterH1bLottery,
-  openBusiness, withdrawBusinessCash, injectBusinessCapital, closeBusiness,
+  openBusiness, withdrawBusinessDividend, injectBusinessCapital, closeBusiness,
+  ensureBusinessFields, openBusinessBranch, setBusinessStrategy, mergeIntoHoldingGroup, launchBusinessIpo,
   evaluateJobAcademicEligibility
 } from '../../engine/career-assets-engine.js?v=v45';
 import {
@@ -25,6 +26,7 @@ import {
 import { drawPixelAvatar } from '../pixel-avatar.js?v=v45';
 import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
 import { iconFor, pxIcon } from '../pixel-icons.js?v=v45';
+import { esc } from '../ui-config.js?v=v45';
 import { renderWorkDashboard } from '../work-dashboard.js?v=v45';
 import { ensureWorkProgressionState } from '../../engine/work-events-engine.js?v=v45';
 
@@ -557,20 +559,92 @@ export function renderCareerPanel(el, state, ctx) {
   else if (ctx.jobSub === 'umkm') {
     const hasBizDeg = hasMajorInHistory(state, BUSINESS_DEGREE_BONUSES.majors, { minRank: 4 });
     const hasBizS2 = hasDegreeLevel(state, 'S2') && hasMajorInHistory(state, ['manajemen', 'ekonomi', 'akuntansi', 'agribisnis'], { minRank: 5 });
+    const bizList = Array.isArray(c.businesses) ? c.businesses : [];
+    bizList.forEach((bz) => ensureBusinessFields(bz, year));
+    const minHoldVal = eraCost(200000000, year);
+    const eligibleHolding = bizList.filter((b) => !b.ipoListed && (b.branches >= 2 || b.level !== 'UMKM' || b.valuation >= minHoldVal));
+    const holdingFee = eraCost(45000000, year);
+    const minIpoVal = eraCost(450000000, year);
+
     body.innerHTML = `
-      ${c.businesses?.length ? `
-        <div class="section-bar" style="margin-top:0;"><span class="section-title">Usaha Aktif</span></div>
-        <div class="menu-list">
-          ${c.businesses.map((bz) => `
-            <div class="panel-card" style="margin:0;">
-              <div><strong>${bz.name}</strong><div style="font-size:11.5px;color:var(--mint);">Saldo: ${rp(bz.cashBox)} · ${bz.staff || 1} Karyawan</div></div>
-              <div class="seg-row" style="margin-top:8px;">
-                <button class="btn-sec" data-wdbiz="${bz.id}">Tarik Kas</button>
-                <button class="btn-sec" data-injbiz="${bz.id}">+ Modal</button>
-                <button class="btn-danger" data-clsbiz="${bz.id}">Tutup</button>
-              </div>
+      ${bizList.length ? `
+        <div class="section-bar" style="margin-top:0;">
+          <span class="section-title">Dashboard Bisnis (${bizList.length})</span>
+          <span class="tag-pill">UMKM → Holding → IPO</span>
+        </div>
+        ${eligibleHolding.length >= 2 ? `
+          <div class="panel-card biz-holding-banner">
+            <div style="font-size:12px;font-weight:800;margin-bottom:3px;">${pxIcon('crown', 14)} Siap Membentuk Holding Group!</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">
+              Gabungkan ${eligibleHolding.length} bisnis matangmu menjadi satu Holding Group (+15% sinergi laba, valuasi melonjak & siap IPO). Biaya akta ${rp(holdingFee)}.
             </div>
-          `).join('')}
+            <button type="button" class="btn-primary" id="btn-merge-holding" style="width:100%;">Gabungkan ke Holding Group (${rp(holdingFee)})</button>
+          </div>
+        ` : ''}
+        <div class="menu-list">
+          ${bizList.map((bz) => {
+            const branchCost = Math.max(eraCost(25000000, year), Math.round(eraCost(32000000, year) * (1 + ((bz.branches || 1) - 1) * 0.22)));
+            const canIpo = !bz.ipoListed && (bz.level === 'PT Menengah' || bz.level === 'Holding Group' || (bz.branches || 1) >= 3 || (bz.valuation || 0) >= minIpoVal);
+            const estIpoCash = Math.round((bz.valuation || 0) * 0.25);
+            const lvlTone = bz.ipoListed ? 'mint' : bz.isHolding ? 'cyan' : bz.level === 'PT Menengah' ? 'amber' : '';
+            return `
+              <div class="panel-card biz-dash-card">
+                <div class="biz-dash-head">
+                  <div style="min-width:0;">
+                    <div class="biz-dash-name">${esc(bz.name)}</div>
+                    <div class="biz-dash-badges">
+                      <span class="tag-pill ${lvlTone}">${esc(bz.level)}</span>
+                      <span class="tag-pill">Sahammu ${Math.round(bz.shareOwnedPct ?? 100)}%</span>
+                      ${bz.ipoListed && bz.ipoCode ? `<span class="tag-pill mint">IDX: ${esc(bz.ipoCode)}</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                ${bz.isHolding && bz.subsidiaries?.length ? `<div class="biz-sub-note">Anak usaha: ${esc(bz.subsidiaries.join(', '))}</div>` : ''}
+                <div class="biz-kpi-grid">
+                  <div class="biz-kpi-cell">
+                    <span class="biz-kpi-lbl">Valuasi</span>
+                    <strong class="biz-kpi-val">${rp(bz.valuation || 0)}</strong>
+                  </div>
+                  <div class="biz-kpi-cell">
+                    <span class="biz-kpi-lbl">Laba / Th</span>
+                    <strong class="biz-kpi-val" style="color:${(bz.lastAnnualProfit || 0) >= 0 ? 'var(--mint)' : 'var(--danger)'};">${rp(bz.lastAnnualProfit || 0)}</strong>
+                  </div>
+                  <div class="biz-kpi-cell">
+                    <span class="biz-kpi-lbl">Cabang &amp; Staf</span>
+                    <strong class="biz-kpi-val">${bz.branches || 1} cbg · ${bz.staff || 1} staf</strong>
+                  </div>
+                  <div class="biz-kpi-cell">
+                    <span class="biz-kpi-lbl">Reputasi</span>
+                    <strong class="biz-kpi-val">${bz.reputation ?? 55}% <small>(Moral ${bz.morale ?? 72}%)</small></strong>
+                  </div>
+                </div>
+
+                <div class="biz-cash-strip">
+                  <span>Kas / Laba Ditahan</span>
+                  <strong style="color:var(--mint);">${rp(bz.cashBox || 0)}</strong>
+                </div>
+
+                <div class="biz-strat-block">
+                  <div class="biz-strat-lbl">Strategi Tahun Ini</div>
+                  <div class="biz-strat-row">
+                    ${BUSINESS_STRATEGIES.map((st) => `
+                      <button type="button" class="biz-strat-btn ${bz.strategy === st.id ? 'active' : ''}" data-biz-strat="${bz.id}" data-strat-id="${st.id}">${esc(st.label)}</button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="biz-actions-grid">
+                  <button type="button" class="btn-sec" data-branchbiz="${bz.id}" data-cost="${branchCost}">Buka Cabang (${rp(branchCost)})</button>
+                  <button type="button" class="btn-sec" data-wdbiz="${bz.id}" ${(bz.cashBox || 0) <= 0 ? 'disabled' : ''}>Tarik Dividen</button>
+                  <button type="button" class="btn-sec" data-injbiz="${bz.id}">+ Modal (${rp(eraCost(5000000, year))})</button>
+                  ${bz.ipoListed && bz.ipoCode
+                    ? `<button type="button" class="btn-primary" data-view-ipo="${esc(bz.ipoCode)}">Saham ${esc(bz.ipoCode)} di IDX →</button>`
+                    : `<button type="button" class="${canIpo ? 'btn-primary' : 'btn-sec'}" data-ipobiz="${bz.id}" data-ipo-est="${estIpoCash}" ${canIpo ? '' : 'title="Butuh PT Menengah / Holding / 3+ cabang"'}>Ajukan IPO ke Bursa</button>`}
+                  <button type="button" class="btn-danger" data-clsbiz="${bz.id}">Tutup</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       ` : ''}
       <div class="section-bar"><span class="section-title">Buka Usaha Baru</span></div>
@@ -587,12 +661,48 @@ export function renderCareerPanel(el, state, ctx) {
             <span class="tag-pill">${rp(eraCost(bz.modal, year))}</span>
           </button>`).join('')}
       </div>`;
+
+    body.querySelector('#btn-merge-holding')?.addEventListener('click', () => {
+      ctx.confirmAction({
+        category: 'HOLDING GROUP', ico: 'crown', title: 'Gabungkan ke Holding Group',
+        prompt: `Gabungkan ${eligibleHolding.length} bisnis matang ke dalam 1 Holding Group dengan biaya akta ${rp(holdingFee)}? Laba sinergi naik +15% dan valuasi melonjak.`,
+        cost: 0, cta: 'Bentuk Holding',
+        onConfirm: () => mergeIntoHoldingGroup(state)
+      });
+    });
+    body.querySelectorAll('[data-biz-strat]').forEach((b) => b.addEventListener('click', () => {
+      const res = setBusinessStrategy(state, b.dataset.bizStrat, b.dataset.stratId);
+      ctx.showActionOutcome(res);
+    }));
+    body.querySelectorAll('[data-branchbiz]').forEach((b) => b.addEventListener('click', () => {
+      const bz = bizList.find((x) => x.id === b.dataset.branchbiz);
+      ctx.confirmAction({
+        category: 'EKSPANSI CABANG', ico: 'shop', title: `Buka Cabang ${bz?.name || ''}`,
+        prompt: `Buka cabang ke-${(bz?.branches || 1) + 1} dengan biaya ${rp(Number(b.dataset.cost || 0))}? Omzet bulanan naik +28% dan reputasi meningkat.`,
+        cost: 0, cta: 'Buka Cabang',
+        onConfirm: () => openBusinessBranch(state, b.dataset.branchbiz)
+      });
+    }));
+    body.querySelectorAll('[data-ipobiz]').forEach((b) => b.addEventListener('click', () => {
+      const bz = bizList.find((x) => x.id === b.dataset.ipobiz);
+      const est = Number(b.dataset.ipoEst || 0);
+      ctx.confirmAction({
+        category: 'IPO BURSA IDX', ico: 'chart', title: `Ajukan IPO: ${bz?.name || ''}`,
+        prompt: `Lepas 25% saham ke publik untuk dana segar estimasi ${rp(est)}! Sisa 75% saham perusahaanmu akan muncul langsung di portofolio Bursa IDX.`,
+        cost: 0, cta: 'Resmikan IPO (25%)',
+        onConfirm: () => launchBusinessIpo(state, b.dataset.ipobiz, 25)
+      });
+    }));
+    body.querySelectorAll('[data-view-ipo]').forEach((b) => b.addEventListener('click', () => {
+      ctx.openModal({ type: 'investments_modal', _invTab: 'saham', _selStock: b.dataset.viewIpo });
+    }));
     body.querySelectorAll('[data-openbiz]').forEach((b) => b.addEventListener('click', () => {
       const bz = BUSINESS_CATALOG.find((x) => x.id === b.dataset.openbiz);
       ctx.confirmAction({ category: 'WIRAUSAHA', ico: 'shop', title: bz.name, prompt: `Buka ${bz.name} (${bz.staff} karyawan) · Modal ${rp(eraCost(bz.modal, year))}.`, cost: 0, cta: 'Buka Usaha', onConfirm: () => openBusiness(state, bz.id) });
     }));
     body.querySelectorAll('[data-wdbiz]').forEach((b) => b.addEventListener('click', () => {
-      ctx.confirmAction({ category: 'WIRAUSAHA', ico: 'cash', title: 'Tarik Kas Usaha', prompt: 'Tarik seluruh saldo usaha ke kas pribadi?', cost: 0, cta: 'Tarik Kas', onConfirm: () => withdrawBusinessCash(state, b.dataset.wdbiz) });
+      const res = withdrawBusinessDividend(state, b.dataset.wdbiz);
+      ctx.showActionOutcome(res);
     }));
     body.querySelectorAll('[data-injbiz]').forEach((b) => b.addEventListener('click', () => {
       ctx.confirmAction({ category: 'WIRAUSAHA', ico: 'chart', title: 'Tambah Modal', prompt: `Suntikkan modal ${rp(eraCost(5000000, year))}?`, cost: 0, cta: 'Tambah Modal', onConfirm: () => injectBusinessCapital(state, b.dataset.injbiz) });

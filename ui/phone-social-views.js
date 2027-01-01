@@ -6,6 +6,7 @@ import {
   getMedsosSummary,
   getOwnedPhonesList,
   getPhoneNotesSummary,
+  getMarketNewsForPhone,
   setActivePhone,
   setPhoneWallpaper,
   setPhoneSkipLockscreen,
@@ -171,6 +172,8 @@ export function renderPhoneSocialOrUtilityView({
     const displayFeed = activeTab === 'profile' ? xFeed : allFeed;
     const postsLeft = postsLeftFor(state, 'x');
     const endorseLeft = endorseLeftFor(state);
+    const mktFeed = getMarketNewsForPhone(state);
+    const marketNews = mktFeed.news || [];
 
     const gateHtml = socialLockedGateHtml({
       title: 'Twt (X)',
@@ -229,6 +232,24 @@ export function renderPhoneSocialOrUtilityView({
           }).join('')}
         </div>
       </div>
+
+      ${activeTab === 'home' && marketNews.length > 0 ? `
+        <div class="phone-section-title">Sinyal Berita Ekonomi &amp; Pasar</div>
+        <div class="phone-list">
+          ${marketNews.map((item) => `
+            <article class="twt-post-card phone-market-card">
+              <div class="twt-post-head">
+                <strong>${esc(item.source || '@EkonomiNusantara')}</strong>
+                <span class="phone-mkt-badge ${item.direction === 'up' ? 'is-bull' : 'is-bear'}">${item.direction === 'up' ? 'Sinyal Positif' : 'Waspada'}</span>
+              </div>
+              <p class="twt-post-text">${esc(item.headline)}</p>
+              <div class="twt-post-stats">
+                <span>Rumor pasar untuk tahun depan (~70% akurasi)</span>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      ` : ''}
 
       <div class="phone-section-title">${activeTab === 'profile' ? 'Cuitan Kamu' : 'Linimasa Terbaru'}</div>
       ${displayFeed.length === 0 ? `
@@ -518,6 +539,21 @@ export function renderPhoneSocialOrUtilityView({
           `).join('')}
         </div>
       `}
+
+      ${Array.isArray(notes.marketNews) && notes.marketNews.length > 0 ? `
+        <div class="phone-section-title">Sinyal Pasar &amp; Ekonomi</div>
+        <div class="phone-list">
+          ${notes.marketNews.map((mn) => `
+            <div class="phone-card phone-market-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <div class="phone-item-title">${esc(mn.source || '@EkonomiNusantara')}</div>
+                <span class="phone-mkt-badge ${mn.direction === 'up' ? 'is-bull' : 'is-bear'}">${mn.direction === 'up' ? 'Positif' : 'Waspada'}</span>
+              </div>
+              <p class="phone-card-sub" style="margin-top:4px;">${esc(mn.headline)}</p>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
 
       <div class="phone-section-title">Catatan Umur ${notes.age} th</div>
       ${notes.entries.length === 0 ? `

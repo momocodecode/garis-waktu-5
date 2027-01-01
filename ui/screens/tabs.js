@@ -20,7 +20,7 @@ import {
 } from '../../engine/education-engine.js?v=v45';
 import { getEffectiveDegreeHistory } from '../../data/degree-career-rules.js?v=v45';
 import {
-  performBabyOrToddlerAction, spendTimeWithAll,
+  performBabyOrToddlerAction, spendTimeWithAll, gatherAndGreetFamily,
   isNpcInRelasi, canAskOutNpc, performRoleRelAction
 } from '../../engine/relationship-engine.js?v=v45';
 import { getYearsSinceContact } from '../../engine/systemic-logic.js?v=v45';
@@ -31,10 +31,33 @@ import { renderPostGradRoadmapHtml } from '../admission-form-modal.js?v=v45';
 import { drawPixelAvatar } from '../pixel-avatar.js?v=v45';
 import { pxIcon, iconFor } from '../pixel-icons.js?v=v45';
 import { getLifeStageInfo, classifyJournalMoment, renderMomentPolaroidHtml } from '../polaroid-portrait.js?v=v45';
+import { getOwnedLaptopInfo } from '../../engine/phone-engine.js?v=v45';
+import { isHighSocietyUnlocked } from '../../engine/underworld-engine.js?v=v45';
 import { esc } from '../ui-config.js?v=v45';
 
 function barColor(v) {
   return v <= 15 ? 'var(--stat-red)' : v <= 35 ? 'var(--stat-amber)' : 'var(--stat-green)';
+}
+
+export const JOURNAL_PHASES = [
+  { id: 'semua', label: 'Semua', minAge: -1, maxAge: 999 },
+  { id: 'balita', label: 'Balita', minAge: 0, maxAge: 5 },
+  { id: 'sekolah', label: 'Sekolah', minAge: 6, maxAge: 12 },
+  { id: 'remaja', label: 'Remaja', minAge: 13, maxAge: 17 },
+  { id: 'dewasa', label: 'Dewasa', minAge: 18, maxAge: 59 },
+  { id: 'lansia', label: 'Lansia', minAge: 60, maxAge: 999 }
+];
+
+export function filterJournalGroupsByPhase(groups = [], phaseId = 'semua') {
+  const list = Array.isArray(groups) ? groups : [];
+  if (!phaseId || phaseId === 'semua') return list;
+  const phase = JOURNAL_PHASES.find((p) => p.id === phaseId);
+  if (!phase) return list;
+  return list.filter((g) => {
+    const rawAge = Number.isFinite(g?.age) ? g.age : parseInt(String(g?.ageKey ?? ''), 10);
+    if (!Number.isFinite(rawAge)) return false;
+    return rawAge >= phase.minAge && rawAge <= phase.maxAge;
+  });
 }
 
 // ===== 1. JURNAL (ALBUM KENANGAN — HALAMAN BUKU TULIS UTAMA) =====
@@ -42,8 +65,14 @@ export function renderJournalTab(el, state, ctx) {
   const year = currentYear(state);
   const season = getSeason(year, state.char.ageMonths, state.char.religion);
   const stageInfo = getLifeStageInfo(state);
-  const groups = state.journal || [];
+  const allGroups = state.journal || [];
+  const activePhase = JOURNAL_PHASES.some((p) => p.id === ctx.journalPhase) ? ctx.journalPhase : 'semua';
+  const groups = filterJournalGroupsByPhase(allGroups, activePhase);
   const lastIdx = groups.length - 1;
+  const unlockNotice = state.meta?.lastUnlockNotice && state.meta.lastUnlockNotice.age === state.char.age
+    && ctx._dismissedUnlockAge !== state.char.age
+    ? state.meta.lastUnlockNotice
+    : null;
 
   el.innerHTML = `
     <div class="notebook-sheet">
@@ -52,9 +81,26 @@ export function renderJournalTab(el, state, ctx) {
         <div class="notebook-head-meta">${season}</div>
       </div>
 
-      ${groups.map((g, gi) => {
-        const isLatest = gi === lastIdx;
-        const ageNum = parseInt(String(g.ageKey), 10);
+      ${unlockNotice ? `
+        <div class="unlock-notice-banner" role="status">
+          <span class="unlock-notice-txt">${pxIcon('spark', 13)} <strong>${esc(unlockNotice.title)}:</strong> ${esc(unlockNotice.summary.replace(/^Fitur Baru Terbuka:\s*/i, ''))}</span>
+          <button type="button" class="unlock-notice-x" id="btn-dismiss-unlock" aria-label="Tutup">×</button>
+        </div>
+      ` : ''}
+
+      <div class="journal-phase-bar" role="tablist" aria-label="Filter Babak Hidup">
+        ${JOURNAL_PHASES.map((p) => {
+          const count = p.id === 'semua' ? allGroups.length : filterJournalGroupsByPhase(allGroups, p.id).length;
+          const isActive = activePhase === p.id;
+          return `<button type="button" class="journal-phase-pill ${isActive ? 'active' : ''}" data-jphase="${p.id}" role="tab" aria-selected="${isActive ? 'true' : 'false'}">${p.label}${count > 0 && p.id !== 'semua' ? `<span class="jphase-cnt">${count}</span>` : ''}</button>`;
+        }).join('')}
+      </div>
+
+      ${groups.length === 0 ? `
+        <div class="journal-phase-empty">Belum ada catatan kenangan di babak <strong>${esc(JOURNAL_PHASES.find((p) => p.id === activePhase)?.label || '')}</strong>.</div>
+      ` : groups.map((g, gi) => {
+        const isLatest = gi === lastIdx && activePhase === 'semua';
+        const ageNum = Number.isFinite(g.age) ? g.age : parseInt(String(g.ageKey), 10);
         const ageTitle = Number.isFinite(ageNum) ? `Umur ${ageNum} Tahun` : `Umur ${g.ageKey}`;
         const momentStageKey = Number.isFinite(ageNum)
           ? (ageNum < 6 ? 'bayi' : ageNum < 12 ? 'sd' : ageNum < 15 ? 'smp' : ageNum < 18 ? 'sma' : ageNum >= 60 ? 'lansia' : 'dewasa')
@@ -86,6 +132,19 @@ export function renderJournalTab(el, state, ctx) {
     </div>
   `;
 
+  el.querySelector('#btn-dismiss-unlock')?.addEventListener('click', () => {
+    ctx._dismissedUnlockAge = state.char.age;
+    ctx.refresh();
+  });
+
+  el.querySelectorAll('[data-jphase]').forEach((b) => b.addEventListener('click', () => {
+    const nextPhase = b.dataset.jphase || 'semua';
+    if (ctx.journalPhase !== nextPhase) {
+      ctx.journalPhase = nextPhase;
+      ctx.refresh();
+    }
+  }));
+
   el.querySelectorAll('[data-orig-id]').forEach((b) => b.addEventListener('click', () => {
     ctx.openModal({
       type: 'causal_chain',
@@ -104,7 +163,12 @@ export function renderSchoolCareerTab(el, state, ctx) {
   const edu = state.edu;
   ensureSchoolSocial(state);
 
-  if (!ctx.karirMain) {
+  const allowedKarirTabs = ['sekolah'];
+  if (age >= 10) allowedKarirTabs.push('rencana');
+  if (age >= 6) allowedKarirTabs.push('keahlian', 'jadwal');
+  if (age >= 12) allowedKarirTabs.push('pekerjaan');
+
+  if (!ctx.karirMain || !allowedKarirTabs.includes(ctx.karirMain)) {
     ctx.karirMain = (age >= 18 && !['aktif_sekolah', 'aktif_kuliah'].includes(edu.statusAktif)) ? 'pekerjaan' : 'sekolah';
   }
   if (!ctx.scSub || ctx.scSub === 'waktu') ctx.scSub = 'studi';
@@ -112,10 +176,10 @@ export function renderSchoolCareerTab(el, state, ctx) {
   el.innerHTML = `
     <div class="seg-row seg-row-karir" style="margin-bottom:8px;">
       <button class="seg-btn ${ctx.karirMain === 'sekolah' ? 'active' : ''}" data-kmain="sekolah">${pxIcon('grad', 15)} Sekolah</button>
-      <button class="seg-btn ${ctx.karirMain === 'rencana' ? 'active' : ''}" data-kmain="rencana">${pxIcon('scroll', 15)} Rencana</button>
-      <button class="seg-btn ${ctx.karirMain === 'keahlian' ? 'active' : ''}" data-kmain="keahlian">${pxIcon('spark', 15)} Keahlian</button>
-      <button class="seg-btn ${ctx.karirMain === 'jadwal' ? 'active' : ''}" data-kmain="jadwal">${pxIcon('clock', 15)} Jadwal</button>
-      <button class="seg-btn ${ctx.karirMain === 'pekerjaan' ? 'active' : ''}" data-kmain="pekerjaan">${pxIcon('career', 15)} Pekerjaan</button>
+      ${age >= 10 ? `<button class="seg-btn ${ctx.karirMain === 'rencana' ? 'active' : ''}" data-kmain="rencana">${pxIcon('scroll', 15)} Rencana</button>` : ''}
+      ${age >= 6 ? `<button class="seg-btn ${ctx.karirMain === 'keahlian' ? 'active' : ''}" data-kmain="keahlian">${pxIcon('spark', 15)} Keahlian</button>` : ''}
+      ${age >= 6 ? `<button class="seg-btn ${ctx.karirMain === 'jadwal' ? 'active' : ''}" data-kmain="jadwal">${pxIcon('clock', 15)} Jadwal</button>` : ''}
+      ${age >= 12 ? `<button class="seg-btn ${ctx.karirMain === 'pekerjaan' ? 'active' : ''}" data-kmain="pekerjaan">${pxIcon('career', 15)} Pekerjaan</button>` : ''}
     </div>
     <div id="karir-panel-root"></div>
   `;
@@ -561,9 +625,25 @@ export function renderAssetsTab(el, state, ctx) {
 // ===== 4. RELASI =====
 export function renderRelTab(el, state, ctx) {
   const hasLivingParents = getParents(state).length > 0;
+  const coreFamGroups = new Set(['parents', 'step_parents', 'partner', 'children', 'step_children', 'siblings', 'step_siblings', 'grandparents', 'in_laws']);
+  const livingCoreFamCount = (state.npcs || []).filter((n) => n && n.alive && !n.abandoned && coreFamGroups.has(n.group)).length;
+  const familyGatherUsed = getQuotaCount(state.quotas?.act || {}, 'family_gather') >= 1;
+  const inJail = isInPrison(state);
   el.innerHTML = `
     ${renderFocusHintStripHtml(state, 'relasi')}
     <div class="menu-list" style="margin-bottom:8px;">
+      ${livingCoreFamCount > 0 ? `
+        <button class="menu-row rel-qol-row ${familyGatherUsed || inJail ? 'locked' : ''}" id="rel-family-gather" ${familyGatherUsed || inJail ? 'disabled' : ''}>
+          <div class="menu-left">
+            <span class="menu-ico">${pxIcon('heart', 16)}</span>
+            <div style="text-align:left;min-width:0;">
+              <div class="menu-label">Kumpul &amp; Sapa Semua Keluarga</div>
+              <div style="font-size:11px;color:var(--text-muted);">${livingCoreFamCount} anggota keluarga inti · 1 klik</div>
+            </div>
+          </div>
+          <span class="tag-pill ${familyGatherUsed ? '' : 'mint'}">${inJail ? 'Di Lapas' : familyGatherUsed ? 'Sudah th ini' : '1×/th'}</span>
+        </button>
+      ` : ''}
       <button class="menu-row" id="rel-tree">
         <div class="menu-left"><span class="menu-ico">${pxIcon('tree', 16)}</span><span class="menu-label">Silsilah Keluarga</span></div>
         <span class="chev">${pxIcon('chev', 12)}</span>
@@ -653,6 +733,9 @@ export function renderRelTab(el, state, ctx) {
   `;
 
   bindFocusHintLinks(el, ctx);
+  el.querySelector('#rel-family-gather')?.addEventListener('click', () => {
+    ctx.runAction(() => gatherAndGreetFamily(state));
+  });
   el.querySelector('#rel-tree')?.addEventListener('click', () => { ctx.openModal({ type: 'family_tree' }); });
   el.querySelector('#rel-living')?.addEventListener('click', () => { ctx.openModal({ type: 'living_choice' }); });
   el.querySelector('#rel-all')?.addEventListener('click', () => ctx.confirmAction({ category: 'RELASI', ribbonTone: 'mint', ico: 'rel', title: 'Habiskan Waktu Bersama Semua', prompt: 'Kumpul bersama kerabat dan teman terdekat hari ini?', cost: 0, cta: 'Kumpul Bersama', onConfirm: () => spendTimeWithAll(state) }));
@@ -684,6 +767,7 @@ export function renderActivitiesTab(el, state, ctx) {
     if (age < a.minAge) return `Min ${a.minAge} th`;
     if (a.requireFame && state.char.hidden.ketenaran < 20) return 'Belum Terkenal';
     if (a.requireRoyal && !state.char.isRoyal) return 'Khusus Trah';
+    if (a.requireElite && !isHighSocietyUnlocked(state)) return 'Khusus Elite';
     return null;
   };
 
@@ -703,8 +787,20 @@ export function renderActivitiesTab(el, state, ctx) {
   };
 
   const HIDDEN_FITNESS_DUPLICATES = new Set(['jogging', 'gym']);
-  const favActs = ACTIVITIES_32.filter((a) => !HIDDEN_FITNESS_DUPLICATES.has(a.id) && state.favorites.includes(a.id));
-  const filtered = ACTIVITIES_32.filter((a) => !HIDDEN_FITNESS_DUPLICATES.has(a.id) && (cat === 'semua' || a.cat === cat));
+  const ageEligibleActs = ACTIVITIES_32.filter((a) => !HIDDEN_FITNESS_DUPLICATES.has(a.id) && age >= (a.minAge || 0));
+  const visibleCats = ACTIVITY_CATEGORIES.filter((c) => c.id === 'semua' || ageEligibleActs.some((a) => a.cat === c.id));
+  const effectiveCat = visibleCats.some((c) => c.id === cat) ? cat : 'semua';
+  const favActs = ageEligibleActs.filter((a) => state.favorites.includes(a.id));
+  const filtered = ageEligibleActs.filter((a) => effectiveCat === 'semua' || a.cat === effectiveCat);
+  const nextUnlockHint = age < 6
+    ? 'Usia 6+ buka Sekolah, Jadwal & Hobi'
+    : age < 10
+      ? 'Usia 10+ buka HP & ChatAja'
+      : age < 13
+        ? 'Usia 13+ buka Medsos & Asmara'
+        : age < 18
+          ? 'Usia 18+ buka Karier Dewasa, Investasi & Bisnis'
+          : '';
 
   el.innerHTML = `
     ${imprisoned ? `
@@ -732,6 +828,24 @@ export function renderActivitiesTab(el, state, ctx) {
       </div>
     ` : ''}
     ${renderFocusHintStripHtml(state, 'aktivitas')}
+    ${(() => {
+      const lpOwn = !imprisoned ? getOwnedLaptopInfo(state) : { owned: false };
+      if (!lpOwn.owned) return '';
+      return `
+        <div class="menu-list" style="margin-bottom:10px;">
+          <button type="button" class="menu-row laptop-quick-row" id="btn-act-open-laptop">
+            <div class="menu-left">
+              <span class="menu-ico" style="font-size:17px;">💻</span>
+              <div>
+                <div class="menu-label">Buka Laptop (${esc(lpOwn.deviceName)})</div>
+                <div style="font-size:11px;color:var(--text-muted);">Email, Terminal Saham, Freelance, Cold Wallet, &amp; Minefield</div>
+              </div>
+            </div>
+            <span class="chev">${pxIcon('chev', 12)}</span>
+          </button>
+        </div>
+      `;
+    })()}
     ${!imprisoned && age < 6 ? `
       <div class="section-bar" style="margin-top:0;">
         <span class="section-title">${age < 3 ? 'Aksi Bayi' : 'Aksi Balita'}</span>
@@ -751,10 +865,13 @@ export function renderActivitiesTab(el, state, ctx) {
       <div class="menu-list">${favActs.map(renderActRow).join('')}</div>
     ` : ''}
 
-    <div class="section-bar"><span class="section-title">${imprisoned ? 'Layanan Dasar di Lapas' : 'Semua Aktivitas'}</span>${!imprisoned ? '<span class="tag-pill">Tekan lama: favorit</span>' : ''}</div>
-    ${!imprisoned ? `
+    <div class="section-bar">
+      <span class="section-title">${imprisoned ? 'Layanan Dasar di Lapas' : age < 6 ? 'Aktivitas Dasar' : 'Semua Aktivitas'}</span>
+      ${!imprisoned ? `<span class="tag-pill">${nextUnlockHint || 'Tekan lama: favorit'}</span>` : ''}
+    </div>
+    ${!imprisoned && visibleCats.length > 2 ? `
       <div class="chip-row">
-        ${ACTIVITY_CATEGORIES.map((c) => `<button class="chip-btn ${cat === c.id ? 'active' : ''}" data-acat="${c.id}">${c.label}</button>`).join('')}
+        ${visibleCats.map((c) => `<button class="chip-btn ${effectiveCat === c.id ? 'active' : ''}" data-acat="${c.id}">${c.label}</button>`).join('')}
       </div>
     ` : ''}
     <div class="menu-list">
@@ -763,6 +880,9 @@ export function renderActivitiesTab(el, state, ctx) {
   `;
 
   bindFocusHintLinks(el, ctx);
+  el.querySelector('#btn-act-open-laptop')?.addEventListener('click', () => {
+    ctx.openModal({ type: 'laptop_desktop' });
+  });
   el.querySelectorAll('[data-prison-act]').forEach((b) => b.addEventListener('click', () => {
     const pa = PRISON_ACTIONS.find((x) => x.id === b.dataset.prisonAct);
     if (!pa) return;
@@ -870,6 +990,9 @@ export function renderActivitiesTab(el, state, ctx) {
       }
       if (row.dataset.locked === '1') return;
       if (aid === 'fitness' || aid === 'jogging' || aid === 'gym') { ctx.openModal({ type: 'fitness_hub' }); return; }
+      if (aid === 'crime') { ctx.openModal({ type: 'underworld_dashboard' }); return; }
+      if (aid === 'royalty') { ctx.openModal({ type: 'keraton_dashboard' }); return; }
+      if (aid === 'high_society') { ctx.openModal({ type: 'elite_dashboard' }); return; }
       ctx.openModal({ type: 'activity_options', actId: aid });
     });
   });

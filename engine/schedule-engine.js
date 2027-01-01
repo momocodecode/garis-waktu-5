@@ -378,15 +378,91 @@ export function setScheduleHours(state, actId, hours, kursusTarget = null) {
   return { ok: true, msg: 'Jadwal mingguan disimpan.' };
 }
 
-export function autoArrangeSchedule(state) {
+export const SCHEDULE_PRESETS = [
+  { id: 'akademik', label: 'Fokus Akademik', desc: 'Prioritas belajar/les & tidur cukup (56j)' },
+  { id: 'seimbang', label: 'Seimbang', desc: 'Aman dari burnout, sosial & sehat terjaga' },
+  { id: 'hustler', label: 'Mode Hustler', desc: 'Produktivitas maksimal, risiko stres terukur' },
+  { id: 'pulihkan', label: 'Pulihkan Burnout', desc: 'Tidur penuh (70j), olahraga & hiburan' }
+];
+
+export function applySchedulePreset(state, presetId = 'seimbang') {
   const ws = ensureWeeklySchedule(state);
   const ctx = getScheduleStatusContext(state);
   const hasLes = hasActiveScheduleGroup(state, 'les');
   const kursusTargets = getActiveKursusTargets(state);
   const hasKursus = kursusTargets.length > 0;
+  const isStudent = ctx.status === 'siswa' || ctx.status === 'mahasiswa';
+  if (hasKursus && !ws.kursusTarget) ws.kursusTarget = kursusTargets[0].skillKey;
 
+  ws.kerja_sampingan = 0;
+
+  if (presetId === 'akademik') {
+    ws.tidur = 56;
+    ws.belajar_mandiri = isStudent ? 20 : 16;
+    ws.les = hasLes ? 8 : 0;
+    ws.ekskul = ctx.hasEkskul ? 5 : 0;
+    ws.kursus = hasKursus ? 4 : 0;
+    ws.keluarga = 7;
+    ws.teman = 5;
+    ws.ibadah = 5;
+    ws.olahraga = 5;
+    ws.hobi = 3;
+    let sum = getWeeklySummary(state);
+    const trim = ['hobi', 'teman', 'keluarga', 'ibadah', 'olahraga', 'kursus', 'ekskul', 'belajar_mandiri'];
+    let guard = 0;
+    while (sum.busyHours > SCHEDULE_CONSTANTS.BUSY_PADAT_MAX - 2 && guard < 60) {
+      for (const k of trim) {
+        if (sum.busyHours <= SCHEDULE_CONSTANTS.BUSY_PADAT_MAX - 2) break;
+        if (ws[k] > 0) { ws[k] -= 1; sum = getWeeklySummary(state); }
+      }
+      guard++;
+    }
+    return { ok: true, inline: true, presetId, label: 'Fokus Akademik', summary: getWeeklySummary(state) };
+  }
+
+  if (presetId === 'hustler') {
+    ws.tidur = 49;
+    ws.belajar_mandiri = isStudent ? 20 : 14;
+    ws.les = hasLes ? 12 : 0;
+    ws.ekskul = ctx.hasEkskul ? 8 : 0;
+    ws.kursus = hasKursus ? 12 : 0;
+    ws.keluarga = 4;
+    ws.teman = 3;
+    ws.ibadah = 3;
+    ws.olahraga = 4;
+    ws.hobi = 2;
+    ensureWeeklySchedule(state);
+    return { ok: true, inline: true, presetId, label: 'Mode Hustler', summary: getWeeklySummary(state) };
+  }
+
+  if (presetId === 'pulihkan') {
+    ws.tidur = 70;
+    ws.belajar_mandiri = 0;
+    ws.les = 0;
+    ws.ekskul = 0;
+    ws.kursus = 0;
+    ws.olahraga = 10;
+    ws.hobi = 10;
+    ws.ibadah = 8;
+    ws.keluarga = 7;
+    ws.teman = 7;
+    let sum = getWeeklySummary(state);
+    const trim = ['teman', 'keluarga', 'ibadah', 'hobi', 'olahraga'];
+    let guard = 0;
+    while (sum.busyHours > SCHEDULE_CONSTANTS.BUSY_NORMAL_MAX && guard < 50) {
+      for (const k of trim) {
+        if (sum.busyHours <= SCHEDULE_CONSTANTS.BUSY_NORMAL_MAX) break;
+        if (ws[k] > 0) { ws[k] -= 1; sum = getWeeklySummary(state); }
+      }
+      guard++;
+    }
+    ensureWeeklySchedule(state);
+    return { ok: true, inline: true, presetId, label: 'Pulihkan Burnout', summary: getWeeklySummary(state) };
+  }
+
+  // Default: 'seimbang'
   ws.tidur = 56;
-  ws.belajar_mandiri = (ctx.status === 'siswa' || ctx.status === 'mahasiswa') ? 10 : 0;
+  ws.belajar_mandiri = isStudent ? 10 : 0;
   ws.les = hasLes ? 4 : 0;
   ws.ekskul = ctx.hasEkskul ? 5 : 0;
   ws.keluarga = 7;
@@ -395,8 +471,6 @@ export function autoArrangeSchedule(state) {
   ws.olahraga = 5;
   ws.hobi = 5;
   ws.kursus = hasKursus ? 4 : 0;
-  ws.kerja_sampingan = 0;
-  if (hasKursus && !ws.kursusTarget) ws.kursusTarget = kursusTargets[0].skillKey;
 
   // Keep busyHours comfortably <= 80 (Normal)
   let sum = getWeeklySummary(state);
@@ -409,7 +483,11 @@ export function autoArrangeSchedule(state) {
     }
     guard++;
   }
-  return getWeeklySummary(state);
+  return { ok: true, inline: true, presetId: 'seimbang', label: 'Seimbang', summary: getWeeklySummary(state) };
+}
+
+export function autoArrangeSchedule(state) {
+  return applySchedulePreset(state, 'seimbang').summary;
 }
 
 // 2B.5 Hitung semua efek jadwal setiap klik +1 TH (TANPA memengaruhi uang!)

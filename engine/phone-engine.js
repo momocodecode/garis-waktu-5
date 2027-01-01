@@ -1,11 +1,13 @@
 // Engine Menu HP Modular & Ekosistem Era Modern (Kloter 3)
 import { getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
-import { clamp, getRng } from './rng.js?v=v45';
+import { clamp, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
-import { currentYear, isInPrison, applyStatDelta, getParents, getPartner, getNpcCallName, isFamilyKinshipNpc } from './rules.js?v=v45';
+import { currentYear, isInPrison, applyStatDelta, getParents, getPartner, getNpcCallName, isFamilyKinshipNpc, applyPrisonConsequences } from './rules.js?v=v45';
 import {
-  ensureFinanceState, addIncome, spendMoney, recordBankTx, isLivingWithParents
+  ensureFinanceState, addIncome, spendMoney, recordBankTx, isLivingWithParents,
+  ensureMarketState, getMarketPortfolioSummary
 } from './finance-engine.js?v=v45';
+import { MARKET_NEWS_TEMPLATES } from '../data/finance-data.js?v=v45';
 import {
   ensureCreditState, canApproveOfficialCredit, createInstallmentLoan, payLoanInstallment
 } from './credit-pinjol-engine.js?v=v45';
@@ -22,7 +24,7 @@ import {
 import {
   PHONE_APPS, FOOD_DELIVERY_MENU, RIDE_OPTIONS, ONLINE_SHOP_CATALOG, CHAT_TEMPLATES,
   PHONE_WALLPAPERS, CARRIER_POOL, SOCIAL_CAPTIONS, SOCIAL_COMMENT_POOLS, TWT_POST_STYLES,
-  getOnlineShopCatalogForYear
+  getOnlineShopCatalogForYear, LAPTOP_FREELANCE_PROJECTS, LAPTOP_DARKWEB_OPS
 } from '../data/phone-apps-data.js?v=v45';
 import {
   ELECTRONICS_PHONES, LEGACY_PHONE_ALIASES,
@@ -368,7 +370,7 @@ function recoverGhostPhoneFromLedger(state) {
   const { matched, amount } = found;
   if (!Array.isArray(state.finance.possessions)) state.finance.possessions = [];
   state.finance.possessions.push({
-    id: `pos_rec_hp_${Date.now()}`,
+    id: makeUniqueId('pos_rec_hp'),
     itemId: matched.id,
     name: matched.name,
     brand: matched.brand,
@@ -413,7 +415,7 @@ export function pushPhoneNotification(state, { appId = 'notes', modalType = 'pho
   const p = ensurePhoneState(state);
   if (!p || !title) return null;
   const item = {
-    id: `notif_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+    id: makeUniqueId('notif'),
     appId,
     modalType,
     title: String(title),
@@ -536,7 +538,42 @@ export function getPhoneNotesSummary(state) {
     agenda.push({ label: 'BPJS Kesehatan', detail: `Status menunggak (${rp(c.bpjsArrears || 0)}).` });
   }
 
-  return { age, season, entries, bills, agenda };
+  const mktInfo = getMarketNewsForPhone(state);
+  return { age, season, entries, bills, agenda, marketNews: mktInfo.news, cryptoSentiment: mktInfo.cryptoSentiment };
+}
+
+export function getMarketNewsForPhone(state) {
+  const m = ensureMarketState(state);
+  const year = currentYear(state);
+  if (!Array.isArray(m.marketNews) || m.marketNews.length === 0) {
+    const rng = getRng(state);
+    const stockPool = MARKET_NEWS_TEMPLATES.filter((t) => t.targetType === 'stock_sector');
+    const cryptoPool = MARKET_NEWS_TEMPLATES.filter((t) => t.targetType !== 'stock_sector');
+    const picked = [];
+    if (stockPool.length) picked.push(rng.pick(stockPool));
+    if (cryptoPool.length) picked.push(rng.pick(cryptoPool));
+    const seeded = picked.map((tpl) => ({
+      id: makeUniqueId('mktnews'),
+      year,
+      targetType: tpl.targetType,
+      targetKey: tpl.targetKey,
+      direction: tpl.direction,
+      accurate: rng.chance(0.70),
+      source: tpl.source,
+      headline: tpl.headline
+    }));
+    m.pendingSignals = seeded;
+    m.marketNews = seeded.map(({ accurate, ...pub }) => pub);
+  }
+  const sum = getMarketPortfolioSummary(state);
+  return {
+    news: m.marketNews,
+    cryptoSentiment: m.cryptoSentiment || 'normal',
+    stocksValue: sum.stocksValue,
+    cryptoValue: sum.cryptoValue,
+    topMover: sum.topMover,
+    worstDrop: sum.worstDrop
+  };
 }
 
 export function isBigSaleActive(state) {
@@ -833,7 +870,7 @@ export function orderRide(state, rideId, method = 'ewallet') {
   return { ok: true, totalCost: pay.totalCost, msg: `Perjalanan dengan ${opt.name} selesai (${rp(pay.totalCost)}).` };
 }
 
-export function runOjolDriverShift(state) {
+export function checkOjolDriverEligibility(state) {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
   if (!access.era.ojol || !access.isSmartphone) {
@@ -856,17 +893,58 @@ export function runOjolDriverShift(state) {
   if ((q.ojolShift || 0) >= PHONE_QUOTAS.ojolShift) {
     return { ok: false, msg: `Kuota narik Ngojek ekstra tahun ini sudah habis (maks ${PHONE_QUOTAS.ojolShift}x/tahun).` };
   }
+  return { ok: true, remaining: PHONE_QUOTAS.ojolShift - (q.ojolShift || 0) };
+}
+
+export function runOjolDriverShift(state, runnerResult = null) {
+  const elig = checkOjolDriverEligibility(state);
+  if (!elig.ok) return elig;
+
+  const q = getQuotaBucket(state);
   q.ojolShift = (q.ojolShift || 0) + 1;
 
   const rng = getRng(state);
   const year = currentYear(state);
-  const earned = eraCost(rng.int(420000, 980000), year);
-  addIncome(state, 'Kerja Sampingan', 'Hasil narik Mitra Driver Ngojek', earned);
-  applyStatDelta(state, { kesehatan: -3, stres: 5, kebahagiaan: 2 });
   const p = ensurePhoneState(state);
+  if (typeof p.ojolRating !== 'number' || !Number.isFinite(p.ojolRating)) p.ojolRating = 4.75;
+  if (typeof p.ojolTripsTotal !== 'number' || !Number.isFinite(p.ojolTripsTotal)) p.ojolTripsTotal = 0;
+
+  let earned = eraCost(rng.int(420000, 980000), year);
+  let ratingDelta = 0.02;
+  let happyDelta = 2;
+  let stressDelta = 5;
+  let summaryTag = '';
+
+  if (runnerResult && typeof runnerResult === 'object' && runnerResult.mode === 'arcade') {
+    const score = clamp(Math.round(Number(runnerResult.score) || 60), 20, 160);
+    const orders = Math.max(0, Math.round(Number(runnerResult.ordersDelivered) || 0));
+    const stars = Math.max(0, Math.round(Number(runnerResult.starsCollected) || 0));
+    const hits = Math.max(0, Math.round(Number(runnerResult.hitsTaken) || 0));
+    const scoreMult = 0.72 + (score / 100) * 0.95; // skor 100 -> ~1.67x!
+    const tipBonus = eraCost(orders * 35000 + stars * 55000, year);
+    earned = Math.max(eraCost(320000, year), Math.round(eraCost(540000, year) * scoreMult + tipBonus));
+    ratingDelta = hits === 0 && score >= 85 ? 0.08 : hits >= 3 ? -0.05 : 0.03;
+    happyDelta = score >= 85 ? 5 : 2;
+    stressDelta = hits >= 3 ? 7 : 4;
+    p.ojolTripsTotal += Math.max(1, orders);
+    summaryTag = ` (Skor ${score} · ${orders} order · ${stars} tip bintang)`;
+  } else {
+    p.ojolTripsTotal += 4;
+  }
+
+  p.ojolRating = Math.round(Math.max(3.5, Math.min(5.0, p.ojolRating + ratingDelta)) * 100) / 100;
+
+  addIncome(state, 'Kerja Sampingan', `Hasil narik Mitra Driver Ngojek${summaryTag}`, earned);
+  applyStatDelta(state, { kesehatan: -3, stres: stressDelta, kebahagiaan: happyDelta });
   p.ojolEarningsThisYear = (p.ojolEarningsThisYear || 0) + earned;
-  addLog(state, `Aku mengambil shift sebagai Mitra Driver Ngojek dan mengantongi bersih ${rp(earned)}.`, { tone: 'good' });
-  return { ok: true, earned, msg: `Mantap! Penghasilan bersih narik Ngojek: ${rp(earned)}.` };
+  addLog(state, `Aku mengambil shift sebagai Mitra Driver Ngojek${summaryTag} dan mengantongi bersih ${rp(earned)} (Rating ${p.ojolRating.toFixed(2)}★).`, { tone: 'good' });
+  return {
+    ok: true,
+    earned,
+    rating: p.ojolRating,
+    mode: runnerResult?.mode || 'skip',
+    msg: `Mantap! Penghasilan bersih narik Ngojek: ${rp(earned)} · Rating ${p.ojolRating.toFixed(2)}★.${summaryTag}`
+  };
 }
 
 export function buyOnlineShopItem(state, shopItemId, method = 'ewallet', opts = {}) {
@@ -938,7 +1016,7 @@ export function buyOnlineShopItem(state, shopItemId, method = 'ewallet', opts = 
     fin.possessions = fin.possessions || [];
     const phMeta = resolvePhoneMeta({ ...item, itemId: item.possessionId });
     const newPos = {
-      id: `pos_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+      id: makeUniqueId('pos'),
       itemId: item.possessionId,
       name: item.name.replace(/ \(.*\)$/, ''),
       brand: item.brand || phMeta?.brand || null,
@@ -991,7 +1069,7 @@ export function buyOnlineShopItem(state, shopItemId, method = 'ewallet', opts = 
 
   const p = ensurePhoneState(state);
   p.pendingOrders.push({
-    id: `ord_${Date.now()}`,
+    id: makeUniqueId('ord'),
     name: item.name,
     year,
     totalCost: pay.totalCost,
@@ -1428,7 +1506,21 @@ export function handleApkScam(state, messageId, action = 'block') {
     return { ok: true, safe: true, drained: 0, msg: 'Bagus! Nomor penipu berhasil diblokir dan saldo aman.' };
   }
 
-  // action === 'click' -> saldo bank / e-wallet terkuras & stres naik
+  // action === 'click' -> cek proteksi Dompet Dingin Laptop OS terlebih dahulu!
+  if (state.laptop?.coldWalletActive) {
+    applyStatDelta(state, { stres: 2 });
+    addLog(state, 'Proteksi Dompet Dingin & Firewall Laptop OS berhasil memblokir file .apk berbahaya! Seluruh saldo bank, e-wallet, dan kripto tetap 100% aman.', { tone: 'good' });
+    return {
+      ok: true,
+      safe: true,
+      blockedByColdWallet: true,
+      drained: 0,
+      bankLoss: 0,
+      ewLoss: 0,
+      msg: 'Aman! Proteksi Dompet Dingin & 2FA Laptop OS memblokir file .apk berbahaya sehingga saldo tidak terkuras.'
+    };
+  }
+
   p.scamClickedThisYear = true;
   const bankBal = Math.max(0, Math.round(fin.bankAccount?.balance || 0));
   const ewBal = Math.max(0, Math.round(p.eWalletBalance || 0));
@@ -1619,7 +1711,7 @@ export function claimNativeSocialEndorse(state, platformId = 'x') {
   const rng = getRng(state);
   const captions = SOCIAL_CAPTIONS.x.endorse;
   const card = {
-    id: `post_${Date.now()}_${Math.floor(rng.next() * 9999)}`,
+    id: makeUniqueId('post'),
     platformId: normId,
     platformLabel: meta.label,
     style: 'endorse',
@@ -1750,7 +1842,7 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
 
   const baseLikes = Math.max(12, Math.round((Math.abs(res.gain || 80) * (outcome === 'viral' ? 3.2 : 1.4)) + ((acc?.followers || 0) * 0.03)));
   const card = {
-    id: `post_${Date.now()}_${Math.floor(rng.next() * 9999)}`,
+    id: makeUniqueId('post'),
     platformId: normId,
     platformLabel: meta.label,
     style,
@@ -1792,4 +1884,347 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
     msg: extraMsg
   };
 }
+
+// ===== SPRINT 5: DUAL-DEVICE "LAPTOP OS" ENGINE =====
+const COMPUTER_ITEM_IDS = new Set([
+  'lp_netbook', 'gd_laptop', 'lp_ultrabook', 'lp_gaming', 'pc_harian', 'pc_workstation'
+]);
+
+export function isLaptopOrPcPossession(pos) {
+  if (!pos || typeof pos !== 'object') return false;
+  const itemId = String(pos.itemId || pos.id || '').toLowerCase();
+  if (itemId === 'gd_konsol') return false;
+  if (COMPUTER_ITEM_IDS.has(itemId)) return true;
+  if (pos.subCategory === 'laptop') return true;
+  if (pos.subCategory === 'pc_gaming' && !/konsol|playstation|xbox|nintendo/i.test(String(pos.name || ''))) return true;
+  return /\b(laptop|macbook|ultrabook|netbook|pc rakitan|pc workstation|komputer)\b/i.test(String(pos.name || ''));
+}
+
+export function getOwnedLaptopInfo(state) {
+  const possessions = state?.finance?.possessions || [];
+  const devices = possessions.filter((p) => isLaptopOrPcPossession(p));
+  if (!devices.length) {
+    return { owned: false, device: null, devices: [], perfScore: 0, deviceName: null };
+  }
+  const best = devices.slice().sort((a, b) => (Number(b.perfScore || 55) - Number(a.perfScore || 55)))[0];
+  return {
+    owned: true,
+    device: best,
+    devices,
+    perfScore: Math.max(40, Math.round(Number(best.perfScore || 65))),
+    deviceName: best.name || 'Laptop Pribadi'
+  };
+}
+
+export function ensureLaptopState(state) {
+  if (!state) return null;
+  if (!state.laptop || typeof state.laptop !== 'object') {
+    state.laptop = {
+      coldWalletActive: false,
+      coldWalletActivatedYear: null,
+      securityScore: 35,
+      emails: [],
+      lastEmailYear: null,
+      minefieldWins: 0,
+      freelanceCountTotal: 0,
+      darkOpsCountTotal: 0,
+      wallpaper: 'aurora'
+    };
+  }
+  const lp = state.laptop;
+  if (typeof lp.coldWalletActive !== 'boolean') lp.coldWalletActive = false;
+  if (typeof lp.securityScore !== 'number' || !Number.isFinite(lp.securityScore)) {
+    lp.securityScore = lp.coldWalletActive ? 100 : 35;
+  }
+  if (!Array.isArray(lp.emails)) lp.emails = [];
+  if (typeof lp.minefieldWins !== 'number') lp.minefieldWins = 0;
+  if (typeof lp.freelanceCountTotal !== 'number') lp.freelanceCountTotal = 0;
+  if (typeof lp.darkOpsCountTotal !== 'number') lp.darkOpsCountTotal = 0;
+  if (!lp.wallpaper) lp.wallpaper = 'aurora';
+  return lp;
+}
+
+export function getLaptopEmails(state) {
+  const lp = ensureLaptopState(state);
+  const year = currentYear(state);
+  const age = state?.char?.age || 0;
+  if (lp.lastEmailYear !== year || lp.emails.length === 0) {
+    const fresh = [];
+    if (age >= 15 && state.edu?.statusAktif && state.edu.statusAktif !== 'lulus') {
+      fresh.push({
+        id: `mail_beasiswa_${year}`,
+        kind: 'beasiswa',
+        sender: 'Portal Beasiswa Nusantara',
+        subject: `Info Beasiswa & Magang Riset ${year}`,
+        body: 'Pendaftaran beasiswa prestasi dan program pelatihan riset terbuka bulan ini. Baca panduan untuk meningkatkan wawasan & disiplin belajar.',
+        rewardType: 'study',
+        read: false,
+        resolved: false
+      });
+    }
+    if (state.career?.jobId) {
+      fresh.push({
+        id: `mail_hrd_${year}`,
+        kind: 'hrd',
+        sender: `HRD ${state.career.company || 'Perusahaan'}`,
+        subject: 'Undangan Pelatihan Internal & Evaluasi KPI',
+        body: 'Manajemen mengundangmu menyelesaikan modul evaluasi KPI daring via Laptop. Menyelesaikannya menaikkan performa kerja (+4%).',
+        rewardType: 'work_perf',
+        read: false,
+        resolved: false
+      });
+    }
+    if ((state.career?.businesses || []).length > 0) {
+      const bz = state.career.businesses[0];
+      fresh.push({
+        id: `mail_biz_${year}`,
+        kind: 'bisnis',
+        sender: 'Ventura Capital Nusantara',
+        subject: `Minat Kemitraan & Promosi untuk ${bz.name}`,
+        body: `Investor melihat potensi pertumbuhan ${bz.name}. Kirim proposal digital via email untuk meraih suntikan dana promosi & +4 reputasi usaha.`,
+        bizId: bz.id,
+        rewardType: 'biz_promo',
+        read: false,
+        resolved: false
+      });
+    }
+    fresh.push({
+      id: `mail_proj_${year}`,
+      kind: 'proyek',
+      sender: 'Klien Remote Asia',
+      subject: `Tawaran Proyek Kilat Digital (${year})`,
+      body: 'Klien mencari kontributor remote untuk riset & dokumentasi produk digital. Terima lewat email untuk bonus honor cepat.',
+      rewardType: 'quick_gig',
+      amount: eraCost(age >= 18 ? 1600000 : 450000, year),
+      read: false,
+      resolved: false
+    });
+    const unresolvedOld = lp.emails.filter((m) => !m.resolved).slice(0, 2);
+    lp.emails = [...fresh, ...unresolvedOld].slice(0, 8);
+    lp.lastEmailYear = year;
+  }
+  return lp.emails;
+}
+
+export function resolveLaptopEmail(state, emailId, action = 'accept') {
+  if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
+  const own = getOwnedLaptopInfo(state);
+  if (!own.owned) return { ok: false, msg: 'Kamu belum memiliki Laptop atau PC.' };
+  const lp = ensureLaptopState(state);
+  const mail = lp.emails.find((m) => m.id === emailId);
+  if (!mail) return { ok: false, msg: 'Email tidak ditemukan.' };
+  if (mail.resolved) return { ok: false, msg: 'Email ini sudah ditindaklanjuti.' };
+
+  mail.read = true;
+  mail.resolved = true;
+  if (action === 'archive') {
+    return { ok: true, inline: true, msg: `Email "${mail.subject}" diarsipkan.` };
+  }
+
+  if (mail.rewardType === 'study') {
+    applyStatDelta(state, { kecerdasan: 3, disiplin: 2 });
+    addLog(state, `Aku membaca info beasiswa & riset lewat Email Laptop (+3 Cerdas, +2 Disiplin).`, { tone: 'good' });
+    return { ok: true, inline: true, msg: 'Panduan beasiswa selesai dipelajari (+3 Cerdas, +2 Disiplin).' };
+  }
+  if (mail.rewardType === 'work_perf' && state.career?.jobId) {
+    state.career.performance = clamp((state.career.performance || 65) + 4, 0, 100);
+    applyStatDelta(state, { disiplin: 2 });
+    addLog(state, `Aku menuntaskan evaluasi KPI daring dari HRD lewat Laptop (+4% Performa Kerja).`, { tone: 'good' });
+    return { ok: true, inline: true, msg: `Evaluasi HRD selesai! Performa kerja naik ke ${state.career.performance}%.` };
+  }
+  if (mail.rewardType === 'biz_promo') {
+    const bz = (state.career?.businesses || []).find((b) => b.id === mail.bizId) || state.career?.businesses?.[0];
+    if (bz) {
+      const grant = eraCost(3500000, currentYear(state));
+      bz.cashBox = Math.round((bz.cashBox || 0) + grant);
+      bz.reputation = clamp((bz.reputation || 55) + 4, 0, 100);
+      addLog(state, `Proposal digital untuk ${bz.name} disetujui mitra! Dana promosi ${rp(grant)} masuk kas usaha (+4 Reputasi).`, { tone: 'good' });
+      return { ok: true, inline: true, msg: `Mitra setuju! +${rp(grant)} ke kas ${bz.name} & +4 Reputasi.` };
+    }
+  }
+  const honor = Math.max(150000, Math.round(mail.amount || eraCost(1200000, currentYear(state))));
+  addIncome(state, 'Kerja Sampingan', `Proyek email remote: ${mail.subject}`, honor);
+  applyStatDelta(state, { stres: 2, kecerdasan: 1 });
+  addLog(state, `Aku menyelesaikan proyek kilat dari Email Laptop dan menerima honor ${rp(honor)}.`, { tone: 'good' });
+  return { ok: true, inline: true, earned: honor, msg: `Honor proyek email ${rp(honor)} masuk kas!` };
+}
+
+export function runLaptopFreelanceProject(state, projectId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
+  const own = getOwnedLaptopInfo(state);
+  if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC terlebih dahulu.' };
+  const proj = LAPTOP_FREELANCE_PROJECTS.find((p) => p.id === projectId);
+  if (!proj) return { ok: false, msg: 'Proyek freelance tidak ditemukan.' };
+  const age = state.char?.age || 0;
+  if (age < proj.minAge) return { ok: false, msg: `Minimal usia ${proj.minAge} tahun untuk mengambil proyek ini.` };
+
+  const intel = Number(state.char?.stats?.kecerdasan || 50);
+  if (intel < proj.minIntel) {
+    return { ok: false, msg: `Butuh Kecerdasan minimal ${proj.minIntel} untuk proyek ini (saat ini ${intel}).` };
+  }
+
+  const q = getQuotaBucket(state);
+  if ((q.laptopFreelance || 0) >= 3) {
+    return { ok: false, msg: 'Kuota proyek freelance Laptop tahun ini sudah penuh (maks 3×/tahun).' };
+  }
+  q.laptopFreelance = (q.laptopFreelance || 0) + 1;
+
+  const year = currentYear(state);
+  const lp = ensureLaptopState(state);
+  const kreativitas = Number(state.char?.hidden?.kreativitas || 50);
+  const disiplin = Number(state.char?.hidden?.disiplin || 50);
+  const skillVal = proj.skillFocus === 'kreativitas' ? kreativitas : intel;
+  const skillMult = 0.85 + (skillVal / 100) * 0.55 + (disiplin / 250);
+  const deviceMult = 0.85 + (own.perfScore / 220);
+  const payout = eraCost(Math.round(proj.basePay * skillMult * deviceMult), year);
+
+  addIncome(state, 'Kerja Sampingan', `Freelance Laptop: ${proj.title}`, payout);
+  applyStatDelta(state, { kecerdasan: 2, stres: proj.stress, kebahagiaan: 3 });
+  lp.freelanceCountTotal += 1;
+  addLog(state, `Aku menuntaskan proyek "${proj.title}" lewat ${own.deviceName} dan dibayar ${rp(payout)} tanpa perlu kerja kantoran!`, { tone: 'good' });
+  return {
+    ok: true,
+    inline: true,
+    payout,
+    msg: `Proyek selesai! Bayaran ${rp(payout)} masuk kas (+2 Cerdas).`,
+    resultCard: {
+      title: 'Proyek Freelance Selesai!',
+      body: `Klien puas dengan hasil "${proj.title}" di ${own.deviceName}. Honor ${rp(payout)} masuk kasmu.`,
+      barLabel: 'Kecerdasan',
+      barValue: state.char.stats.kecerdasan
+    }
+  };
+}
+
+export function activateColdWalletSecurity(state) {
+  if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
+  const own = getOwnedLaptopInfo(state);
+  if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC untuk mengatur Dompet Dingin.' };
+  const lp = ensureLaptopState(state);
+  if (lp.coldWalletActive) {
+    return { ok: false, msg: 'Proteksi Dompet Dingin & 2FA sudah aktif melindungi seluruh aset digitalmu.' };
+  }
+  const year = currentYear(state);
+  const cost = eraCost(750000, year);
+  const sp = spendMoney(state, 'Lainnya', 'Aktivasi Hardware Cold Wallet & Firewall Laptop OS', cost, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  lp.coldWalletActive = true;
+  lp.coldWalletActivatedYear = year;
+  lp.securityScore = 100;
+  applyStatDelta(state, { stres: -4, disiplin: 3 });
+  addLog(state, `Aku mengaktifkan Dompet Dingin (Cold Wallet) & Firewall 2FA di ${own.deviceName} (${rp(cost)}). Aset kripto, bank, & data kini kebal dari penipuan .apk!`, { tone: 'good' });
+  return {
+    ok: true,
+    coldWalletActive: true,
+    msg: `Dompet Dingin aktif (${rp(cost)})! Saldo & kriptomu kini terlindungi dari scam .apk.`,
+    resultCard: {
+      title: 'Dompet Dingin Aktif!',
+      ribbonTone: 'mint',
+      body: `Perangkat keamanan 2FA & Cold Wallet terpasang di ${own.deviceName}. Penipuan file .apk kini otomatis diblokir!`,
+      barLabel: 'Keamanan Aset',
+      barValue: 100
+    }
+  };
+}
+
+export function runLaptopDarkwebOp(state, opId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const own = getOwnedLaptopInfo(state);
+  if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC.' };
+  const op = LAPTOP_DARKWEB_OPS.find((o) => o.id === opId);
+  if (!op) return { ok: false, msg: 'Operasi dunia bawah tidak dikenal.' };
+  if ((state.char?.age || 0) < op.minAge) return { ok: false, msg: `Akses Retas / Info Gelap hanya untuk usia ${op.minAge}+ tahun.` };
+
+  const q = getQuotaBucket(state);
+  if ((q.laptopDarkOp || 0) >= 2) {
+    return { ok: false, msg: 'Terlalu berisiko melancarkan operasi gelap lagi tahun ini (maks 2×/tahun).' };
+  }
+  q.laptopDarkOp = (q.laptopDarkOp || 0) + 1;
+
+  const rng = getRng(state);
+  const year = currentYear(state);
+  const lp = ensureLaptopState(state);
+  const intel = Number(state.char?.stats?.kecerdasan || 50);
+  const coldBonus = lp.coldWalletActive ? 0.05 : 0;
+  const effRisk = Math.max(0.10, op.risk - (intel - 50) * 0.002 - coldBonus);
+
+  if (rng.chance(effRisk)) {
+    applyPrisonConsequences(state, op.prisonYears, `kejahatan siber (${op.title})`);
+    applyStatDelta(state, { integritas: op.integrityLoss, kebahagiaan: -20, repKeluarga: -18, repKampung: -20, stres: 22 });
+    addLog(state, `TERBONGKAR! Jejak digitalku pada "${op.title}" dilacak aparat siber. Aku divonis ${op.prisonYears} tahun penjara & SKCK kotor permanen!`, { tone: 'bad' });
+    return {
+      ok: true,
+      caught: true,
+      prisonYears: op.prisonYears,
+      msg: `Tertangkap unit siber! Divonis ${op.prisonYears} tahun penjara.`,
+      resultCard: {
+        title: 'Tertangkap Unit Siber!',
+        ribbonTone: 'red',
+        body: `Alamat IP-mu terlacak saat menjalankan "${op.title}". Kamu divonis ${op.prisonYears} tahun penjara & SKCK kotor!`,
+        barLabel: 'Integritas',
+        barValue: state.char.hidden.integritas
+      }
+    };
+  }
+
+  const loot = eraCost(Math.round(op.lootBase * (0.9 + (own.perfScore / 250))), year);
+  addIncome(state, 'Lainnya', `Hasil operasi gelap: ${op.title}`, loot);
+  applyStatDelta(state, { integritas: op.integrityLoss, keimanan: -6, stres: 9 });
+  lp.darkOpsCountTotal += 1;
+
+  let tipNote = '';
+  if (op.id === 'dw_insider_leak') {
+    const m = ensureMarketState(state);
+    const newsItem = (m.marketNews || [])[0];
+    if (newsItem) tipNote = ` Bocoran pasar: ${newsItem.headline}`;
+  }
+  addLog(state, `Operasi bawah tanah "${op.title}" lolos tanpa terdeteksi (+${rp(loot)}, integritas turun).${tipNote}`, { tone: 'twist' });
+  return {
+    ok: true,
+    caught: false,
+    loot,
+    msg: `Lolos! Mengantongi ${rp(loot)} dari dunia bawah.${tipNote}`,
+    resultCard: {
+      title: 'Operasi Gelap Berhasil',
+      ribbonTone: 'amber',
+      body: `Kamu berhasil mengantongi ${rp(loot)} dari "${op.title}" tanpa terlacak, namun integritas merosot.${tipNote}`,
+      barLabel: 'Integritas',
+      barValue: state.char.hidden.integritas
+    }
+  };
+}
+
+export function completeLaptopMinefield(state, { won = true, cellsCleared = 12 } = {}) {
+  if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
+  const own = getOwnedLaptopInfo(state);
+  if (!own.owned) return { ok: false, msg: 'Kamu belum memiliki Laptop atau PC.' };
+  const q = getQuotaBucket(state);
+  if ((q.laptopMinefield || 0) >= 3) {
+    return { ok: true, inline: true, rewardCapped: true, msg: 'Sesi Minefield selesai! (Bonus stat maks 3×/tahun sudah tercapai).' };
+  }
+  q.laptopMinefield = (q.laptopMinefield || 0) + 1;
+
+  const lp = ensureLaptopState(state);
+  const stressDrop = won ? -9 : -4;
+  const intelGain = won ? 3 : (cellsCleared >= 10 ? 1 : 0);
+  const happyGain = won ? 5 : 1;
+  if (won) lp.minefieldWins += 1;
+
+  applyStatDelta(state, { stres: stressDrop, kecerdasan: intelGain, kebahagiaan: happyGain });
+  addLog(state, won
+    ? `Aku menamatkan papan Minefield di Laptop OS! Pikiran terasa lebih rileks (${stressDrop} Stres, +${intelGain} Cerdas).`
+    : `Aku bermain santai Minefield di Laptop OS (${stressDrop} Stres).`, { tone: 'good' });
+  return {
+    ok: true,
+    inline: true,
+    won,
+    stressDrop,
+    intelGain,
+    msg: won
+      ? `Menang Minefield! ${stressDrop} Stres, +${intelGain} Cerdas, +${happyGain} Bahagia.`
+      : `Sesi Minefield selesai (${stressDrop} Stres${intelGain ? `, +${intelGain} Cerdas` : ''}).`
+  };
+}
+
 

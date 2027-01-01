@@ -8,7 +8,7 @@ import {
 import { eraCost, rp } from '../data/eras.js?v=v45';
 import { clamp, clampFloat, getRng } from './rng.js?v=v45';
 import { addLog, setStage } from './journal.js?v=v45';
-import { currentYear, getQuotaCount, bumpQuota, applyStatDelta, isInPrison } from './rules.js?v=v45';
+import { currentYear, getQuotaCount, bumpQuota, applyStatDelta, isInPrison, addIllness } from './rules.js?v=v45';
 import { processPayment } from './funding.js?v=v45';
 import { addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v45';
 import { ensureCreditState, canApproveOfficialCredit, createInstallmentLoan } from './credit-pinjol-engine.js?v=v45';
@@ -256,22 +256,30 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
     const isFlppProp = Boolean(plan?.isFlpp);
     const startRented = isFlppProp
       ? false
-      : opts.occupyNow
+      : item.isProductiveLand || item.haunted
         ? false
-        : (!item.isLand && (item.monthlyRent || 0) > 0);
-    const hasExistingPrimary = fin.properties.some((x) => x && !x.isLand && x.isPrimaryHome);
-    const makePrimary = !item.isLand && !startRented && !hasExistingPrimary;
+        : opts.occupyNow
+          ? false
+          : (!item.isLand && (item.monthlyRent || 0) > 0);
+    const hasExistingPrimary = fin.properties.some((x) => x && !x.isLand && !x.isProductiveLand && x.isPrimaryHome);
+    const makePrimary = !item.isLand && !item.isProductiveLand && !item.haunted && !startRented && !hasExistingPrimary;
     const prop = {
       id: `p_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       itemId: item.id,
       name: isFlppProp ? `${item.name} (FLPP)` : item.name,
+      segment: item.segment || (item.isLand ? 'lahan_produktif' : (item.monthlyRent || 0) > 0 ? 'komersial' : 'hunian'),
       value: fullPrice,
       monthlyRent: eraCost(item.monthlyRent || 0, year),
       upkeep: eraCost(item.upkeep || 1500000, year),
       isLand: Boolean(item.isLand),
-      condition: 100,
+      isProductiveLand: Boolean(item.isProductiveLand),
+      harvestLabel: item.harvestLabel || null,
+      haunted: Boolean(item.haunted),
+      cleansed: false,
+      tenantArrears: 0,
+      condition: item.haunted ? 68 : 100,
       rented: startRented,
-      occupied: !item.isLand && !startRented,
+      occupied: !item.isLand && !item.isProductiveLand && !startRented,
       isPrimaryHome: makePrimary,
       upgrades: [],
       insured: false,
@@ -284,13 +292,13 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
       pbbMissedYears: 0
     };
     fin.properties.push(prop);
-    if (!prop.isLand) fin.everOwnedHouse = true;
+    if (!prop.isLand && !prop.isProductiveLand) fin.everOwnedHouse = true;
     if (makePrimary) {
       state.char.livingWithParents = false;
       if (fin.rentedHome) fin.rentedHome = null;
     }
     createdAssetId = prop.id;
-    applyStatDelta(state, { kebahagiaan: 12, repKeluarga: 6 });
+    applyStatDelta(state, { kebahagiaan: item.haunted ? 4 : 12, repKeluarga: 6 });
   } else {
     // Possession / Buku Resep
     if (item.unlocksRecipe) {
@@ -437,8 +445,14 @@ export function renovateProperty(state, propId) {
   if (!sp.ok) return sp;
   p.condition = 100;
   p.value = Math.round(p.value * 1.07);
-  addLog(state, `Aku merenovasi ${p.name} (${rp(cost)}). Kondisi kembali 100% dan nilai pasarnya ikut naik!`, { tone: 'good' });
-  return { ok: true, resultCard: { title: 'Renovasi Tuntas!', body: `${p.name} tampil baru. Nilai pasar kini ${rp(p.value)}.`, barLabel: 'Kondisi', barValue: 100 } };
+  p.renovCount = (p.renovCount || 0) + 1;
+  let rentNote = '';
+  if ((p.monthlyRent || 0) > 0) {
+    p.monthlyRent = Math.round(p.monthlyRent * 1.08);
+    rentNote = ` Tarif ${p.isProductiveLand ? 'hasil lahan' : 'sewa'} naik +8% menjadi ${rp(p.monthlyRent)}/bln!`;
+  }
+  addLog(state, `Aku merenovasi ${p.name} (${rp(cost)}). Kondisi kembali 100% dan nilai pasarnya ikut naik!${rentNote}`, { tone: 'good' });
+  return { ok: true, resultCard: { title: 'Renovasi Tuntas!', body: `${p.name} tampil baru. Nilai pasar kini ${rp(p.value)}.${rentNote}`, barLabel: 'Kondisi', barValue: 100 } };
 }
 
 export function toggleRentProperty(state, propId) {
@@ -499,10 +513,193 @@ export function sellPropertyItem(state, propId) {
   }
   const p = fin.properties.splice(idx, 1)[0];
   const condFactor = 0.72 + 0.23 * ((p.condition ?? 90) / 100);
-  const sellVal = Math.round((p.value || 0) * condFactor);
-  addIncome(state, 'Jual Aset', `Jual properti ${p.name}`, sellVal);
-  addLog(state, `Aku menjual ${p.name} dan menerima dana ${rp(sellVal)}.`, { tone: 'good' });
-  return { ok: true, resultCard: { title: 'Properti Terjual!', body: `Hasil penjualan ${p.name} sebesar ${rp(sellVal)} masuk ke kas.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  const isBoom = state.meta?.lastMacroCondition === 'boom' || state.meta?.macroCondition === 'boom';
+  const boomMult = isBoom ? 1.22 : 1.0;
+  const sellVal = Math.round((p.value || 0) * condFactor * boomMult);
+  addIncome(state, 'Jual Aset', isBoom ? `Jual properti ${p.name} (Bonus Boom +22%)` : `Jual properti ${p.name}`, sellVal);
+  addLog(state, isBoom
+    ? `Momentum Ekonomi Boom! Aku menjual ${p.name} di harga premium (+22%) dan menerima ${rp(sellVal)}.`
+    : `Aku menjual ${p.name} dan menerima dana ${rp(sellVal)}.`, { tone: 'good' });
+  return {
+    ok: true,
+    sellVal,
+    boomBonus: isBoom,
+    resultCard: {
+      title: isBoom ? 'Terjual Mahal (Boom +22%)!' : 'Properti Terjual!',
+      ribbonTone: isBoom ? 'mint' : undefined,
+      body: `Hasil penjualan ${p.name} sebesar ${rp(sellVal)} masuk ke kas.${isBoom ? ' Pasar properti sedang booming!' : ''}`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+// ===== 3C. SPRINT 4: TUNGGAKAN PENYEWA & SINERGI PROPERTI ANGKER (MISTIS <-> TIKTOK/IG) =====
+export function collectTenantArrears(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  const arrears = Math.max(0, Math.round(p.tenantArrears || 0));
+  if (arrears <= 0) return { ok: false, msg: `Tidak ada tunggakan penyewa di ${p.name}.` };
+  const rng = getRng(state);
+  const paidRatio = rng.chance(0.75) ? 1 : 0.6;
+  const collected = Math.round(arrears * paidRatio);
+  p.tenantArrears = 0;
+  addIncome(state, 'Sewa Kos', `Penagihan tunggakan penyewa ${p.name}`, collected);
+  if (paidRatio < 1) {
+    applyStatDelta(state, { stres: 3 });
+    addLog(state, `Aku menagih penyewa ${p.name} dan berhasil mengamankan ${rp(collected)} (60% dari tunggakan) sebelum penyewa lama pindah.`, { tone: 'warn' });
+    return { ok: true, collected, resultCard: { title: 'Tunggakan Tertagih Sebagian', body: `Kamu menerima ${rp(collected)} dari tunggakan sewa ${p.name}. Penyewa lama diganti dengan penyewa baru.`, barLabel: 'Stres', barValue: state.char.hidden.stres } };
+  }
+  addLog(state, `Penagihan berhasil! Penyewa ${p.name} melunasi seluruh tunggakan sebesar ${rp(collected)}.`, { tone: 'good' });
+  return { ok: true, inline: true, collected, msg: `Tunggakan sewa ${rp(collected)} lunas!`, resultCard: { title: 'Tunggakan Sewa Lunas!', ribbonTone: 'mint', body: `Penyewa ${p.name} melunasi ${rp(collected)} ke kasmu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+}
+
+export function cleanseHauntedProperty(state, propId, method = 'ustadz') {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (!p.haunted) return { ok: false, msg: `${p.name} sudah bersih dan tidak berstatus angker.` };
+  const qKey = `cleanse_${p.id}`;
+  if (getQuotaCount(state.quotas.act, qKey) >= 1) {
+    return { ok: false, msg: 'Ruwatan / pembersihan properti ini sudah dicoba tahun ini (1/1).' };
+  }
+
+  const year = currentYear(state);
+  const isUstadz = method !== 'orang_pintar';
+  const cost = eraCost(isUstadz ? 2500000 : 4500000, year);
+  const sp = spendLiquidMoney(state, 'Lainnya', isUstadz ? `Doa & ruqyah properti ${p.name}` : `Ruwatan orang pintar ${p.name}`, cost, { mandatory: false });
+  if (!sp.ok) return sp;
+  bumpQuota(state.quotas.act, qKey);
+
+  const rng = getRng(state);
+  const faith = Number(state.char?.hidden?.keimanan || 50);
+  const successProb = isUstadz
+    ? clampFloat(0.76 + (faith - 50) * 0.003, 0.62, 0.94)
+    : 0.70;
+  const succeeded = rng.chance(successProb);
+
+  if (succeeded) {
+    const oldVal = Math.round(p.value || 160000000);
+    p.haunted = false;
+    p.cleansed = true;
+    p.value = Math.round(oldVal * 2);
+    p.condition = clamp((p.condition ?? 68) + 15, 0, 100);
+    if ((p.monthlyRent || 0) > 0) p.monthlyRent = Math.round(p.monthlyRent * 1.4);
+    p.name = p.name.replace(/\s*\(Angker\)/i, ' (Asri & Bersih)');
+    applyStatDelta(state, { kebahagiaan: 12, stres: -8, keimanan: isUstadz ? 6 : 0 });
+    addLog(state, `${isUstadz ? 'Ustadz & pemuka agama' : 'Orang pintar'} berhasil membersihkan aura mistis ${p.name}! Rumor angker sirna dan nilai jual properti melonjak 2x lipat menjadi ${rp(p.value)}!`, { tone: 'good' });
+    return {
+      ok: true,
+      cleansed: true,
+      newValue: p.value,
+      resultCard: {
+        title: 'Rumah Berhasil Dibersihkan!',
+        ribbonTone: 'mint',
+        body: `Aura angker sirna! Nilai pasar ${p.name} melonjak 2x lipat dari ${rp(oldVal)} menjadi ${rp(p.value)} dan tarif sewa ikut naik.`,
+        barLabel: 'Kebahagiaan',
+        barValue: state.char.stats.kebahagiaan
+      }
+    };
+  }
+
+  applyStatDelta(state, { stres: 7, kesehatan: isUstadz ? 0 : -4 });
+  addLog(state, `Proses pembersihan mistis di ${p.name} belum tuntas tahun ini. Suasana masih terasa dingin dan angker — kamu bisa mencoba lagi tahun depan.`, { tone: 'warn' });
+  return {
+    ok: true,
+    cleansed: false,
+    resultCard: {
+      title: 'Aura Mistis Masih Kuat',
+      ribbonTone: 'amber',
+      body: `Upaya pembersihan belum sepenuhnya berhasil. Nilai ${p.name} masih di bawah pasar; coba lagi tahun depan atau manfaatkan untuk konten uji nyali!`,
+      barLabel: 'Stres',
+      barValue: state.char.hidden.stres
+    }
+  };
+}
+
+export function filmHauntedContent(state, propId, platformId = 'tt') {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (!p.haunted) return { ok: false, msg: `Konten uji nyali mistis hanya bisa dibuat di properti yang masih berstatus angker.` };
+  if ((state.char?.age || 0) < 13) return { ok: false, msg: 'Konten media sosial terbuka mulai usia 13+ tahun.' };
+
+  const qKey = `uji_nyali_${p.id}`;
+  if (getQuotaCount(state.quotas.act, qKey) >= 1) {
+    return { ok: false, msg: `Konten uji nyali di ${p.name} sudah dibuat tahun ini (1/1).` };
+  }
+  bumpQuota(state.quotas.act, qKey);
+
+  const year = currentYear(state);
+  const rng = getRng(state);
+  const plat = platformId === 'ig' ? 'ig' : 'tt';
+  const platLabel = plat === 'ig' ? 'Instagram Reels' : 'TikTok Live';
+  const sm = syncSocialMediaState(state);
+  let acc = (sm.accounts || []).find((a) => a.id === plat);
+  if (!acc) {
+    acc = { id: plat, name: plat === 'ig' ? 'Instagram' : 'TikTok', followers: 180, verified: false, viralPosts: 0 };
+    sm.accounts.push(acc);
+  }
+
+  const gainedFollowers = rng.int(2800, 16500);
+  acc.followers = Math.max(0, Math.round((acc.followers || 0) + gainedFollowers));
+  acc.viralPosts = (acc.viralPosts || 0) + 1;
+  if (acc.followers >= 10000) acc.verified = true;
+  sm.followers = sm.accounts.reduce((sum, a) => sum + (a.followers || 0), 0);
+
+  const endorsePay = eraCost(rng.int(4000000, 16000000), year);
+  addIncome(state, 'Gaji', `Endorse konten uji nyali ${platLabel} (${p.name})`, endorsePay);
+
+  // Catat langsung di feed HP agar sinkron dengan phone-engine.js
+  const ph = ensurePhoneFields(state);
+  if (!Array.isArray(ph.socialFeed)) ph.socialFeed = [];
+  ph.socialFeed.unshift({
+    id: `post_horor_${Date.now()}`,
+    platformId: plat,
+    platformLabel: plat === 'ig' ? 'Instagram' : 'TikTok',
+    age: state.char?.age || 18,
+    style: 'viral',
+    styleLabel: 'Uji Nyali Mistis',
+    outcome: 'viral',
+    outcomeLabel: 'Viral Horor!',
+    caption: `Uji nyali tengah malam di ${p.name}! Pintu lemari mendadak terbuka sendiri saat kamera masih merekam...`,
+    likes: Math.round(gainedFollowers * rng.int(2, 5)),
+    reposts: Math.round(gainedFollowers * 0.45),
+    comments: [
+      { user: '@pecintahoror_id', text: 'Merinding banget pas menit 03:12 ada bayangan lewat!' },
+      { user: '@brandkopi_official', text: 'Cek DM kak, kami tertarik sponsor episode berikutnya!' }
+    ]
+  });
+  ph.socialFeed = ph.socialFeed.slice(0, 24);
+
+  const stressAdd = rng.int(10, 16);
+  const healthDrop = rng.int(5, 11);
+  applyStatDelta(state, { stres: stressAdd, kesehatan: -healthDrop, kebahagiaan: 6 });
+
+  let sickNote = '';
+  if (rng.chance(0.24)) {
+    addIllness(state, 'Flu Demam', 'ringan');
+    sickNote = ' Karena begadang dan tegang di rumah lembap, kamu sempat terkena Flu Demam.';
+  }
+
+  addLog(state, `Konten uji nyali di ${p.name} meledak di ${platLabel}! Pengikut melonjak +${gainedFollowers.toLocaleString('id-ID')} dan sponsor mencairkan ${rp(endorsePay)} (Stres +${stressAdd}, Kesehatan −${healthDrop}).${sickNote}`, { tone: 'good' });
+  return {
+    ok: true,
+    gainedFollowers,
+    endorsePay,
+    platform: plat,
+    resultCard: {
+      title: `Uji Nyali Viral di ${platLabel}!`,
+      ribbonTone: 'mint',
+      body: `Pengikut naik +${gainedFollowers.toLocaleString('id-ID')} (total ${sm.followers.toLocaleString('id-ID')}) dan uang endorse ${rp(endorsePay)} masuk kas! Risiko: Stres +${stressAdd}, Kesehatan −${healthDrop}.${sickNote}`,
+      barLabel: 'Stres',
+      barValue: state.char.hidden.stres
+    }
+  };
 }
 
 // ===== 3B. KLOTER 7: KEHIDUPAN & MEKANISME RUMAH / PROPERTI =====

@@ -15,7 +15,8 @@ import {
   resolveWorkSituation, getActiveChallengeView, advanceWorkChallengeStage,
   clearCompletedChallenge
 } from '../engine/work-events-engine.js?v=v45';
-import { workAction } from '../engine/career-assets-engine.js?v=v45';
+import { workAction, ensurePoliticsState, POLITICS_MAX_ACTS_PER_YEAR } from '../engine/career-assets-engine.js?v=v45';
+import { isDoxxedActive } from '../engine/wni-adult-engine.js?v=v45';
 import { drawPixelAvatar } from './pixel-avatar.js?v=v45';
 import { pxIcon } from './pixel-icons.js?v=v45';
 
@@ -75,7 +76,38 @@ export function renderWorkDashboard(body, state, ctx) {
   if (ctx.workSub === 'agenda') {
     const actions = getProfessionActionsForState(state);
     const activeCh = c.pendingChallenge && !c.pendingChallenge.done ? c.pendingChallenge : null;
+    const polState = c.isPolitik ? ensurePoliticsState(state) : null;
+    const polDoxxed = c.isPolitik ? isDoxxedActive(state) : false;
     content.innerHTML = `
+      ${c.isPolitik && polState ? `
+        <div class="sb-inline-pol" style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <div style="font-weight:900;font-size:13px;">🏛️ Dashboard Politik &amp; Kekuasaan</div>
+            <span class="tag-pill ${polDoxxed ? 'red' : polState.ottRisk >= 60 ? 'amber' : 'cyan'}">
+              ${polDoxxed ? 'Krisis Twt!' : `Sisa ${Math.max(0, POLITICS_MAX_ACTS_PER_YEAR - polState.actsThisYear)}/${POLITICS_MAX_ACTS_PER_YEAR}`}
+            </span>
+          </div>
+          <div class="sb-kpi-grid" style="margin-bottom:8px;">
+            <div class="sb-kpi">
+              <div class="sb-kpi-k">Jabatan</div>
+              <div class="sb-kpi-v sb-kpi-sm">${escapeHtml(c.title || 'Pejabat Publik')}</div>
+            </div>
+            <div class="sb-kpi">
+              <div class="sb-kpi-k">Elektabilitas</div>
+              <div class="sb-kpi-v">${polState.electability}%</div>
+            </div>
+            <div class="sb-kpi">
+              <div class="sb-kpi-k">Dukungan Partai</div>
+              <div class="sb-kpi-v">${polState.partySupport}%</div>
+            </div>
+            <div class="sb-kpi ${polState.ottRisk >= 60 ? 'is-alert' : ''}">
+              <div class="sb-kpi-k">Risiko OTT KPK</div>
+              <div class="sb-kpi-v">${polState.ottRisk}%</div>
+            </div>
+          </div>
+          <button type="button" class="btn-primary" id="btn-open-politics-dash" style="width:100%;">Buka Dashboard Politik (Kebijakan, Blusukan &amp; Lobi)</button>
+        </div>
+      ` : ''}
       <div class="panel-card" style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
           <div style="font-weight:800;font-size:13px;">Ringkasan Kinerja · ${escapeHtml(ov.sectorLabel)}</div>
@@ -168,6 +200,9 @@ export function renderWorkDashboard(body, state, ctx) {
       </div>
     `;
 
+    content.querySelector('#btn-open-politics-dash')?.addEventListener('click', () => {
+      ctx.openModal({ type: 'politics_dashboard' });
+    });
     content.querySelector('#btn-open-situation')?.addEventListener('click', () => {
       ctx.openModal({ type: 'work_situation' });
     });

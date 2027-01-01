@@ -351,33 +351,48 @@ export const SHOP_STORES = [
     ]
   },
 
-  // 6. Agen Properti & Developer (2 agen seperti BitLife!)
+  // 6. Agen Properti & Developer (Hunian, Komersial/Sewa, Lahan Produktif & Properti Angker)
   {
     id: 'agen_rumah_kpr',
     group: 'properti',
     name: 'Developer Perumahan & KPR Rakyat',
-    sub: 'Rumah subsidi, rumah kota, tanah desa, apartemen',
+    sub: 'Hunian: rumah subsidi, apartemen, rumah kota, tanah desa',
     ico: 'rumah',
     itemType: 'property',
     items: [
-      { id: 'tanah_desa', name: 'Tanah Lahan Luas Desa', price: 180000000, dp: 180000000, monthlyRent: 0, upkeep: 600000, isLand: true },
-      { id: 'rumah_kpr', name: 'Rumah Subsidi / KPR', price: 210000000, dp: 35000000, monthlyRent: 1100000, upkeep: 2400000 },
-      { id: 'apartemen_studio', name: 'Apartemen Studio Kota', price: 420000000, dp: 85000000, monthlyRent: 2800000, upkeep: 4800000 },
-      { id: 'rumah_kota', name: 'Rumah Tapak Kota', price: 680000000, dp: 135000000, monthlyRent: 3800000, upkeep: 6000000 }
+      { id: 'tanah_desa', name: 'Tanah Lahan Luas Desa', segment: 'lahan_produktif', price: 180000000, dp: 180000000, monthlyRent: 0, upkeep: 600000, isLand: true },
+      { id: 'rumah_kpr', name: 'Rumah Subsidi / KPR', segment: 'hunian', price: 210000000, dp: 35000000, monthlyRent: 1100000, upkeep: 2400000 },
+      { id: 'apartemen_studio', name: 'Apartemen Studio Kota', segment: 'hunian', price: 420000000, dp: 85000000, monthlyRent: 2800000, upkeep: 4800000 },
+      { id: 'rumah_kota', name: 'Rumah Tapak Kota', segment: 'hunian', price: 680000000, dp: 135000000, monthlyRent: 3800000, upkeep: 6000000 }
     ]
   },
   {
     id: 'agen_komersial_vila',
     group: 'properti',
-    name: 'Agen Properti Komersial & Vila',
-    sub: 'Kontrakan/kos, ruko strategis, vila Puncak & Bali',
+    name: 'Agen Properti Komersial & Hunian Mewah',
+    sub: 'Kos 4–12 pintu, ruko strategis, vila Bali, & penthouse Jakarta',
     ico: 'kos',
     itemType: 'property',
     items: [
-      { id: 'kos_4pintu', name: 'Kontrakan / Kos 4 Pintu', price: 480000000, dp: 110000000, monthlyRent: 3600000, upkeep: 4200000 },
-      { id: 'ruko_strategis', name: 'Ruko 2 Lantai Pinggir Jalan', price: 1350000000, dp: 300000000, monthlyRent: 9500000, upkeep: 11000000 },
-      { id: 'kos_eksklusif', name: 'Kos Eksklusif 12 Pintu', price: 2200000000, dp: 480000000, monthlyRent: 19500000, upkeep: 22000000 },
-      { id: 'vila_bali', name: 'Vila Pribadi Bali / Puncak', price: 4800000000, dp: 1100000000, monthlyRent: 38000000, upkeep: 45000000 }
+      { id: 'kos_4pintu', name: 'Kontrakan / Kos 4 Pintu', segment: 'komersial', price: 480000000, dp: 110000000, monthlyRent: 3600000, upkeep: 4200000 },
+      { id: 'ruko_strategis', name: 'Ruko 2 Lantai Pinggir Jalan', segment: 'komersial', price: 1350000000, dp: 300000000, monthlyRent: 9500000, upkeep: 11000000 },
+      { id: 'kos_eksklusif', name: 'Kos Eksklusif 12 Pintu', segment: 'komersial', price: 2200000000, dp: 480000000, monthlyRent: 19500000, upkeep: 22000000 },
+      { id: 'vila_bali', name: 'Vila Pribadi Bali / Puncak', segment: 'hunian', price: 4800000000, dp: 1100000000, monthlyRent: 38000000, upkeep: 45000000 },
+      { id: 'penthouse_jakarta', name: 'Penthouse Jakarta SCBD', segment: 'hunian', price: 9500000000, dp: 2200000000, monthlyRent: 72000000, upkeep: 85000000 }
+    ]
+  },
+  {
+    id: 'agen_lahan_angker',
+    group: 'properti',
+    name: 'Lahan Produktif & Rumah Tua Harga Miring',
+    sub: 'Sawah, kebun sawit, tambak udang & rumah tua angker diskon',
+    ico: 'rumah',
+    itemType: 'property',
+    items: [
+      { id: 'sawah_produktif', name: 'Sawah Irigasi Produktif (2 Ha)', segment: 'lahan_produktif', price: 240000000, dp: 240000000, monthlyRent: 3200000, upkeep: 1800000, isProductiveLand: true, harvestLabel: 'Panen Padi', desc: 'Lahan sawah subur menghasilkan panen padi rutin setiap tahun.' },
+      { id: 'kebun_sawit', name: 'Kebun Kelapa Sawit (5 Ha)', segment: 'lahan_produktif', price: 680000000, dp: 220000000, monthlyRent: 9500000, upkeep: 5400000, isProductiveLand: true, harvestLabel: 'Panen Sawit', desc: 'Perkebunan sawit produktif dengan arus kas hasil panen tahunan tinggi.' },
+      { id: 'tambak_udang', name: 'Tambak Udang Vaname Modern', segment: 'lahan_produktif', price: 520000000, dp: 180000000, monthlyRent: 8200000, upkeep: 6200000, isProductiveLand: true, harvestLabel: 'Panen Udang', desc: 'Tambak udang intensif dengan margin ekspor tinggi saat kondisi terjaga.' },
+      { id: 'rumah_tua_angker', name: 'Rumah Tua Harga Miring (Angker)', segment: 'angker', price: 160000000, dp: 160000000, monthlyRent: 2600000, upkeep: 2200000, haunted: true, desc: 'Rumah kolonial luas dijual jauh di bawah harga pasar karena rumor angker. Bisa diruwat (nilai jual 2x lipat!) atau dipakai konten uji nyali TikTok/IG!' }
     ]
   },
 

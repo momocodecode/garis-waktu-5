@@ -1,7 +1,8 @@
 import { SCHEDULE_CATEGORIES } from '../../data/schedule-data.js?v=v45';
 import { rp } from '../../data/eras.js?v=v45';
 import {
-  getWeeklySummary, getActivitiesInCategory, autoArrangeSchedule
+  getWeeklySummary, getActivitiesInCategory, autoArrangeSchedule,
+  SCHEDULE_PRESETS, applySchedulePreset
 } from '../../engine/schedule-engine.js?v=v45';
 import { quitPartTimeJob } from '../../engine/career-assets-engine.js?v=v45';
 import { getLanguageSummary, setExtraLanguageFocus } from '../../engine/future-plans-engine.js?v=v45';
@@ -39,6 +40,17 @@ export function renderWeeklySchedulePanel(el, state, ctx) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
         <div style="font-weight:800;font-size:13px;">Jadwal Mingguan (${sum.ctx.label})</div>
         <button class="btn-sec" id="ws-auto" style="border-color:var(--accent);color:var(--accent);">${pxIcon('spark', 13)} Atur Otomatis</button>
+      </div>
+      <div class="ws-preset-section" style="margin-bottom:8px;">
+        <div style="font-size:11px;font-weight:800;color:var(--text-muted);margin-bottom:5px;">Preset Cepat 1-Klik (168 Jam)</div>
+        <div class="ws-preset-grid">
+          ${SCHEDULE_PRESETS.map((p) => `
+            <button class="ws-preset-btn" data-ws-preset="${p.id}" title="${p.desc}">
+              <span class="ws-preset-lbl">${p.label}</span>
+              <span class="ws-preset-sub">${p.desc}</span>
+            </button>
+          `).join('')}
+        </div>
       </div>
       <div class="kv-grid" style="margin-bottom:7px;">
         <div class="kv-box">
@@ -126,9 +138,14 @@ export function renderWeeklySchedulePanel(el, state, ctx) {
     ctx.toast(res.msg);
     ctx.refresh();
   }));
+  el.querySelectorAll('[data-ws-preset]').forEach((b) => b.addEventListener('click', () => {
+    const res = applySchedulePreset(state, b.dataset.wsPreset);
+    ctx.toast(`Preset "${res.label}" diterapkan (${res.summary.busyHours}j sibuk, ${res.summary.sleepHours}j tidur).`, { inline: true });
+    ctx.save(); ctx.refresh();
+  }));
   el.querySelector('#ws-auto').addEventListener('click', () => {
     autoArrangeSchedule(state);
-    ctx.toast('Jadwal mingguan diatur otomatis.');
+    ctx.toast('Jadwal mingguan diatur otomatis.', { inline: true });
     ctx.save(); ctx.refresh();
   });
   el.querySelector('#ws-pick-sidejob')?.addEventListener('click', () => {

@@ -1,16 +1,18 @@
 import { ageLabel, rp } from '../data/eras.js?v=v45';
 import { SafeStorage, SLOT_KEYS, THEME_KEY, loadSlot, saveSlot } from '../engine/storage.js?v=v45';
-import { createNewGame } from '../engine/state.js?v=v45';
-import { advanceTurn } from '../engine/time-loop.js?v=v45';
+import { createNewGame, createLegacyChildState } from '../engine/state.js?v=v45';
+import { advanceTurn, getFeatureUnlockFlags } from '../engine/time-loop.js?v=v45';
 import { pickAgeUpEvents } from '../engine/phase-events-engine.js?v=v45';
 import {
   loadSettings, updateSettings, resolveEffectiveTheme, getTextScaleForSize, ensureLegacySaveInSlot1
 } from '../engine/settings-engine.js?v=v45';
 import { syncMusicPlayback } from './sound-engine.js?v=v45';
-import { getCompactStatItems, statBarColor } from './sticky-bar.js?v=v45';
+import {
+  getCompactStatItems, statBarColor, shouldShowInlineOutcome, formatInlineOutcomeToast
+} from './sticky-bar.js?v=v45';
 import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v45';
 import { getWeeklySummary } from '../engine/schedule-engine.js?v=v45';
-import { addIncome, getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
+import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
 import { stopStageLoop } from './pixel-stage.js?v=v45';
 import { doodleIcon } from './doodle-icons.js?v=v45';
 import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v45';
@@ -22,9 +24,9 @@ import {
 import { UI_DEFAULTS, esc } from './ui-config.js?v=v45';
 import { renderBirthScreen, cleanupBirthScreen } from './screens/birth.js?v=v45';
 import { renderJournalTab, renderSchoolCareerTab, renderAssetsTab, renderRelTab, renderActivitiesTab } from './screens/tabs.js?v=v45';
-import { renderActiveModal, isMandatoryModal } from './modals.js?v=v45';
+import { renderActiveModal, isMandatoryModal, stopAllModalLoops } from './modals.js?v=v45';
 import { renderPhoneModal } from './phone-modals.js?v=v45';
-import { ensurePhoneState, getPhoneBadgeCount } from '../engine/phone-engine.js?v=v45';
+import { ensurePhoneState, getPhoneBadgeCount, getOwnedLaptopInfo } from '../engine/phone-engine.js?v=v45';
 
 let animSession = createAnimationSession();
 
@@ -57,6 +59,7 @@ const ctx = {
   _lastViewKey: '',
   _lastJournalCount: 0,
   actCat: 'semua',
+  journalPhase: 'semua',
   activeActId: null,
   reverseJournal: false,
   tempModal: null,
@@ -66,19 +69,22 @@ const ctx = {
   save(force = false) {
     if (!ctx.state) return;
     if (force || loadSettings().autoSave) {
-      saveSlot(ctx.activeSlot, ctx.state);
+      const res = saveSlot(ctx.activeSlot, ctx.state);
+      if (res && !res.ok && res.reason === 'quota') {
+        ctx.toast('Penyimpanan browser hampir penuh! Hapus slot lama atau ekspor save.');
+      }
     }
   },
   applySettingsToApp(settings) {
     applySettingsToApp(settings);
   },
-  toast(msg) {
+  toast(msg, opts = {}) {
     if (!msg) return;
     const div = document.createElement('div');
-    div.className = 'toast-item';
+    div.className = `toast-item${opts.inline ? ' is-inline-pill' : ''}`;
     div.textContent = msg;
     toastRoot.appendChild(div);
-    setTimeout(() => div.remove(), 2600);
+    setTimeout(() => div.remove(), opts.duration || (opts.inline ? 3000 : 2600));
   },
   refresh() { render(); },
   recordViewHistory() {
@@ -166,9 +172,14 @@ const ctx = {
   },
   renderModalOnly() {
     if (ctx.state) {
-      if (ctx.tempModal?.type?.startsWith('phone_')) renderPhoneModal(modalRoot, ctx.state, ctx);
-      else renderActiveModal(modalRoot, ctx.state, ctx);
-    } else modalRoot.innerHTML = '';
+      if (ctx.tempModal?.type?.startsWith('phone_')) {
+        stopAllModalLoops();
+        renderPhoneModal(modalRoot, ctx.state, ctx);
+      } else renderActiveModal(modalRoot, ctx.state, ctx);
+    } else {
+      stopAllModalLoops();
+      modalRoot.innerHTML = '';
+    }
     syncFloatingBackBtn();
     if (modalRoot.children.length === 0 && (ctx._deferredYearFlip || ctx._deferredFromSnap)) {
       render();
@@ -265,6 +276,26 @@ const ctx = {
     }
     const deltas = beforeSnap ? computeDeltaList(beforeSnap, ctx.state, beforeSnap.npcId) : [];
     ctx.save();
+    if (shouldShowInlineOutcome(res)) {
+      const TRANSIENT_OUTCOME_MODALS = new Set([
+        'action_confirm',
+        'minigame_book_quiz',
+        'minigame_study',
+        'minigame_memory',
+        'minigame_sim',
+        'minigame_judol',
+        'sim_exam_modal',
+        'job_interview',
+        'promo_quiz'
+      ]);
+      if (ctx.tempModal && TRANSIENT_OUTCOME_MODALS.has(ctx.tempModal.type)) {
+        ctx.tempModal = ctx.tempModal._backModal
+          || (ctx.modalStack.length > 0 ? ctx.modalStack.pop() : null);
+      }
+      ctx.toast(formatInlineOutcomeToast(res, deltas), { inline: true });
+      render();
+      return;
+    }
     if (res.resultCard) {
       ctx.tempModal = { type: 'action_result', ...res.resultCard, deltas };
       render();
@@ -333,6 +364,7 @@ const ctx = {
   forceAdvanceTurn() {
     if (!ctx.state) return;
     ctx.tab = 'journal';
+    ctx.journalPhase = 'semua';
     ctx.activeActId = null;
     ctx.tempModal = null;
     ctx.modalStack = [];
@@ -370,25 +402,12 @@ const ctx = {
     ctx._deferredFromSnap = null;
     ctx._deferredYearFlip = false;
     const prev = ctx.state;
-    const next = createNewGame({
-      name: heir.name,
-      gender: heir.gender,
-      birthYear: prev.char.birthYear + prev.char.age - heir.age,
-      cityId: prev.char.cityId,
-      strata: prev.char.strata,
-      familyDynamic: prev.char.familyDynamic || '',
-      religion: prev.char.religion,
-      mode: prev.meta.mode,
-      generation: prev.meta.generation + 1,
-      avatar: heir.avatar
-    });
-    const warisan = Math.max(0, Math.round(inheritedNet * 0.7));
-    if (warisan > 0) addIncome(next, 'Pemberian Keluarga', `Warisan dari ${prev.char.name}`, warisan);
+    const next = createLegacyChildState(prev, heir, inheritedNet);
     ctx.state = next;
     ctx.screen = 'play';
     ctx.tab = 'journal';
     ctx.tempModal = null;
-    ctx.save();
+    ctx.save(true);
     ctx.toast(`Melanjutkan generasi ${next.meta.generation} sebagai ${heir.name}!`);
     render();
   }
@@ -471,6 +490,11 @@ function render() {
     });
 
     const statItems = getCompactStatItems(s);
+    const finSnap = getFinanceSnapshot(s);
+    const unlocks = getFeatureUnlockFlags(c.age);
+    if (unlocks.isEarlyChild && (ctx.tab === 'school' || ctx.tab === 'assets')) {
+      ctx.tab = 'journal';
+    }
 
     appEl.innerHTML = `
       <div class="cover-spine-bar" aria-hidden="true"></div>
@@ -484,8 +508,12 @@ function render() {
             </div>
           </button>
           <div class="album-header-actions">
-            <button class="album-cash-btn" id="btn-cash-pill" title="Tunai ${rp(s.finance.cash)} · Bank ${rp(s.finance.bankAccount?.balance || 0)} · E-Wallet ${rp(s.phone?.eWalletBalance || 0)}" aria-label="Keuangan Tunai ${rp(s.finance.cash)}, Bank ${rp(s.finance.bankAccount?.balance || 0)}, E-Wallet ${rp(s.phone?.eWalletBalance || 0)}">${rp(s.finance.cash)}</button>
-            <button class="album-icon-btn phone-hdr-btn" id="btn-phone" aria-label="Menu HP" title="Menu HP">${doodleIcon('chat', 19)}${(() => { const b = getPhoneBadgeCount(s); return b > 0 ? `<span class="phone-hdr-badge">${b > 9 ? '9+' : b}</span>` : ''; })()}</button>
+            <button class="album-cash-btn album-cash-dual" id="btn-cash-pill" title="Kas Tunai ${rp(finSnap.cash)} · Total Kekayaan ${rp(finSnap.netWorth)} · Bank ${rp(finSnap.bankBalance)}" aria-label="Kas Tunai ${rp(finSnap.cash)}, Total Kekayaan ${rp(finSnap.netWorth)}">
+              <span class="cash-dual-row"><span class="cash-dual-lbl">Kas</span><strong id="btn-cash-val">${rp(finSnap.cash)}</strong></span>
+              <span class="cash-dual-row is-nw"><span class="cash-dual-lbl">Aset</span><strong>${rp(finSnap.netWorth)}</strong></span>
+            </button>
+            ${unlocks.phoneAndChat ? `<button class="album-icon-btn phone-hdr-btn" id="btn-phone" aria-label="Menu HP" title="Menu HP">${doodleIcon('chat', 19)}${(() => { const b = getPhoneBadgeCount(s); return b > 0 ? `<span class="phone-hdr-badge">${b > 9 ? '9+' : b}</span>` : ''; })()}</button>` : ''}
+            ${getOwnedLaptopInfo(s).owned && !c.inPrison ? `<button class="album-icon-btn laptop-hdr-btn" id="btn-laptop" aria-label="Buka Laptop OS" title="Buka Laptop OS">💻</button>` : ''}
             <button class="album-icon-btn" id="btn-theme" aria-label="${isNight ? 'Ganti ke Buku Terang' : 'Ganti ke Mode Malam'}" title="${isNight ? 'Mode Terang' : 'Mode Malam'}">${doodleIcon(isNight ? 'sun' : 'moon', 20)}</button>
             <button class="album-icon-btn" id="btn-menu" aria-label="Pengaturan dan Menu" title="Pengaturan &amp; Menu">${doodleIcon('menu', 20)}</button>
           </div>
@@ -505,19 +533,23 @@ function render() {
       <main class="album-page tab-${ctx.tab}" id="main-vp"></main>
 
       <footer class="album-dock-footer">
-        <nav class="bookmark-nav" aria-label="Navigasi Album Kenangan">
-          <button class="bookmark-tab bookmark-journal-desktop ${ctx.tab === 'journal' ? 'active' : ''}" data-tab="journal">
+        <nav class="bookmark-nav ${unlocks.isEarlyChild ? 'is-early-child' : ''}" aria-label="Navigasi Album Kenangan">
+          <button class="bookmark-tab ${unlocks.isEarlyChild ? '' : 'bookmark-journal-desktop'} ${ctx.tab === 'journal' ? 'active' : ''}" data-tab="journal">
             ${doodleIcon('journal', 18)}
             <span class="bookmark-lbl">Jurnal</span>
           </button>
-          <button class="bookmark-tab ${ctx.tab === 'school' ? 'active' : ''}" data-tab="school">
-            ${doodleIcon(careerTabIco, 18)}
-            <span class="bookmark-lbl">${careerTabLabel}</span>
-          </button>
-          <button class="bookmark-tab ${ctx.tab === 'assets' ? 'active' : ''}" data-tab="assets">
-            ${doodleIcon('assets', 18)}
-            <span class="bookmark-lbl">Aset</span>
-          </button>
+          ${unlocks.schoolAndSchedule ? `
+            <button class="bookmark-tab ${ctx.tab === 'school' ? 'active' : ''}" data-tab="school">
+              ${doodleIcon(careerTabIco, 18)}
+              <span class="bookmark-lbl">${careerTabLabel}</span>
+            </button>
+          ` : ''}
+          ${unlocks.assetsBasic ? `
+            <button class="bookmark-tab ${ctx.tab === 'assets' ? 'active' : ''}" data-tab="assets">
+              ${doodleIcon('assets', 18)}
+              <span class="bookmark-lbl">Aset</span>
+            </button>
+          ` : ''}
           <div class="age-cta-wrap">
             <button class="age-cta-btn ${!c.alive ? 'dead' : ''}" id="btn-age">
               <span>${ageBtnTxt}</span>
@@ -526,11 +558,11 @@ function render() {
           </div>
           <button class="bookmark-tab ${ctx.tab === 'rel' ? 'active' : ''}" data-tab="rel">
             ${doodleIcon('rel', 18)}
-            <span class="bookmark-lbl">Relasi</span>
+            <span class="bookmark-lbl">${unlocks.isEarlyChild ? 'Keluarga' : 'Relasi'}</span>
           </button>
           <button class="bookmark-tab ${ctx.tab === 'act' ? 'active' : ''}" data-tab="act">
             ${doodleIcon('act', 18)}
-            <span class="bookmark-lbl">Aktivitas</span>
+            <span class="bookmark-lbl">${unlocks.isEarlyChild ? 'Aksi' : 'Aktivitas'}</span>
           </button>
         </nav>
       </footer>
@@ -543,9 +575,13 @@ function render() {
     else if (ctx.tab === 'rel') renderRelTab(vp, s, ctx);
     else if (ctx.tab === 'act') renderActivitiesTab(vp, s, ctx);
 
-    // Layar utama Jurnal selalu kronologis dan otomatis menggulir ke umur terbaru di bawah
+    // Layar utama Jurnal selalu kronologis dan otomatis menggulir ke umur terbaru di bawah (kecuali saat memfilter babak hidup)
+    const phaseChanged = ctx._lastJournalPhase !== ctx.journalPhase;
+    ctx._lastJournalPhase = ctx.journalPhase;
     if (ctx.tab === 'journal') {
-      if (!sameView || journalGrew) {
+      if (phaseChanged && ctx.journalPhase && ctx.journalPhase !== 'semua') {
+        vp.scrollTop = 0;
+      } else if (!sameView || journalGrew || phaseChanged) {
         vp.scrollTop = vp.scrollHeight;
         requestAnimationFrame(() => {
           const curVp = appEl.querySelector('#main-vp');
@@ -559,8 +595,10 @@ function render() {
     }
 
     // Render modal terlebih dulu agar tahu apakah layar sedang tertutup dialog
-    if (ctx.tempModal?.type?.startsWith('phone_')) renderPhoneModal(modalRoot, s, ctx);
-    else renderActiveModal(modalRoot, s, ctx);
+    if (ctx.tempModal?.type?.startsWith('phone_')) {
+      stopAllModalLoops();
+      renderPhoneModal(modalRoot, s, ctx);
+    } else renderActiveModal(modalRoot, s, ctx);
     syncFloatingBackBtn();
     const hasBlockingModal = modalRoot.children.length > 0;
 
@@ -616,7 +654,7 @@ function render() {
       }
 
       if (effectiveDeltas.cashDelta !== 0) {
-        const cashEl = appEl.querySelector('#btn-cash-pill');
+        const cashEl = appEl.querySelector('#btn-cash-val') || appEl.querySelector('#btn-cash-pill');
         animateCashRoll(cashEl, nextSnap.cash - effectiveDeltas.cashDelta, nextSnap.cash, animSession);
       }
       if (effectiveDeltas.statDeltas.length > 0) {
@@ -633,6 +671,13 @@ function render() {
       }
       const p = ensurePhoneState(ctx.state);
       ctx.openModal({ type: p?.skipLockscreen ? 'phone_home' : 'phone_lockscreen' });
+    });
+    appEl.querySelector('#btn-laptop')?.addEventListener('click', () => {
+      if (ctx.state?.modalQueue?.length > 0) {
+        ctx.toast('Selesaikan dulu peristiwa penting yang sedang menunggu sebelum membuka Laptop.');
+        return;
+      }
+      ctx.openModal({ type: 'laptop_desktop' });
     });
     appEl.querySelector('#btn-menu').addEventListener('click', () => { ctx.openModal({ type: 'menu_slots' }); });
     appEl.querySelector('#btn-theme').addEventListener('click', () => {
