@@ -422,6 +422,15 @@ export const ABROAD_JOBS = [
   }
 ];
 
+export const ABROAD_PART_TIME_JOBS = [
+  { id: 'abroad_pt_cafe', title: 'Part-time Cafe / Barista', salary: 950000, minAge: 15, hours: 3, weeklyHours: 16, desc: 'Meracik kopi & melayani pelanggan di kafe lokal negara domisili.' },
+  { id: 'abroad_pt_konbini', title: 'Part-time Konbini / Supermarket Staff', salary: 1020000, minAge: 15, hours: 3, weeklyHours: 18, desc: 'Kasir dan penataan rak di minimarket 24 jam atau supermarket lokal.' },
+  { id: 'abroad_pt_delivery', title: 'Delivery Part-Time (Food & Package)', salary: 1120000, minAge: 16, hours: 3, weeklyHours: 16, desc: 'Antar makanan dan paket dengan sepeda atau kendaraan di area kota.' },
+  { id: 'abroad_pt_retail', title: 'Part-time Retail / Store Associate', salary: 1050000, minAge: 16, hours: 3, weeklyHours: 18, desc: 'Asisten penjualan paruh waktu di mal atau toko pakaian lokal.' },
+  { id: 'abroad_pt_tutor', title: 'Private Language Tutor', salary: 1200000, minAge: 17, minIntel: 58, hours: 2, weeklyHours: 12, desc: 'Mengajar Bahasa Indonesia atau Inggris secara privat untuk pelajar lokal.' },
+  { id: 'abroad_pt_campus', title: 'Campus / Lab Assistant', salary: 1380000, minAge: 18, studentOnly: true, hours: 2.5, weeklyHours: 15, desc: 'Membantu praktikum, perpustakaan, dan riset kampus internasional.' }
+];
+
 const INTL_NAME_POOLS = {
   jp: {
     L: ['Haruto', 'Ren', 'Kenji', 'Daiki', 'Sota', 'Kaito', 'Takumi', 'Riku'],

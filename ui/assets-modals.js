@@ -469,6 +469,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             </div>
             <div class="bl-cost-box">
               <div class="fin-row"><span>Harga Tunai</span><strong>${rp(fullPrice)}</strong></div>
+              ${item.location ? `<div class="fin-row"><span>Lokasi Properti</span><strong>📍 ${esc(item.location)}${item.isInternational ? ' · Internasional' : ''}</strong></div>` : ''}
               <div class="fin-row"><span>Tunai</span><strong style="color:${fin.cash >= fullPrice ? 'var(--mint)' : 'var(--text-main)'};">${rp(fin.cash)}</strong></div>
               ${bankShown ? `<div class="fin-row"><span>Rekening Bank</span><strong>${rp(fin.bankAccount.balance || 0)}</strong></div>` : ''}
               ${ewShown ? `<div class="fin-row"><span>E-Wallet</span><strong>${rp(state.phone?.eWalletBalance || 0)}</strong></div>` : ''}
@@ -1091,7 +1092,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                     <div class="menu-left" style="flex:1;min-width:0;">
                       <span class="menu-ico">${pxIcon('crown', 16)}</span>
                       <div class="assets-row-text" style="flex:1;min-width:0;">
-                        <div class="menu-label">${p.name}</div>
+                        <div class="menu-label">${esc(p.name)}</div>
                         <div class="assets-row-sub">${locked ? `Usia ${p.minAge}+ tahun` : p.desc}</div>
                       </div>
                     </div>
@@ -1189,14 +1190,14 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                         <div style="display:flex;align-items:center;gap:8px;">
                           <span class="menu-ico">${pxIcon(p.ico, 17)}</span>
                           <div>
-                            <strong>${p.name}</strong>
+                            <strong>${esc(p.name)}</strong>
                             <div style="font-size:11.5px;color:var(--mint);font-weight:700;">Plafon ${rp(amt)} · Bunga ${Math.round(p.rate * 100)}%/th</div>
                           </div>
                         </div>
                       </div>
                       <div style="font-size:11.5px;color:var(--text-muted);margin:6px 0 8px;line-height:1.4;">${p.desc}</div>
                       <button class="${pid === 'pinjol_ilegal' ? 'btn-danger' : 'btn-sec'}" style="width:100%;" data-take-loan="${pid}" ${eraBlocked ? 'disabled' : ''}>
-                        Ajukan ${p.name}
+                        Ajukan ${esc(p.name)}
                       </button>
                     </div>`;
                 }).join('')}
@@ -1277,9 +1278,9 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     const livingStatusLabel = abroadNow
       ? `Berdomisili di ${state.char.country}`
       : primaryProp
-        ? `Rumah Sendiri (${primaryProp.name})`
+        ? `Rumah Sendiri (${esc(primaryProp.name)})`
         : rentedHome
-          ? `Sewa Tahunan (${rentedHome.name})`
+          ? `Sewa Tahunan (${esc(rentedHome.name)})`
           : isLivingWithParents(state)
             ? 'Tinggal Bersama Orang Tua'
             : 'Sewa Harian dan Indekos';
@@ -1313,6 +1314,8 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                   if (p.insured) badges.push('<span class="assets-loan-flag ok">Asuransi</span>');
                   if ((p.tenantArrears || 0) > 0) badges.push('<span class="assets-loan-flag bad">Tunggakan Sewa</span>');
                   if ((p.pbbArrears || 0) > 0) badges.push('<span class="assets-loan-flag bad">Tunggakan PBB</span>');
+                  const propLoc = p.location || 'Indonesia';
+                  if (p.isInternational) badges.push('<span class="assets-loan-flag ok">Luar Negeri</span>');
                   const statusSub = p.isProductiveLand
                     ? `${p.harvestLabel || 'Panen'} ±${rp((p.monthlyRent || 0) * 12)}/th`
                     : p.isLand
@@ -1325,21 +1328,24 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                       <div class="menu-left" style="flex:1;min-width:0;">
                         <span class="menu-ico">${propertyIcon(p, 18)}</span>
                         <div class="assets-row-text" style="flex:1;min-width:0;">
-                          <div class="menu-label">${p.name} ${badges.join(' ')}</div>
-                          <div class="assets-row-sub">Nilai ${rp(p.value)} · ${statusSub} · Kondisi ${p.condition ?? 95}%${upgCount ? ` · ${upgCount} fasilitas` : ''}</div>
+                          <div class="menu-label">${esc(p.name)} ${badges.join(' ')}</div>
+                          <div class="assets-row-sub">📍 ${esc(propLoc)} · Nilai ${rp(p.value)} · ${statusSub} · Kondisi ${p.condition ?? 95}%${upgCount ? ` · ${upgCount} fasilitas` : ''}</div>
                         </div>
                       </div>
                       <span class="chev">${pxIcon('chev', 12)}</span>
                     </button>`;
                 }).join('')}
               </div>
-            ` : `<div class="panel-card" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Kamu belum memiliki properti. Beli rumah, lahan produktif, kontrakan, vila, atau rumah tua harga miring melalui agen di bawah.</div>`}
+            ` : `<div class="panel-card" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Kamu belum memiliki properti. Beli rumah, lahan produktif, kontrakan, vila, atau properti lintas kota &amp; luar negeri melalui agen di bawah.</div>`}
 
             <div class="seg-row" style="margin-bottom:8px;">
               <button class="btn-sec" id="am-agen-kpr">Developer Rumah &amp; KPR</button>
               <button class="btn-sec" id="am-agen-vila">Komersial, Kos &amp; Vila</button>
             </div>
-            <button class="btn-sec" id="am-agen-lahan" style="width:100%;margin-bottom:12px;">Lahan Produktif (Sawah/Sawit/Tambak) &amp; Rumah Angker</button>
+            <div class="seg-row" style="margin-bottom:12px;">
+              <button class="btn-sec" id="am-agen-lahan">Lahan &amp; Rumah Angker</button>
+              <button class="btn-sec" id="am-agen-global">🌍 Lintas Kota &amp; Luar Negeri</button>
+            </div>
 
             ${age >= 18 && !abroadNow ? `
               <div class="section-bar"><span class="section-title">Kontrak Rumah Tahunan</span></div>
@@ -1375,6 +1381,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     root.querySelector('#am-agen-kpr')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'agen_rumah_kpr' }));
     root.querySelector('#am-agen-vila')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'agen_komersial_vila' }));
     root.querySelector('#am-agen-lahan')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'agen_lahan_angker' }));
+    root.querySelector('#am-agen-global')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'agen_properti_global' }));
     return true;
   }
 
@@ -1409,7 +1416,8 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
               ${propertyIcon(p, 20)}<span>${esc(p.name)}${p.isPrimaryHome ? ' <span class="assets-loan-flag ok">Rumah Utama</span>' : ''}${p.haunted ? ' <span class="assets-loan-flag bad">Angker</span>' : ''}${p.cleansed ? ' <span class="assets-loan-flag ok">Sudah Diruwat</span>' : ''}</span>
             </div>
             <div class="bl-cost-box">
-              <div class="fin-row"><span>Segmen Aset</span><strong>${segLabel}</strong></div>
+              <div class="fin-row"><span>Lokasi</span><strong>📍 ${esc(p.location || 'Indonesia')}${p.isInternational ? ' · Internasional' : ''}</strong></div>
+              <div class="fin-row"><span>Segmen Aset</span><strong>${segLabel === 'Hunian' && p.segment === 'internasional' ? 'Investasi Internasional' : segLabel}</strong></div>
               <div class="fin-row"><span>Nilai Pasar</span><strong>${rp(p.value)}</strong></div>
               <div class="fin-row"><span>Kondisi ${p.isProductiveLand ? 'Lahan' : 'Bangunan'}</span><strong style="color:${condColor(cond)};">${cond}%</strong></div>
               <div class="fin-row"><span>Perawatan Tahunan</span><strong>${rp(effUpkeep)}${hasSolar ? ' (hemat 35%)' : ''}</strong></div>

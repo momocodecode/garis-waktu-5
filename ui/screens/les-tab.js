@@ -7,6 +7,7 @@ import {
 import { snapshotMetrics } from '../../engine/rules.js?v=v45';
 import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
 import { iconFor, pxIcon } from '../pixel-icons.js?v=v45';
+import { esc } from '../ui-config.js?v=v45';
 
 function renderRenewalBanner(candidates, title, desc) {
   if (!candidates.length) return '';
@@ -21,17 +22,81 @@ function renderRenewalBanner(candidates, title, desc) {
     </div>`;
 }
 
-function renderCategoryList(cats, activeList, heading) {
+const SKILL_CAREER_HINTS = {
+  bahasa: 'Bonus lowongan LN, remote global, guru, hukum, korporat & freelance',
+  musik: 'Bonus hiburan, kreatif, media & konten digital',
+  seni: 'Bonus desain, media, kreatif & freelance visual',
+  keterampilan: 'Bonus IT, teknik, coding/servis & efisiensi bisnis',
+  memasak: 'Bonus kuliner, barista, koki & UMKM makanan',
+  olahraga: 'Bonus seleksi TNI/Polri, atlet & keamanan',
+  bela_diri: 'Bonus seleksi TNI/Polri, keamanan & daya tahan'
+};
+
+const SKILL_GROUP_HINTS = {
+  languages: SKILL_CAREER_HINTS.bahasa,
+  instruments: SKILL_CAREER_HINTS.musik,
+  cooking: SKILL_CAREER_HINTS.memasak,
+  martial: SKILL_CAREER_HINTS.bela_diri
+};
+
+const TALENT_CAREER_HINTS = {
+  logika: { label: 'Logika', hint: 'Bonus IT, teknik, medis, hukum, ASN & freelance coding' },
+  bahasa: { label: 'Bahasa', hint: 'Bonus guru, hukum, medis, ASN, korporat & kerja LN' },
+  seni: { label: 'Seni', hint: 'Bonus desain, media, hiburan & kuliner kreatif' },
+  musik: { label: 'Musik', hint: 'Bonus musisi, hiburan, media & konten' },
+  olahraga: { label: 'Olahraga', hint: 'Bonus TNI/Polri, atlet & keamanan' },
+  sosial: { label: 'Sosial', hint: 'Bonus korporat, bank, politik & bisnis' },
+  keterampilan: { label: 'Keterampilan', hint: 'Bonus teknik, IT, aviasi, maritim & usaha' }
+};
+
+function renderTalentImpactCard(state) {
+  const talents = state?.char?.talents;
+  if (!talents || typeof talents !== 'object') return '';
+  const rows = Object.entries(TALENT_CAREER_HINTS).map(([key, meta]) => {
+    const raw = talents[key];
+    if (!raw) return null;
+    const isObj = typeof raw === 'object';
+    const revealed = isObj ? Boolean(raw.revealed) : true;
+    const score = isObj
+      ? Math.round((Number(raw.potential ?? 50) * 0.5) + (Number(raw.skill ?? raw.potential ?? 50) * 0.5))
+      : Math.round(Number(raw) || 0);
+    return { key, label: meta.label, hint: meta.hint, revealed, score };
+  }).filter(Boolean);
+  if (!rows.length) return '';
+
+  return `
+    <div class="section-bar"><span class="section-title">Bakat &amp; Dampak Karier</span></div>
+    <div class="panel-card talent-impact-list">
+      ${rows.map((r) => `
+        <div class="talent-impact-row">
+          <div class="talent-impact-top">
+            <strong>${esc(r.label)}</strong>
+            <span class="tag-pill ${!r.revealed ? '' : r.score >= 65 ? 'mint' : r.score >= 50 ? 'cyan' : ''}" style="font-size:10px;padding:1px 6px;">
+              ${r.revealed ? `${r.score}/100` : 'Tersembunyi'}
+            </span>
+          </div>
+          <div class="skill-impact-hint">${esc(r.hint)}</div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderCategoryList(cats, activeList, heading, { showCareerHint = false } = {}) {
   return `
     <div class="section-bar"><span class="section-title">${heading}</span></div>
     <div class="menu-list">
       ${cats.map((c) => {
         const enrolledCnt = activeList.filter((l) => l.catId === c.id).length;
+        const hint = showCareerHint ? (SKILL_CAREER_HINTS[c.id] || '') : '';
         return `
-          <button class="menu-row" data-lescat="${c.id}">
-            <div class="menu-left">
+          <button class="menu-row ${hint ? 'job-fit-row' : ''}" data-lescat="${c.id}">
+            <div class="menu-left" style="${hint ? 'align-items:flex-start;' : ''}">
               <span class="menu-ico">${iconFor(c.ico, 16)}</span>
-              <span class="menu-label">${c.name}</span>
+              <div style="min-width:0;">
+                <div class="menu-label">${esc(c.name)}</div>
+                ${hint ? `<div class="skill-impact-hint">${esc(hint)}</div>` : ''}
+              </div>
             </div>
             <div class="menu-right">
               ${enrolledCnt > 0 ? `<span class="tag-pill mint">${enrolledCnt} aktif</span>` : ''}
@@ -157,10 +222,11 @@ export function renderSkillsPanel(el, state, ctx) {
           return `
             <div class="panel-card" style="margin:0;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div style="min-width:0;flex:1;">
-                <div style="font-weight:800;font-size:13px;">${l.name}</div>
-                <div style="font-size:11px;color:var(--accent);font-weight:700;">${tl} (${sk}/100)</div>
+                <div style="font-weight:800;font-size:13px;">${esc(l.name)}</div>
+                <div style="font-size:11px;color:var(--accent);font-weight:700;">${esc(tl)} (${sk}/100)</div>
+                ${SKILL_GROUP_HINTS[l.skillGroup] ? `<div class="skill-impact-hint">${esc(SKILL_GROUP_HINTS[l.skillGroup])}</div>` : ''}
               </div>
-              <button class="btn-primary" style="width:auto;padding:6px 12px;font-size:11px;" data-qprac-grp="${l.skillGroup}" data-qprac-id="${l.skillId}" data-qprac-name="${l.rawName || l.name}" ${maxed ? 'disabled' : ''}>
+              <button class="btn-primary" style="width:auto;padding:6px 12px;font-size:11px;" data-qprac-grp="${l.skillGroup}" data-qprac-id="${l.skillId}" data-qprac-name="${esc(l.rawName || l.name)}" ${maxed ? 'disabled' : ''}>
                 ${maxed ? 'Selesai' : 'Latihan'}
               </button>
             </div>`;
@@ -171,11 +237,12 @@ export function renderSkillsPanel(el, state, ctx) {
     ${otherActive.length ? `
       <div class="section-bar"><span class="section-title">Kursus Aktif Tahun Ini</span></div>
       <div class="panel-card" style="font-size:12px;">
-        ${otherActive.map((l) => `<span class="tag-pill mint" style="display:inline-block;margin:2px;">${l.name}</span>`).join('')}
+        ${otherActive.map((l) => `<span class="tag-pill mint" style="display:inline-block;margin:2px;">${esc(l.name)}</span>`).join('')}
       </div>
     ` : ''}
 
-    ${renderCategoryList(cats, activeSkills, 'Kategori Keahlian')}
+    ${renderCategoryList(cats, activeSkills, 'Kategori Keahlian', { showCareerHint: true })}
+    ${renderTalentImpactCard(state)}
   `;
 
   bindCommonHandlers(el, state, ctx);

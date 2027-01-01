@@ -1,4 +1,4 @@
-import { getCity, getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
+import { CITIES, getCity, getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
 import { pickNameProfile } from '../data/names.js?v=v45';
 import { clamp, clampFloat, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog, setStage, pickVariedTemplate, resolveAnnualOpenerPoolKey } from './journal.js?v=v45';
@@ -62,6 +62,62 @@ export function getFeatureUnlockFlags(age) {
     partTimeWork: a >= 12,
     medsosAndRomance: a >= 13,
     adultFinanceAndCareer: a >= 18
+  };
+}
+
+export const NATIONAL_NEWS_HEADLINES = [
+  { tag: 'Ekonomi', title: 'Harga beras & bahan pokok stabil usai panen raya di sentra pangan Jawa–Sumatera.' },
+  { tag: 'Infrastruktur', title: 'Jalur kereta cepat antarkota mencatat lonjakan penumpang saat akhir pekan panjang.' },
+  { tag: 'Teknologi', title: 'Startup AI dan pembayaran QR lintas negara makin ramai dipakai pedagang UMKM.' },
+  { tag: 'Budaya', title: 'Festival kuliner kaki lima Nusantara menembus daftar wisata favorit Asia Tenggara.' },
+  { tag: 'Pendidikan', title: 'Kuota beasiswa riset dan vokasi nasional tahun ini bertambah bagi mahasiswa berprestasi.' },
+  { tag: 'Lingkungan', title: 'Gerakan panel surya atap dan transportasi listrik mulai populer di kota-kota besar.' },
+  { tag: 'Olahraga', title: 'Tim bulu tangkis dan sepak bola muda mencetak prestasi gemilang di turnamen regional.' },
+  { tag: 'Kesehatan', title: 'Layanan skrining kesehatan gratis di puskesmas digital mendapat antusiasme tinggi warga.' },
+  { tag: 'Pasar Kerja', title: 'Tren kerja jarak jauh (remote) dan ekonomi kreatif membuka ribuan peluang karier baru.' },
+  { tag: 'Properti', title: 'Minat hunian dekat stasiun dan kota wisata melonjak tajam sepanjang tahun ini.' }
+];
+
+export function getNationalNewsDigest(state) {
+  const year = currentYear(state);
+  const macro = state?.meta?.macroCondition || state?.meta?.lastMacroCondition || 'normal';
+  const macroLabel = macro === 'boom' ? 'Boom' : macro === 'recession' ? 'Resesi' : 'Normal';
+  const macroTone = macro === 'boom' ? 'good' : macro === 'recession' ? 'bad' : 'neutral';
+  const inflationPct = macro === 'recession' ? '7,4%' : macro === 'boom' ? '4,1%' : '2,9%';
+  const inflationNote = macro === 'recession'
+    ? 'Harga kebutuhan naik (+10% biaya hidup), suku bunga ketat, sektor defensif lebih tahan banting.'
+    : macro === 'boom'
+      ? 'Ekspansi bisnis kuat, valuasi properti & saham melonjak (+22% momentum jual properti).'
+      : 'Pertumbuhan stabil, inflasi terkendali, peluang seimbang di pasar kerja & investasi.';
+
+  const mkt = state?.finance?.market || {};
+  const cryptoSent = mkt.cryptoSentiment || 'normal';
+  const cryptoTrend = cryptoSent === 'bull'
+    ? 'Bullish (Reli Kuat)'
+    : cryptoSent === 'bear'
+      ? 'Bearish (Koreksi Dalam)'
+      : 'Sideways (Volatil Terukur)';
+  const stockTrend = macro === 'boom'
+    ? 'IDX Menguat — Sektor Siklikal & Teknologi Memimpin'
+    : macro === 'recession'
+      ? 'IDX Tertekan — Saham Defensif & Dividen Jadi Incaran'
+      : 'IDX Stabil — Rotasi Sektor Perbankan & Konsumer';
+
+  const seedNum = Math.abs((year * 31) + String(state?.char?.name || 'id').length * 7);
+  const newsItem = NATIONAL_NEWS_HEADLINES[seedNum % NATIONAL_NEWS_HEADLINES.length];
+  const marketRumors = Array.isArray(mkt.marketNews) ? mkt.marketNews.slice(0, 2) : [];
+
+  return {
+    year,
+    macroCondition: macro,
+    macroLabel,
+    macroTone,
+    inflationPct,
+    inflationNote,
+    stockTrend,
+    cryptoTrend,
+    headline: newsItem,
+    marketRumors
   };
 }
 
@@ -1485,6 +1541,7 @@ export function advanceTurn(state) {
   }
 
   // Step 9: NPC Aging, Life Milestones & Medical Mini-Arcs
+  const autonomousNewborns = [];
   state.npcs.forEach((n) => {
     if (!n.alive) return;
     if (n._bornThisTurn) {
@@ -1492,6 +1549,9 @@ export function advanceTurn(state) {
       return;
     }
     n.age += 1;
+    if (n.group === 'partner' && n.role === 'Pacar Sekolah' && n.age >= 19) {
+      n.role = 'Pacar';
+    }
     if (n.group !== 'late' && n.group !== 'exes') {
       n.stress = clamp(n.stress + rng.int(-4, 4));
       if (n.sentiment && typeof n.sentiment === 'object') {
@@ -1523,11 +1583,15 @@ export function advanceTurn(state) {
       n.job = 'Mahasiswa atau Pekerja';
       addLog(state, `${n.role}ku, ${n.name}, telah lulus SMA dan mulai menata kehidupan dewasanya.`);
     }
-    // Pensiun otomatis orang tua & pasangan saat memasuki usia 58+
-    if ((n.group === 'parents' || n.group === 'partner') && !n.retired && n.age >= 58 && (n.monthlySalary || 0) > 0) {
+    // Pensiun otomatis untuk SEMUA grup NPC dewasa saat memasuki usia 58-62+
+    const eligibleRetirement = !['pets', 'late'].includes(n.group)
+      && !n.retired
+      && (n.monthlySalary || 0) > 0
+      && (n.age >= 62 || (n.age >= 58 && (['parents', 'partner'].includes(n.group) || rng.chance(0.45))));
+    if (eligibleRetirement) {
       n.retired = true;
       const isFormalNpc = /(PNS|ASN|Guru|Dosen|Dokter|BUMN|Manajer|Direktur|TNI|Polri|Pegawai|Karyawan|Bank|Hakim|Jaksa|Insinyur|Akuntan|Apoteker)/i.test(n.job || '')
-        || ['kaya', 'sultan'].includes(n.strata || state.char.strata);
+        || ['atas', 'konglomerat', 'kaya', 'sultan'].includes(n.strata || state.char.strata);
       if (isFormalNpc) {
         n.monthlySalary = Math.round(n.monthlySalary * 0.35);
         n.job = 'Pensiunan';
@@ -1536,6 +1600,46 @@ export function advanceTurn(state) {
         n.monthlySalary = 0;
         n.job = 'Purna Tugas';
         addLog(state, `${n.role}ku, ${n.name} (${n.age} th), sudah berhenti bekerja karena usia lanjut.`);
+      }
+    }
+    // Milestone otonom ringan untuk saudara, anak, & sahabat (menikah, punya anak, pindah kota)
+    if (n.group === 'siblings' || n.group === 'children' || n.isBestFriend) {
+      if (n.age >= 23 && n.age <= 36 && !n.married && rng.chance(0.08)) {
+        n.married = true;
+        n.inHousehold = false;
+        addLog(state, `${n.role}ku, ${n.name} (${n.age} th), resmi melangsungkan pernikahan tahun ini!`, { tone: 'good' });
+      }
+      if ((n.group === 'siblings' || n.group === 'children') && n.married && n.age >= 24 && n.age <= 38 && (n.kidsCount || 0) < 2 && rng.chance(0.1)) {
+        const isSib = n.group === 'siblings';
+        const babyGender = rng.chance(0.5) ? 'L' : 'P';
+        const baby = createNpc(rng, {
+          role: isSib ? 'Keponakan' : 'Cucu',
+          group: isSib ? 'nieces' : 'grandchildren',
+          gender: babyGender,
+          age: 0,
+          birthYear: year,
+          cityId: n.cityId || state.char.cityId,
+          religion: n.religion || state.char.religion,
+          strata: n.strata || state.char.strata,
+          closeness: 58,
+          job: 'Bayi'
+        });
+        baby._bornThisTurn = true;
+        baby.inHousehold = false;
+        autonomousNewborns.push(baby);
+        n.kidsCount = (n.kidsCount || 0) + 1;
+        addLog(state, `Kabar bahagia! ${n.role}ku, ${n.name}, dikaruniai buah hati bernama ${baby.name} (${baby.role} baruku).`, { tone: 'good' });
+      }
+      if (n.age >= 19 && n.group !== 'partner' && Array.isArray(CITIES) && CITIES.length > 1 && rng.chance(0.04)) {
+        const curCityId = n.cityId || state.char.cityId;
+        const otherCities = CITIES.filter((c) => c && c.id !== curCityId);
+        if (otherCities.length) {
+          const destCity = rng.pick(otherCities);
+          n.cityId = destCity.id;
+          n.cityName = destCity.name;
+          n.inHousehold = false;
+          addLog(state, `${n.role}ku, ${n.name}, memutuskan pindah merantau ke ${destCity.name} demi peluang baru.`);
+        }
       }
     }
     if (n.illness) {
@@ -1582,6 +1686,13 @@ export function advanceTurn(state) {
       }
     }
   });
+
+  if (autonomousNewborns.length) {
+    state.npcs.push(...autonomousNewborns);
+  }
+  if (state.char.livingWithParents && getParents(state).length === 0) {
+    state.char.livingWithParents = false;
+  }
 
   // Step 9.05: Evolusi Kepribadian NPC Tahunan (cooldown 4 tahun)
   evaluateAnnualNpcEvolution(state, year);

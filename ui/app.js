@@ -1,14 +1,15 @@
 import { ageLabel, rp } from '../data/eras.js?v=v45';
 import { SafeStorage, SLOT_KEYS, THEME_KEY, loadSlot, saveSlot } from '../engine/storage.js?v=v45';
 import { createNewGame, createLegacyChildState } from '../engine/state.js?v=v45';
-import { advanceTurn, getFeatureUnlockFlags } from '../engine/time-loop.js?v=v45';
+import { advanceTurn, getFeatureUnlockFlags, getNationalNewsDigest } from '../engine/time-loop.js?v=v45';
 import { pickAgeUpEvents } from '../engine/phase-events-engine.js?v=v45';
 import {
   loadSettings, updateSettings, resolveEffectiveTheme, getTextScaleForSize, ensureLegacySaveInSlot1
 } from '../engine/settings-engine.js?v=v45';
 import { syncMusicPlayback } from './sound-engine.js?v=v45';
 import {
-  getCompactStatItems, statBarColor, shouldShowInlineOutcome, formatInlineOutcomeToast
+  getCompactStatItems, statBarColor, shouldShowInlineOutcome, formatInlineOutcomeToast,
+  getContextualQuickAction
 } from './sticky-bar.js?v=v45';
 import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v45';
 import { getWeeklySummary } from '../engine/schedule-engine.js?v=v45';
@@ -492,6 +493,8 @@ function render() {
     const statItems = getCompactStatItems(s);
     const finSnap = getFinanceSnapshot(s);
     const unlocks = getFeatureUnlockFlags(c.age);
+    const newsDigest = getNationalNewsDigest(s);
+    const quickCtxAct = getContextualQuickAction(s);
     if (unlocks.isEarlyChild && (ctx.tab === 'school' || ctx.tab === 'assets')) {
       ctx.tab = 'journal';
     }
@@ -508,6 +511,10 @@ function render() {
             </div>
           </button>
           <div class="album-header-actions">
+            <button class="album-macro-pill is-${esc(newsDigest.macroCondition)}" id="btn-macro-news" title="Buka Kabar Nasional Tahun Ini" aria-label="Ekonomi ${esc(newsDigest.macroLabel)}">
+              <span>📰</span>
+              <span>Ekonomi: <strong>${esc(newsDigest.macroLabel)}</strong></span>
+            </button>
             <button class="album-cash-btn album-cash-dual" id="btn-cash-pill" title="Kas Tunai ${rp(finSnap.cash)} · Total Kekayaan ${rp(finSnap.netWorth)} · Bank ${rp(finSnap.bankBalance)}" aria-label="Kas Tunai ${rp(finSnap.cash)}, Total Kekayaan ${rp(finSnap.netWorth)}">
               <span class="cash-dual-row"><span class="cash-dual-lbl">Kas</span><strong id="btn-cash-val">${rp(finSnap.cash)}</strong></span>
               <span class="cash-dual-row is-nw"><span class="cash-dual-lbl">Aset</span><strong>${rp(finSnap.netWorth)}</strong></span>
@@ -532,6 +539,16 @@ function render() {
 
       <main class="album-page tab-${ctx.tab}" id="main-vp"></main>
 
+      ${quickCtxAct ? `
+        <div class="ctx-quick-bar">
+          <button type="button" class="ctx-quick-pill is-${esc(quickCtxAct.tone)}" id="btn-ctx-quick" aria-label="${esc(quickCtxAct.label)}">
+            <span class="ctx-quick-ico">${quickCtxAct.ico}</span>
+            <span class="ctx-quick-lbl">${esc(quickCtxAct.label)}</span>
+            ${quickCtxAct.hint ? `<span class="ctx-quick-hint">${esc(quickCtxAct.hint)}</span>` : ''}
+          </button>
+        </div>
+      ` : ''}
+
       <footer class="album-dock-footer">
         <nav class="bookmark-nav ${unlocks.isEarlyChild ? 'is-early-child' : ''}" aria-label="Navigasi Album Kenangan">
           <button class="bookmark-tab ${unlocks.isEarlyChild ? '' : 'bookmark-journal-desktop'} ${ctx.tab === 'journal' ? 'active' : ''}" data-tab="journal">
@@ -554,7 +571,7 @@ function render() {
             <button class="age-cta-btn ${!c.alive ? 'dead' : ''}" id="btn-age">
               <span>${ageBtnTxt}</span>
             </button>
-            ${canTm ? `<button class="album-tm-btn" id="btn-tm" aria-label="Putar Balik Waktu" title="Putar Balik Waktu">−</button>` : ''}
+            ${canTm ? `<button class="album-tm-btn" id="btn-tm" aria-label="Putar Balik Waktu" title="Putar Balik Waktu (Sisa ${s.meta.timeMachineLeft}×)">⏪</button>` : ''}
           </div>
           <button class="bookmark-tab ${ctx.tab === 'rel' ? 'active' : ''}" data-tab="rel">
             ${doodleIcon('rel', 18)}
@@ -663,6 +680,11 @@ function render() {
     }
 
     appEl.querySelector('#btn-prof').addEventListener('click', () => { ctx.openModal({ type: 'profile_char' }); });
+    appEl.querySelector('#btn-macro-news')?.addEventListener('click', () => { ctx.openModal({ type: 'national_news_modal' }); });
+    appEl.querySelector('#btn-ctx-quick')?.addEventListener('click', () => {
+      if (!quickCtxAct) return;
+      ctx.openModal(quickCtxAct.modal);
+    });
     appEl.querySelector('#btn-cash-pill')?.addEventListener('click', () => { ctx.openModal({ type: 'finance_detail' }); });
     appEl.querySelector('#btn-phone')?.addEventListener('click', () => {
       if (ctx.state?.modalQueue?.length > 0) {

@@ -13,10 +13,38 @@ import {
 } from './rules.js?v=v45';
 import { addLog, setStage } from './journal.js?v=v45';
 import {
-  addIncome, spendMoney, getFinanceSnapshot, coverShortfallFromAdultBank
+  addIncome, spendMoney, spendLiquidMoney, getFinanceSnapshot, coverShortfallFromAdultBank
 } from './finance-engine.js?v=v45';
+import { isCharacterAbroad } from './abroad-engine.js?v=v45';
 import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
 import { createNpc } from './state.js?v=v45';
+import { pushPhoneNotification } from './phone-engine.js?v=v45';
+import { getLuxuryAttireBuff } from './career-assets-engine.js?v=v45';
+
+function sendUnderworldRiskAlert(state, title, text, tone = 'warn') {
+  pushPhoneNotification(state, {
+    appId: 'chataja',
+    modalType: 'phone_home',
+    title,
+    text,
+    tone
+  });
+  if (state?.laptop && Array.isArray(state.laptop.emails)) {
+    const id = `em_uw_${currentYear(state)}_${Math.random().toString(36).slice(2, 7)}`;
+    state.laptop.emails.unshift({
+      id,
+      sender: 'Info Orang Dalam (Anonim)',
+      subject: title,
+      body: text,
+      type: 'alert',
+      tone,
+      year: currentYear(state),
+      read: false,
+      resolved: true
+    });
+    if (state.laptop.emails.length > 25) state.laptop.emails.length = 25;
+  }
+}
 
 // =====================================================================
 // 1. DUNIA BAWAH & DOUBLE LIFE
@@ -318,6 +346,10 @@ export function runUnderworldAction(state, actionId, opts = {}) {
     return { ok: false, msg: `Kuota operasi Dunia Bawah tahun ini sudah habis (${UNDERWORLD_MAX_OPS_PER_YEAR}/${UNDERWORLD_MAX_OPS_PER_YEAR}).` };
   }
 
+  if (action.branch === 'ormas' && isCharacterAbroad(state)) {
+    return { ok: false, msg: 'Aksi Ormas & penguasaan wilayah lokal hanya bisa dijalankan di Indonesia. Kembali ke Indonesia terlebih dahulu.' };
+  }
+
   const modeId = opts.riskMode || uw.lastRiskMode || 'seimbang';
   uw.lastRiskMode = modeId;
   uw.activeBranch = action.branch;
@@ -330,10 +362,9 @@ export function runUnderworldAction(state, actionId, opts = {}) {
     if (uw.heat <= 0) {
       return { ok: false, msg: 'Radar Polisi/KPK (Heat) sudah 0%. Tidak perlu biaya pembersihan.' };
     }
-    coverShortfallFromAdultBank(state, odds.cost, `Tarik dana untuk ${action.label}`, year);
-    const paid = spendMoney(state, 'Lainnya', action.label, odds.cost);
-    if (!paid) {
-      return { ok: false, msg: `Dana tunai tidak cukup (butuh ${rp(odds.cost)}).` };
+    const paid = spendLiquidMoney(state, 'Lainnya', action.label, odds.cost, { mandatory: false });
+    if (!paid?.ok) {
+      return { ok: false, msg: paid?.msg || `Dana tunai/rekening tidak cukup (butuh ${rp(odds.cost)}).` };
     }
     const prevHeat = uw.heat;
     uw.heat = clamp(uw.heat - odds.heatReduction, 0, 100);
@@ -407,6 +438,14 @@ export function runUnderworldAction(state, actionId, opts = {}) {
     applyStatDelta(state, { integritas: -10, keimanan: -5, stres: 6 });
     const dlTag = odds.doubleLifeBonus ? ' (Bonus Double Life aktif!)' : '';
     const promoNote = promoted ? ` Peringkat Dunia Bawah naik menjadi ${uw.rankLabel}!` : '';
+    if (uw.heat >= 60) {
+      sendUnderworldRiskAlert(
+        state,
+        `Peringatan Panas: Radar Aparat ${uw.heat}%`,
+        `Jejak operasi "${action.label}" mulai tercium! Segera sewa pengacara atau cuci uang sebelum kena gerebek.`,
+        uw.heat >= 80 ? 'bad' : 'warn'
+      );
+    }
     addLog(state, `Operasi "${action.label}" dengan taktik ${odds.modeLabel} sukses! Mengantongi ${rp(loot)}, Radar Heat kini ${uw.heat}%.${dlTag}${promoNote}`, { tone: 'twist' });
     return {
       ok: true,
@@ -429,6 +468,14 @@ export function runUnderworldAction(state, actionId, opts = {}) {
   uw.heat = clamp(uw.heat + smallHeat, 0, 100);
   applyStatDelta(state, { stres: 8, integritas: -4 });
   ensureUnderworldState(state);
+  if (uw.heat >= 60) {
+    sendUnderworldRiskAlert(
+      state,
+      `Sinyal Bahaya: Radar Aparat ${uw.heat}%`,
+      `Pembatalan "${action.label}" membuat posisimu diawasi aparat. Pertimbangkan meredam jejak segera.`,
+      uw.heat >= 80 ? 'bad' : 'warn'
+    );
+  }
   addLog(state, `Operasi "${action.label}" terpaksa dibatalkan di tengah jalan karena situasi terlalu panas. Untung lolos, namun Radar Heat naik ke ${uw.heat}%.`, { tone: 'warn' });
   return {
     ok: true,
@@ -485,6 +532,15 @@ export function processAnnualUnderworldTurn(state, closedYear = currentYear(stat
       setStage(state, 'penjara', 'crime', `Ditahan ${yrs} Tahun`);
       addLog(state, `Karena Radar Polisi/KPK terlalu panas tanpa dibersihkan, markasmu digerebek aparat! Kamu divonis ${yrs} tahun penjara.`, { tone: 'bad' });
     }
+  }
+
+  if (!raided && uw.heat >= 60) {
+    sendUnderworldRiskAlert(
+      state,
+      `Radar Polisi/KPK Tinggi (${uw.heat}%)`,
+      'Sumber anonim mengabarkan namamu masuk pantauan tahun ini. Bersihkan jejak lewat pengacara atau lobi tertutup.',
+      uw.heat >= 80 ? 'bad' : 'warn'
+    );
   }
 
   ensureUnderworldState(state);
@@ -576,6 +632,9 @@ export const KERATON_ACTIONS = [
 export function runKeratonAction(state, actionId) {
   if (!state?.char?.isRoyal) return { ok: false, msg: 'Fitur ini khusus keluarga Trah Keraton.' };
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa menjalankan tugas adat saat di Lapas.' };
+  if (actionId !== 'lepas_gelar' && isCharacterAbroad(state)) {
+    return { ok: false, msg: 'Tugas adat dan kegiatan Keraton hanya bisa dijalankan di Indonesia. Kembali ke Indonesia terlebih dahulu.' };
+  }
   const k = ensureKeratonState(state);
   const act = KERATON_ACTIONS.find((a) => a.id === actionId);
   if (!act) return { ok: false, msg: 'Aksi Keraton tidak dikenal.' };
@@ -607,6 +666,29 @@ export function runKeratonAction(state, actionId) {
     };
   }
 
+  if (actionId === 'baksos') {
+    const cost = eraCost(act.baseCost, year);
+    const paid = spendLiquidMoney(state, 'Lainnya', 'Bakti Sosial Keraton', cost, { mandatory: false });
+    if (!paid?.ok) return { ok: false, msg: paid?.msg || `Dana tunai/rekening tidak cukup (butuh ${rp(cost)}).` };
+    k.actsThisYear += 1;
+    k.simpati = clamp(k.simpati + 14, 0, 100);
+    k.wibawa = clamp(k.wibawa + 6, 0, 100);
+    k.influence = clamp(k.influence + 6, 0, 100);
+    applyStatDelta(state, { repKampung: 12, kebahagiaan: 8, keimanan: 5 });
+    ensureKeratonState(state);
+    addLog(state, `Aku menggelar Bakti Sosial Keraton (${rp(cost)}). Simpati rakyat melesat menjadi ${k.simpati}%.`, { tone: 'good' });
+    return {
+      ok: true,
+      msg: 'Bakti Sosial sukses!',
+      resultCard: {
+        title: 'Bakti Sosial Keraton',
+        body: `Bantuan ${rp(cost)} disalurkan langsung ke warga. Simpati Rakyat kini ${k.simpati}% dan Wibawa Adat ${k.wibawa}%.`,
+        barLabel: 'Simpati Rakyat',
+        barValue: k.simpati
+      }
+    };
+  }
+
   k.actsThisYear += 1;
 
   if (actionId === 'kirab') {
@@ -623,29 +705,6 @@ export function runKeratonAction(state, actionId) {
       resultCard: {
         title: 'Kirab Budaya Keraton',
         body: 'Prosesi adat berlangsung khidmat. Wibawa Adat dan Simpati Rakyat meningkat pesat.',
-        barLabel: 'Simpati Rakyat',
-        barValue: k.simpati
-      }
-    };
-  }
-
-  if (actionId === 'baksos') {
-    const cost = eraCost(act.baseCost, year);
-    coverShortfallFromAdultBank(state, cost, 'Dana Bakti Sosial Keraton', year);
-    const paid = spendMoney(state, 'Lainnya', 'Bakti Sosial Keraton', cost);
-    if (!paid) return { ok: false, msg: `Dana tunai tidak cukup (butuh ${rp(cost)}).` };
-    k.simpati = clamp(k.simpati + 14, 0, 100);
-    k.wibawa = clamp(k.wibawa + 6, 0, 100);
-    k.influence = clamp(k.influence + 6, 0, 100);
-    applyStatDelta(state, { repKampung: 12, kebahagiaan: 8, keimanan: 5 });
-    ensureKeratonState(state);
-    addLog(state, `Aku menggelar Bakti Sosial Keraton (${rp(cost)}). Simpati rakyat melesat menjadi ${k.simpati}%.`, { tone: 'good' });
-    return {
-      ok: true,
-      msg: 'Bakti Sosial sukses!',
-      resultCard: {
-        title: 'Bakti Sosial Keraton',
-        body: `Bantuan ${rp(cost)} disalurkan langsung ke warga. Simpati Rakyat kini ${k.simpati}% dan Wibawa Adat ${k.wibawa}%.`,
         barLabel: 'Simpati Rakyat',
         barValue: k.simpati
       }
@@ -841,14 +900,20 @@ export function runEliteAction(state, actionId) {
 
   const year = currentYear(state);
   const cost = getEliteActionCost(state, actionId);
-  coverShortfallFromAdultBank(state, cost, `Tarik dana untuk ${act.label}`, year);
-  const paid = spendMoney(state, 'Gaya Hidup', act.label, cost);
-  if (!paid) {
-    return { ok: false, msg: `Dana tunai/rekening tidak cukup (butuh ${rp(cost)}).` };
+  const paid = spendLiquidMoney(state, 'Gaya Hidup', act.label, cost, { mandatory: false });
+  if (!paid?.ok) {
+    return { ok: false, msg: paid?.msg || `Dana tunai/rekening tidak cukup (butuh ${rp(cost)}).` };
   }
 
   el.actsThisYear += 1;
   const rng = getRng(state);
+  const attireBuff = getLuxuryAttireBuff(state);
+  const attireNote = attireBuff.eliteBonus > 0
+    ? ` Penampilan berkelas (${(attireBuff.labels || []).join(', ')}) menambah +${attireBuff.eliteBonus} Pengaruh Sosial.`
+    : '';
+  if (attireBuff.eliteBonus > 0) {
+    el.socialInfluence = clamp(el.socialInfluence + attireBuff.eliteBonus, 0, 100);
+  }
 
   if (actionId === 'donasi_beasiswa') {
     el.totalPhilanthropy += cost;
@@ -863,7 +928,7 @@ export function runEliteAction(state, actionId) {
       msg: `Filantropi +${rp(cost)}!`,
       resultCard: {
         title: 'Warisan Kebaikan Elite',
-        body: `Donasi ${rp(cost)} mengharumkan namamu di masyarakat. Total Filantropi: ${rp(el.totalPhilanthropy)}.${legacyNote}`,
+        body: `Donasi ${rp(cost)} mengharumkan namamu di masyarakat. Total Filantropi: ${rp(el.totalPhilanthropy)}.${legacyNote}${attireNote}`,
         barLabel: 'Pengaruh Sosial',
         barValue: el.socialInfluence
       }
@@ -915,7 +980,7 @@ export function runEliteAction(state, actionId) {
       msg: 'Koneksi Elite meningkat!',
       resultCard: {
         title: 'Klub Golf & Arisan Konglomerat',
-        body: `Pertemuan eksklusif membuka pintu jaringan papan atas.${extraText}`,
+        body: `Pertemuan eksklusif membuka pintu jaringan papan atas.${extraText}${attireNote}`,
         barLabel: 'Koneksi Elite',
         barValue: el.connections
       }
@@ -934,7 +999,7 @@ export function runEliteAction(state, actionId) {
       msg: `Gala VIP #${el.vipEvents} sukses!`,
       resultCard: {
         title: 'Gala Pribadi Bintang Lima',
-        body: `Seluruh tokoh papan atas dan media menyorot kemewahan malam galamu. Pengaruh Sosial melonjak ke ${el.socialInfluence}%.`,
+        body: `Seluruh tokoh papan atas dan media menyorot kemewahan malam galamu. Pengaruh Sosial melonjak ke ${el.socialInfluence}%.${attireNote}`,
         barLabel: 'Pengaruh Sosial',
         barValue: el.socialInfluence
       }
@@ -968,7 +1033,7 @@ export function runEliteAction(state, actionId) {
       msg: 'Lobi Lingkar Tertutup tuntas!',
       resultCard: {
         title: 'Lobi Lingkar Tertutup',
-        body: `Kesepakatan strategis tercapai di ruang tertutup.${effMsg}`,
+        body: `Kesepakatan strategis tercapai di ruang tertutup.${effMsg}${attireNote}`,
         barLabel: 'Koneksi Elite',
         barValue: el.connections
       }

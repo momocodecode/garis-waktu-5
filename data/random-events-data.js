@@ -746,7 +746,6 @@ export const RANDOM_ANNUAL_EVENTS = [
     "text": "Aku dan teman sekelas patungan menyewa satu jam main bareng sambil bersorak heboh.",
     "tone": "good",
     "cond": {
-      "minYear": 1996,
       "inIndonesia": true
     },
     "stats": {
@@ -1086,9 +1085,7 @@ export const RANDOM_ANNUAL_EVENTS = [
     "title": "Dapat Honor Desain Poster / Tugas",
     "text": "Bantuan kecil membuatkan desain selebaran acara tetangga ternyata diapresiasi dengan amplop terima kasih.",
     "tone": "good",
-    "cond": {
-      "minYear": 2005
-    },
+    "cond": {},
     "stats": {
       "kreativitas": 4,
       "kebahagiaan": 5
@@ -1635,8 +1632,7 @@ export const RANDOM_ANNUAL_EVENTS = [
     "text": "Tergiur promo tanggal kembar, aku menghabiskan lebih banyak uang dari rencana untuk barang yang jarang terpakai.",
     "tone": "warn",
     "cond": {
-      "minCash": 450000,
-      "minYear": 2016
+      "minCash": 450000
     },
     "stats": {
       "kebahagiaan": -2,
@@ -2667,9 +2663,7 @@ export const RANDOM_ANNUAL_EVENTS = [
     "title": "Video Call Panjang dengan Keluarga di Rantau",
     "text": "Meski terpisah jarak, obrolan video call yang jernih membuat rasa rindu kepada keluarga sedikit terobati.",
     "tone": "good",
-    "cond": {
-      "minYear": 2014
-    },
+    "cond": {},
     "stats": {
       "kebahagiaan": 6,
       "stres": -4

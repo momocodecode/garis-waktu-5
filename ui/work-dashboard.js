@@ -45,20 +45,80 @@ export function renderWorkDashboard(body, state, ctx) {
   const spBadgeLabel = c.spCount >= 2 ? 'SP2 Aktif' : c.spCount === 1 ? 'SP1 Aktif' : 'Catatan Bersih';
   const hasAlertAgenda = Boolean(c.pendingSituation || (c.pendingChallenge && !c.pendingChallenge.done));
   const hasAlertIncome = Boolean(c.poachOffer);
+  const intensityMeta = WORK_INTENSITY_MODES.find((m) => m.id === c.workIntensity) || WORK_INTENSITY_MODES[1];
+  const repTierTop = ov.reputationTier || getIndustryReputationTier(c.industryReputation);
+  const perfNow = c.capaian ?? c.performance ?? 0;
+  const activeBoostBadges = [];
+  if (ov.talentBonusPct > 0) {
+    activeBoostBadges.push(
+      `${ov.talentLabels?.[0] || 'Bakat'} +${ov.talentBonusPct}%`
+    );
+  }
+  if (ov.certBonusPct > 0) {
+    activeBoostBadges.push(`Sertifikasi +${ov.certBonusPct}% promosi`);
+  }
+  if (Array.isArray(ov.certLabels)) {
+    ov.certLabels.forEach((lbl) => {
+      if (lbl && !activeBoostBadges.some((x) => x.includes(lbl.split('(')[0].trim()))) {
+        activeBoostBadges.push(lbl);
+      }
+    });
+  }
+  const overtimeUsed = state.quotas?.overtime || 0;
+  const overtimeLeft = Math.max(0, 2 - overtimeUsed);
 
   body.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px;">
-      <button class="seg-btn ${ctx.workSub === 'agenda' ? 'active' : ''}" data-wsub="agenda" style="font-size:12px;padding:8px 4px;">
+    <div class="panel-card career-kpi-card">
+      <div class="career-kpi-head">
+        <div style="min-width:0;">
+          <div class="career-kpi-company">${escapeHtml(c.company || 'Instansi')}${c.isRemote ? ' · Remote Global' : ''}${c.golongan ? ` · Gol ${escapeHtml(c.golongan)}` : ''}</div>
+        </div>
+        <span class="tag-pill ${spBadgeTone}">${spBadgeLabel}</span>
+      </div>
+      <div class="career-kpi-grid">
+        <div class="career-kpi-cell">
+          <span class="career-kpi-lbl">Jabatan &amp; Tier</span>
+          <strong class="career-kpi-val">${escapeHtml(c.title)}</strong>
+          <span class="career-kpi-sub">Tingkat ${ov.currentLevel} · ${escapeHtml(ov.archetype.label)}</span>
+        </div>
+        <div class="career-kpi-cell">
+          <span class="career-kpi-lbl">Gaji Bulanan</span>
+          <strong class="career-kpi-val" style="color:var(--mint);">${rp(c.salary)}</strong>
+          <span class="career-kpi-sub">${escapeHtml(ov.sectorLabel)}</span>
+        </div>
+        <div class="career-kpi-cell">
+          <span class="career-kpi-lbl">Performa &amp; Intensitas</span>
+          <strong class="career-kpi-val">${perfNow}% · ${escapeHtml(intensityMeta.label)}</strong>
+          <div class="mini-bar" style="margin-top:2px;"><div class="mini-fill" style="width:${perfNow}%;background:${barColor(perfNow)};"></div></div>
+        </div>
+        <div class="career-kpi-cell">
+          <span class="career-kpi-lbl">Masa Kerja &amp; Reputasi</span>
+          <strong class="career-kpi-val">${c.years || 0} th · ${c.industryReputation || 0} Poin</strong>
+          <span class="career-kpi-sub">${escapeHtml(repTierTop.label)} · Stres ${state.char.hidden.stres}%</span>
+        </div>
+      </div>
+      ${activeBoostBadges.length ? `
+        <div class="career-boost-strip">
+          <span class="career-boost-lbl">Keahlian Aktif</span>
+          <div class="career-boost-pills">
+            ${activeBoostBadges.slice(0, 3).map((b) => `<span class="tag-pill mint job-fit-pill">${escapeHtml(b)}</span>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="work-sub-nav" role="tablist" aria-label="Dashboard Pekerjaan">
+      <button type="button" class="seg-btn ${ctx.workSub === 'agenda' ? 'active' : ''}" data-wsub="agenda">
         Agenda${hasAlertAgenda ? ' •' : ''}
       </button>
-      <button class="seg-btn ${ctx.workSub === 'pangkat' ? 'active' : ''}" data-wsub="pangkat" style="font-size:12px;padding:8px 4px;">
-        Pangkat
+      <button type="button" class="seg-btn ${ctx.workSub === 'pangkat' ? 'active' : ''}" data-wsub="pangkat">
+        Pangkat${ov.canPromote ? ' •' : ''}
       </button>
-      <button class="seg-btn ${ctx.workSub === 'lingkaran' ? 'active' : ''}" data-wsub="lingkaran" style="font-size:12px;padding:8px 4px;">
-        Lingkaran
+      <button type="button" class="seg-btn ${ctx.workSub === 'lingkaran' ? 'active' : ''}" data-wsub="lingkaran">
+        Rekan
       </button>
-      <button class="seg-btn ${ctx.workSub === 'pendapatan' ? 'active' : ''}" data-wsub="pendapatan" style="font-size:12px;padding:8px 4px;">
-        Pendapatan${hasAlertIncome ? ' •' : ''}
+      <button type="button" class="seg-btn ${ctx.workSub === 'pendapatan' ? 'active' : ''}" data-wsub="pendapatan">
+        Gaji${hasAlertIncome ? ' •' : ''}
       </button>
     </div>
     <div id="work-dash-content"></div>
@@ -108,10 +168,36 @@ export function renderWorkDashboard(body, state, ctx) {
           <button type="button" class="btn-primary" id="btn-open-politics-dash" style="width:100%;">Buka Dashboard Politik (Kebijakan, Blusukan &amp; Lobi)</button>
         </div>
       ` : ''}
+
+      <div class="panel-card" style="margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;">
+          <div style="font-weight:800;font-size:12.5px;">Aksi Cepat</div>
+          <span class="meta-inline">Lembur ${overtimeLeft}/2</span>
+        </div>
+        <div class="career-quick-grid">
+          <button type="button" class="btn-sec career-quick-btn" id="btn-quick-overtime" ${overtimeLeft <= 0 ? 'disabled' : ''}>
+            <span>${pxIcon('bolt', 14)} Kerja Keras</span>
+            <small>${overtimeLeft > 0 ? '+Performa & uang' : 'Penuh'}</small>
+          </button>
+          <button type="button" class="btn-sec career-quick-btn" id="btn-quick-raise" ${(!ov.archetype.allowCompReview || c.compReviewUsed || c.spCount >= 2) ? 'disabled' : ''}>
+            <span>${pxIcon('chart', 14)} Minta Naik Gaji</span>
+            <small>${!ov.archetype.allowCompReview ? 'Skala negara' : c.compReviewUsed ? 'Sudah diajukan' : '1× per tahun'}</small>
+          </button>
+          <button type="button" class="${ov.canPromote ? 'btn-primary' : 'btn-sec'} career-quick-btn" id="btn-quick-promo" ${ov.isMaxLevel ? 'disabled' : ''}>
+            <span>${pxIcon('crown', 14)} Ajukan Promosi</span>
+            <small>${ov.isMaxLevel ? 'Puncak' : ov.canPromote ? 'Syarat siap!' : 'Lihat syarat'}</small>
+          </button>
+          <button type="button" class="btn-sec career-quick-btn" id="btn-quick-relax">
+            <span>${pxIcon('plant', 14)} Kerja Santai</span>
+            <small>${c.workIntensity === 'santai' ? 'Mode aktif' : 'Hemat stres'}</small>
+          </button>
+        </div>
+      </div>
+
       <div class="panel-card" style="margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-          <div style="font-weight:800;font-size:13px;">Ringkasan Kinerja · ${escapeHtml(ov.sectorLabel)}</div>
-          <span class="tag-pill ${spBadgeTone}">${spBadgeLabel}</span>
+          <div style="font-weight:800;font-size:12.5px;">Indikator Kinerja</div>
+          ${c.lastEvalSummary ? `<span style="font-size:10.5px;color:var(--text-muted);">Eval ${c.lastEvalSummary.age} th: <strong>${escapeHtml(c.lastEvalSummary.label)}</strong> (${c.lastEvalSummary.score})</span>` : ''}
         </div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
           <div class="kv-box">
@@ -130,12 +216,6 @@ export function renderWorkDashboard(body, state, ctx) {
             <div class="mini-bar"><div class="mini-fill" style="width:${c.integritas}%;background:${barColor(c.integritas)};"></div></div>
           </div>
         </div>
-        ${c.lastEvalSummary ? `
-          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:11.5px;color:var(--text-muted);display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span>Evaluasi terakhir (Umur ${c.lastEvalSummary.age} th): <strong>${escapeHtml(c.lastEvalSummary.label)}</strong></span>
-            <span>Skor ${c.lastEvalSummary.score}</span>
-          </div>
-        ` : ''}
       </div>
 
       ${c.pendingSituation ? `
@@ -166,13 +246,13 @@ export function renderWorkDashboard(body, state, ctx) {
         <div style="font-weight:800;font-size:12.5px;margin-bottom:6px;">Ritme Kerja Tahunan</div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
           ${WORK_INTENSITY_MODES.map((m) => `
-            <button class="seg-btn ${c.workIntensity === m.id ? 'active' : ''}" data-wmode="${m.id}" style="font-size:12px;padding:7px 4px;">
+            <button type="button" class="seg-btn ${c.workIntensity === m.id ? 'active' : ''}" data-wmode="${m.id}" style="font-size:12px;padding:7px 4px;">
               ${escapeHtml(m.label)}
             </button>
           `).join('')}
         </div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">
-          ${escapeHtml((WORK_INTENSITY_MODES.find((m) => m.id === c.workIntensity) || WORK_INTENSITY_MODES[1]).shortDesc)}
+          ${escapeHtml(intensityMeta.shortDesc)}
         </div>
       </div>
 
@@ -209,11 +289,48 @@ export function renderWorkDashboard(body, state, ctx) {
     content.querySelector('#btn-open-challenge')?.addEventListener('click', () => {
       ctx.openModal({ type: 'work_challenge' });
     });
+    content.querySelector('#btn-quick-overtime')?.addEventListener('click', () => {
+      const beforePerf = c.performance || 0;
+      const beforeStress = state.char.hidden.stres || 0;
+      const res = workAction(state, 'overtime');
+      ctx.save();
+      if (res?.ok) {
+        const dPerf = (c.performance || 0) - beforePerf;
+        const dStress = (state.char.hidden.stres || 0) - beforeStress;
+        ctx.toast?.(`Lembur tuntas! Performa +${dPerf}, Stres ${dStress >= 0 ? '+' : ''}${dStress}.`, { inline: true });
+      } else if (res?.msg) {
+        ctx.toast?.(res.msg, { inline: true });
+      }
+      ctx.refresh();
+    });
+    content.querySelector('#btn-quick-raise')?.addEventListener('click', () => {
+      ctx.openModal({ type: 'work_comp_review' });
+    });
+    content.querySelector('#btn-quick-promo')?.addEventListener('click', () => {
+      if (ov.canPromote) {
+        ctx.confirmAction({
+          category: 'KENAIKAN PANGKAT', ribbonTone: 'mint', ico: 'chart',
+          title: `Ajukan Naik Pangkat ke ${ov.nextTier.title}`,
+          prompt: 'Ajukan penilaian kenaikan jenjang karier berdasarkan capaian, pengaruh, dan dukungan Pembimbing?',
+          cost: 0, cta: 'Ajukan Sekarang',
+          onConfirm: () => attemptTierPromotion(state)
+        });
+      } else {
+        ctx.workSub = 'pangkat';
+        ctx.refresh();
+      }
+    });
+    content.querySelector('#btn-quick-relax')?.addEventListener('click', () => {
+      const res = setWorkIntensity(state, 'santai');
+      ctx.save();
+      ctx.toast?.(res?.msg || 'Ritme kerja diatur ke Santai.', { inline: true });
+      ctx.refresh();
+    });
     content.querySelectorAll('[data-wmode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const res = setWorkIntensity(state, btn.dataset.wmode);
         ctx.save();
-        if (res.msg) ctx.toast(res.msg);
+        if (res.msg) ctx.toast?.(res.msg, { inline: true });
         ctx.refresh();
       });
     });
@@ -223,13 +340,18 @@ export function renderWorkDashboard(body, state, ctx) {
       });
     });
     content.querySelector('#btn-work-leave')?.addEventListener('click', () => {
-      ctx.confirmAction({
-        category: 'CUTI TAHUNAN', ribbonTone: 'mint', ico: 'plant',
-        title: 'Ambil Cuti Tahunan',
-        prompt: 'Gunakan jatah cuti tahunan untuk memulihkan stamina dan menurunkan stres?',
-        cost: 0, cta: 'Ambil Cuti',
-        onConfirm: () => workAction(state, 'leave')
-      });
+      const beforeStress = state.char.hidden.stres || 0;
+      const beforeHappy = state.char.stats.kebahagiaan || 0;
+      const res = workAction(state, 'leave');
+      ctx.save();
+      if (res?.ok) {
+        const dStress = (state.char.hidden.stres || 0) - beforeStress;
+        const dHappy = (state.char.stats.kebahagiaan || 0) - beforeHappy;
+        ctx.toast?.(`Cuti diambil! Stres ${dStress}, Bahagia +${dHappy}.`, { inline: true });
+      } else if (res?.msg) {
+        ctx.toast?.(res.msg, { inline: true });
+      }
+      ctx.refresh();
     });
     return;
   }
@@ -368,7 +490,24 @@ export function renderWorkDashboard(body, state, ctx) {
       btn.addEventListener('click', () => {
         const cwId = btn.dataset.cwId;
         const act = btn.dataset.cwAct;
-        ctx.runAction(() => interactWorkColleague(state, cwId, act), cwId);
+        if (act === 'add_friend' || act === 'approach') {
+          ctx.runAction(() => interactWorkColleague(state, cwId, act), cwId);
+          return;
+        }
+        const cw = list.find((x) => x.id === cwId);
+        const beforeClose = cw?.closeness || 0;
+        const beforeRate = cw?.workRating || 0;
+        const res = interactWorkColleague(state, cwId, act);
+        ctx.save();
+        if (res?.ok) {
+          const dClose = (cw?.closeness || 0) - beforeClose;
+          const dRate = (cw?.workRating || 0) - beforeRate;
+          const title = res.resultCard?.title || `Interaksi ${cw?.name || ''}`;
+          ctx.toast?.(`${title} · Dekat +${dClose}, Nilai Kerja +${dRate}.`, { inline: true });
+        } else if (res?.msg) {
+          ctx.toast?.(res.msg, { inline: true });
+        }
+        ctx.refresh();
       });
     });
     return;

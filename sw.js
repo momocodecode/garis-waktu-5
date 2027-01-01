@@ -121,6 +121,7 @@ const ASSETS = [
   './ui/doodle-icons.js',
   './ui/edu-school-picker.js',
   './ui/event-illustrations.js',
+  './ui/fishing-minigame.js',
   './ui/fitness-hub.js',
   './ui/fitness-minigames.js',
   './ui/fitness-runner-game.js',

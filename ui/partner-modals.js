@@ -25,10 +25,15 @@ import {
   resolveCheatingConfrontation,
   resolvePartnerAffairEvent,
   resolveFlirtConfrontation,
-  resolveParentPregnancyConfrontation
+  resolveParentPregnancyConfrontation,
+  generateMatchSwipeCandidate,
+  swipeMatchCandidate,
+  getDistantRelativesForMudik,
+  visitDistantContact
 } from '../engine/partner-engine.js?v=v45';
 import { returnCharacterToIndonesia } from '../engine/abroad-engine.js?v=v45';
 import { pxIcon } from './pixel-icons.js?v=v45';
+import { drawPixelAvatar } from './pixel-avatar.js?v=v45';
 
 function esc(val) {
   return String(val ?? '')
@@ -513,6 +518,136 @@ export function renderPartnerModal(root, modal, state, ctx, helpers = {}) {
       const res = resolveParentPregnancyConfrontation(state, b.dataset.pp, modal);
       if (state.modalQueue?.[0]?.type === 'parent_pregnancy_confrontation') closeQueue(true);
       ctx.showActionOutcome(res);
+    }));
+    return true;
+  }
+
+  // === 12. APP KENCAN "MATCH SWIPE CARD" (SPRINT 8) ===
+  if (modal.type === 'match_swipe_modal') {
+    const hasPartner = Boolean(getPartner(state));
+    if (!modal._candidate) {
+      modal._candidate = generateMatchSwipeCandidate(state);
+    }
+    const cand = modal._candidate;
+    const statusMsg = modal._lastMsg || '';
+    root.innerHTML = `
+      <div class="modal-backdrop" id="ms-bd">
+        <div class="modal-box match-swipe-box">
+          <div class="modal-head">
+            <div class="modal-title">💘 JodohIn · Match Swipe</div>
+            <div class="modal-head-actions">
+              <button class="btn-sec" id="ms-close">Tutup</button>
+            </div>
+          </div>
+          <div class="modal-scroll">
+            ${hasPartner ? `
+              <div class="panel-card" style="text-align:center;padding:16px;">
+                <div style="font-weight:800;margin-bottom:4px;">Kamu Sudah Memiliki Pasangan Aktif</div>
+                <div style="font-size:12px;color:var(--text-muted);">Setialah dengan pasanganmu saat ini. Profil baru di JodohIn dinonaktifkan.</div>
+              </div>
+            ` : `
+              ${statusMsg ? `<div class="panel-card" style="margin-bottom:8px;padding:7px 10px;font-size:12px;border-color:var(--accent);">${esc(statusMsg)}</div>` : ''}
+              <div class="match-card">
+                <div class="match-card-hero" style="background-image:linear-gradient(180deg, rgba(15,23,42,0.12) 0%, rgba(15,23,42,0.82) 100%), url('${esc(cand.bgUrl)}');">
+                  <span class="match-compat-pill">Cocok ${cand.compatibility}%</span>
+                  <div class="match-avatar-frame">
+                    <canvas id="match-avatar-cv" width="96" height="96"></canvas>
+                  </div>
+                  <div class="match-hero-info">
+                    <div class="match-name">${esc(cand.name)}, ${cand.age}</div>
+                    <div class="match-meta">💼 ${esc(cand.job)} · 📍 ${esc(cand.cityName)}</div>
+                  </div>
+                </div>
+                <div class="match-card-body">
+                  <div class="match-bio">"${esc(cand.bio)}"</div>
+                  <div class="match-tags">
+                    <span class="tag-pill cyan">${esc(cand.religion)}</span>
+                    <span class="tag-pill mint">${esc(rp(cand.monthlySalary || 0))}/bln</span>
+                  </div>
+                </div>
+              </div>
+              <div class="match-swipe-actions">
+                <button type="button" class="match-btn is-pass" id="ms-pass">✕ Lewati</button>
+                <button type="button" class="match-btn is-like" id="ms-like">♥ Suka</button>
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+    const cv = root.querySelector('#match-avatar-cv');
+    if (cv && cand) drawPixelAvatar(cv, cand);
+    root.querySelector('#ms-close')?.addEventListener('click', closeTempAndRefresh);
+    root.querySelector('#ms-pass')?.addEventListener('click', () => {
+      swipeMatchCandidate(state, cand, 'pass');
+      modal._candidate = generateMatchSwipeCandidate(state);
+      modal._lastMsg = `Melewati ${cand.name}. Ini kandidat berikutnya!`;
+      ctx.openModal(modal, { replace: true });
+    });
+    root.querySelector('#ms-like')?.addEventListener('click', () => {
+      const res = swipeMatchCandidate(state, cand, 'like');
+      if (res?.matched) {
+        ctx.save();
+        ctx.showActionOutcome(res);
+      } else {
+        modal._candidate = generateMatchSwipeCandidate(state);
+        modal._lastMsg = res?.msg || 'Belum cocok, coba geser kandidat lain!';
+        ctx.openModal(modal, { replace: true });
+      }
+    });
+    return true;
+  }
+
+  // === 13. MUDIK / KUNJUNGI KONTAK BEDA KOTA ATAU NEGARA (SPRINT 8) ===
+  if (modal.type === 'mudik_visit_modal') {
+    const targets = getDistantRelativesForMudik(state);
+    root.innerHTML = `
+      <div class="modal-backdrop" id="mk-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">🚆 Mudik &amp; Kunjungi Kontak</div>
+            <div class="modal-head-actions">
+              <button class="btn-sec" id="mk-close">Tutup</button>
+            </div>
+          </div>
+          <div class="modal-scroll">
+            ${targets.length === 0 ? `
+              <div class="panel-card" style="font-size:12.5px;color:var(--text-muted);">
+                Saat ini orang tua dan pasanganmu masih berada di kota/negara yang sama denganmu. Fitur Mudik otomatis aktif saat kamu merantau ke kota atau negara berbeda (LDR).
+              </div>
+            ` : `
+              <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+                Kunjungi orang tua atau pasangan yang sedang terpisah jarak (beda kota / LDR lintas negara):
+              </div>
+              <div class="choice-stack">
+                ${targets.map((t) => `
+                  <button type="button" class="choice-btn" data-mudik-id="${esc(t.npc.id)}">
+                    <div class="choice-btn-row">
+                      <span>
+                        <strong>${esc(getNpcCallName(state, t.npc))} (${esc(t.npc.role)})</strong>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+                          📍 ${esc(t.destLabel)} · ${t.crossCountry ? 'Penerbangan Internasional' : 'Perjalanan Antar Kota'}
+                        </div>
+                      </span>
+                      <span class="tag-pill mint">${esc(rp(t.cost))}</span>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+    root.querySelector('#mk-close')?.addEventListener('click', closeTempAndRefresh);
+    root.querySelectorAll('[data-mudik-id]').forEach((b) => b.addEventListener('click', () => {
+      const res = visitDistantContact(state, b.dataset.mudikId);
+      if (res?.ok) {
+        ctx.save();
+        ctx.showActionOutcome(res);
+      } else if (res?.msg) {
+        ctx.toast(res.msg);
+      }
     }));
     return true;
   }

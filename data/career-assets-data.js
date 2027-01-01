@@ -550,6 +550,69 @@ export const BUSINESS_ANNUAL_EVENTS = [
       { id: 'sue', label: 'Ganti Vendor & Proses Hukum', hint: 'Biaya hukum ringan · +5 Reputasi · Laba kembali sehat' },
       { id: 'quiet', label: 'Putus Kontrak Diam-Diam', hint: 'Rugi sebagian kas usaha · Cepat selesai tanpa ribut' }
     ]
+  },
+  {
+    id: 'food_vlogger',
+    title: 'Review Viral Food Vlogger',
+    desc: 'Vlogger kuliner terkenal dengan jutaan pengikut tiba-tiba datang membawa kamera untuk mengulas produkmu tanpa jadwal sebelumnya.',
+    choices: [
+      { id: 'special', label: 'Layani Spesial & Beri Voucher Subscriber', hint: 'Biaya promo ringan · +10 Reputasi · Potensi lonjakan laba besar' },
+      { id: 'normal', label: 'Layani Normal Apa Adanya', hint: 'Tanpa biaya tambahan · Ulasan jujur (+4 s.d. +6 Reputasi)' }
+    ]
+  },
+  {
+    id: 'supplier_naik',
+    title: 'Supplier Naik Harga Mendadak',
+    desc: 'Pemasok utama mengirim surat kenaikan harga bahan baku sebesar 20% akibat lonjakan ongkos distribusi bulan ini.',
+    choices: [
+      { id: 'negotiate', label: 'Negosiasi Kontrak & Cari Vendor Alternatif', hint: 'Stres ringan · Margin terjaga · +4 Reputasi' },
+      { id: 'raise_price', label: 'Naikkan Harga Jual ke Pelanggan', hint: 'Kas aman · Risiko −4 Reputasi karena pelanggan kaget' }
+    ]
+  },
+  {
+    id: 'kompetitor_banting',
+    title: 'Kompetitor Banting Harga',
+    desc: 'Usaha pesaing baru membuka gerai tepat di seberang dan memasang diskon 50% selama sebulan penuh.',
+    choices: [
+      { id: 'quality', label: 'Fokus Kualitas & Program Loyalitas', hint: '+6 Reputasi · Omzet stabil jangka panjang' },
+      { id: 'price_war', label: 'Ikut Perang Promo Sementara', hint: 'Pangkas kas usaha · Pertahankan pangsa pasar & +3 Omzet' }
+    ]
+  },
+  {
+    id: 'tawaran_franchise',
+    title: 'Tawaran Franchise Luar Kota',
+    desc: 'Pengusaha asal kota tetangga tertarik membuka cabang kemitraan memakai nama brand dan SOP usahamu.',
+    choices: [
+      { id: 'accept', label: 'Terima Kemitraan & Pungut Royalti', hint: 'Masuk biaya lisensi besar · +5 Reputasi · Omzet bulanan naik' },
+      { id: 'decline', label: 'Tolak Dulu Demi Jaga Standar', hint: '+4 Moral · Fokus perkuat kualitas internal' }
+    ]
+  },
+  {
+    id: 'karyawan_dibajak',
+    title: 'Karyawan Andalan Dibajak',
+    desc: 'Kepala operasional terbaikmu menerima tawaran gaji lebih tinggi dari perusahaan pesaing dan berencana pindah bulan depan.',
+    choices: [
+      { id: 'counter', label: 'Counter-Offer Naik Gaji & Jenjang', hint: 'Keluar kas retensi · +10 Moral · Kinerja tetap ngebut' },
+      { id: 'let_go', label: 'Lepas Baik-Baik & Rekrut Baru', hint: 'Hemat kas · −6 Moral sementara · +2 Reputasi' }
+    ]
+  },
+  {
+    id: 'audit_bpom',
+    title: 'Audit Izin BPOM / Halal',
+    desc: 'Petugas melakukan pemeriksaan kelengkapan izin edar, kebersihan, dan sertifikasi standar produk usahamu.',
+    choices: [
+      { id: 'certify', label: 'Urus Sertifikasi Penuh & Transparan', hint: 'Bayar biaya sertifikasi · +9 Reputasi · Buka akses pasar luas' },
+      { id: 'delay', label: 'Tunda & Pangkas Sementara Varian Produk', hint: 'Hemat biaya awal · −5 Reputasi & omzet turun sedikit' }
+    ]
+  },
+  {
+    id: 'kolaborasi_brand',
+    title: 'Tawaran Kolaborasi Brand Besar',
+    desc: 'Perusahaan nasional menawarkan proyek edisi terbatas bersama brand usahamu untuk kampanye akhir tahun.',
+    choices: [
+      { id: 'collab', label: 'Ambil Kontrak Co-Branding', hint: 'Laba & valuasi melonjak · +8 Reputasi · −3 Moral (lembur)' },
+      { id: 'indie', label: 'Tolak Demi Identitas Independen', hint: '+5 Moral · +3 Reputasi komunitas loyal' }
+    ]
   }
 ];
 
@@ -617,9 +680,37 @@ export const PROMO_QUIZ_BANK = {
 };
 
 export const INTERVIEW_QUESTIONS = [
-  { q: 'Pewawancara bertanya: "Jika kamu diberi tenggat mendadak di akhir pekan, apa sikapmu?"', opts: ['Negosiasikan prioritas dan pastikan hasil tepat waktu', 'Langsung matikan ponsel tanpa kabar', 'Lempar seluruh tugas ke junior'], good: 0 },
-  { q: 'HRD bertanya: "Apa kekuatan terbesar yang kamu bawa ke instansi/perusahaan ini?"', opts: ['Kedisiplinan, kemauan belajar cepat, dan kerja tim', 'Suka datang terlambat tapi santai', 'Hanya mencari gaji tanpa mau berkembang'], good: 0 },
-  { q: 'User bertanya: "Bagaimana cara kamu menyikapi kritik tajam dari atasan?"', opts: ['Mendengarkan objektif dan menjadikannya bahan perbaikan', 'Membantah keras di depan semua orang', 'Langsung menulis keluhan di media sosial'], good: 0 }
+  // Korporat & Perbankan
+  { sector: 'korporat', q: 'Direktur bertanya: "Target kuartal ini sudah mepet, tapi satu divisi lambat kirim data. Apa langkahmu?"', opts: ['Ambil inisiatif koordinasi dan sepakati deadline parsial', 'Tunggu saja sampai mereka ingat sendiri', 'Lapor ke semua orang di grup agar mereka malu'], good: 0 },
+  { sector: 'korporat', q: 'HRD bertanya: "Bagaimana cara kamu meyakinkan klien yang ragu dengan proposal harga kita?"', opts: ['Tunjukkan nilai tambah dan rincian ROI yang realistis', 'Langsung banting harga tanpa izin manajer', 'Bilang kalau tidak mau ya cari vendor lain'], good: 0 },
+  // Teknik, IT, Aviasi & Maritim
+  { sector: 'teknik', q: 'Lead Engineer bertanya: "Sistem produksi tiba-tiba error di jam sibuk. Apa tindakan pertamamu?"', opts: ['Isolasi gangguan, rollback versi stabil, lalu cari akar masalah', 'Hapus log error supaya tidak terlihat di dashboard', 'Restart server terus-menerus sambil berdoa'], good: 0 },
+  { sector: 'teknik', q: 'Penguji teknis bertanya: "Demi mengejar jadwal rilis, apakah kamu akan melewatkan pengecekan keselamatan/QA?"', opts: ['Tidak, utamakan mitigasi risiko dan rilis fitur inti secara aman', 'Tentu saja, urusan bug nanti dikerjakan tahun depan', 'Lempar tanggung jawab QA ke tim pemasaran'], good: 0 },
+  // Medis & Kesehatan
+  { sector: 'medis', q: 'Kepala instalasi bertanya: "Tiga pasien datang bersamaan dengan tingkat keparahan berbeda. Bagaimana kamu menentukan urutan?"', opts: ['Gunakan prinsip triase berdasarkan kegawatdaruratan klinis', 'Layani yang paling ramai bersuara lebih dulu', 'Layani berdasarkan urutan kedatangan tanpa cek vital sign'], good: 0 },
+  { sector: 'medis', q: 'Pewawancara medis bertanya: "Bagaimana sikapmu jika pasien datang membawa diagnosis mandiri dari internet yang keliru?"', opts: ['Dengarkan dengan empati lalu edukasi berbasis pemeriksaan medis', 'Tertawakan pasien di depan perawat', 'Langsung iyakan saja agar cepat pulang'], good: 0 },
+  // Pendidikan & Akademik
+  { sector: 'pendidikan', q: 'Kepala sekolah bertanya: "Ada siswa pintar yang mendadak mogok belajar dan sering mengantuk di kelas. Apa langkahmu?"', opts: ['Ajak bicara empat mata untuk memahami akar masalahnya', 'Langsung beri nilai nol dan umumkan di papan kelas', 'Biarin saja asal tidak berisik'], good: 0 },
+  { sector: 'pendidikan', q: 'Penguji bertanya: "Bagaimana menghadapi wali murid yang melayangkan protes keras lewat grup WA?"', opts: ['Tanggapi sopan dan ajak berdiskusi privat dengan bukti objektif', 'Balas dengan sindiran tajam di grup agar kapok', 'Keluarkan wali murid dari grup tanpa penjelasan'], good: 0 },
+  // Hukum & Legal
+  { sector: 'hukum', q: 'Partner firma bertanya: "Klien meminta kamu menyembunyikan bukti penting demi memenangkan perkara. Sikapmu?"', opts: ['Tolak tegas dan jelaskan batasan kode etik profesi', 'Setujui diam-diam asal bayarannya besar', 'Simpan bukti itu untuk mengancam klien nanti'], good: 0 },
+  { sector: 'hukum', q: 'Pewawancara bertanya: "Kapan jalur mediasi lebih dianjurkan dibanding langsung menggugat ke pengadilan?"', opts: ['Saat sengketa masih bisa diselesaikan lebih cepat dan adil secara damai', 'Hanya jika kita pasti kalah di sidang', 'Tidak pernah, semua masalah harus ribut dulu'], good: 0 },
+  // ASN & Birokrasi Publik
+  { sector: 'asn', q: 'Panitia seleksi bertanya: "Kerabat pejabat meminta berkas izinnya dipercepat tanpa syarat lengkap. Apa keputusanmu?"', opts: ['Tolak dengan sopan dan tetap proses sesuai antrean resmi', 'Dahulukan saja biar cepat beres dan aman', 'Minta uang terima kasih di balik meja'], good: 0 },
+  { sector: 'asn', q: 'Pewawancara instansi bertanya: "Bagaimana sikap ASN menghadapi tahun politik dan kampanye di lingkungan kantor?"', opts: ['Menjaga netralitas penuh dan fokus melayani seluruh warga', 'Ikut memasang spanduk salah satu calon di meja kerja', 'Berhenti melayani warga yang beda pilihan'], good: 0 },
+  // TNI & Polri
+  { sector: 'tni_polri', q: 'Komandan penguji bertanya: "Terjadi ketegangan massa di lapangan. Pendekatan awal mana yang kamu pilih?"', opts: ['Dialog persuasif dan pengamanan humanis sesuai SOP', 'Langsung bertindak keras tanpa peringatan', 'Menunggu sampai situasi kacau dulu baru bergerak'], good: 0 },
+  { sector: 'tni_polri', q: 'Pewawancara bertanya: "Apa yang kamu lakukan jika melihat rekan satu regu melanggar aturan disiplin saat piket?"', opts: ['Tegur sesuai prosedur dan laporkan bila membahayakan tugas', 'Tutupi terus karena merasa tidak enak hati', 'Ikut-ikutan meninggalkan pos lebih awal'], good: 0 },
+  // Media, Kreatif & Konten
+  { sector: 'media', q: 'Pemimpin redaksi bertanya: "Isu panas beredar dari satu sumber anonim. Apa yang kamu lakukan sebelum tayang?"', opts: ['Lakukan verifikasi silang dan konfirmasi keberimbangan narasumber', 'Langsung unggah pakai judul sensasional biar viral', 'Tambahkan bumbu opini pribadi sebagai fakta'], good: 0 },
+  { sector: 'media', q: 'Creative director bertanya: "Klien meminta revisi ke-8 yang bertentangan dengan brief awal. Bagaimana responsmu?"', opts: ['Rujuk kembali ke brief yang disepakati dan ajukan opsi solusi terukur', 'Mengeluh lewat utas media sosial tentang klien tersebut', 'Hapus seluruh proyek tanpa kabar'], good: 0 },
+  // Kuliner & F&B
+  { sector: 'kuliner', q: 'Chef bertanya: "Saat jam makan malam penuh, pesanan tamu salah antar dan tamu mulai marah. Apa aksimu?"', opts: ['Minta maaf dengan tenang dan prioritaskan penggantian hidangan', 'Debat dengan tamu bahwa itu salah pelayan lain', 'Suruh tamu pindah restoran saja'], good: 0 },
+  { sector: 'kuliner', q: 'Manajer restoran bertanya: "Mengapa prinsip FIFO dan pemisahan talenan wajib diterapkan di dapur?"', opts: ['Menjaga kesegaran bahan dan mencegah kontaminasi silang', 'Biar dapur terlihat penuh peralatan saja', 'Supaya waktu masak jadi lebih lama'], good: 0 },
+  // Umum (Tetap dipertahankan sebagai fallback lintas sektor)
+  { sector: 'umum', q: 'Pewawancara bertanya: "Jika kamu diberi tenggat mendadak di akhir pekan, apa sikapmu?"', opts: ['Negosiasikan prioritas dan pastikan hasil tepat waktu', 'Langsung matikan ponsel tanpa kabar', 'Lempar seluruh tugas ke junior'], good: 0 },
+  { sector: 'umum', q: 'HRD bertanya: "Apa kekuatan terbesar yang kamu bawa ke instansi/perusahaan ini?"', opts: ['Kedisiplinan, kemauan belajar cepat, dan kerja tim', 'Suka datang terlambat tapi santai', 'Hanya mencari gaji tanpa mau berkembang'], good: 0 },
+  { sector: 'umum', q: 'User bertanya: "Bagaimana cara kamu menyikapi kritik tajam dari atasan?"', opts: ['Mendengarkan objektif dan menjadikannya bahan perbaikan', 'Membantah keras di depan semua orang', 'Langsung menulis keluhan di media sosial'], good: 0 }
 ];
 
 export const VEHICLES = [
@@ -633,20 +724,29 @@ export const VEHICLES = [
 
 export const PROPERTIES = [
   // 1. Hunian
-  { id: 'rumah_kpr', name: 'Rumah Subsidi / KPR', segment: 'hunian', price: 210000000, dp: 35000000, monthlyRent: 1100000, upkeep: 2400000 },
-  { id: 'apartemen_studio', name: 'Apartemen Studio Kota', segment: 'hunian', price: 420000000, dp: 85000000, monthlyRent: 2800000, upkeep: 4800000 },
-  { id: 'rumah_kota', name: 'Rumah Tapak Kota', segment: 'hunian', price: 650000000, dp: 130000000, monthlyRent: 3800000, upkeep: 6000000 },
-  { id: 'vila_bali', name: 'Vila Pribadi Bali / Puncak', segment: 'hunian', price: 4800000000, dp: 1100000000, monthlyRent: 38000000, upkeep: 45000000 },
-  { id: 'penthouse_jakarta', name: 'Penthouse Jakarta SCBD', segment: 'hunian', price: 9500000000, dp: 2200000000, monthlyRent: 72000000, upkeep: 85000000 },
+  { id: 'rumah_kpr', name: 'Rumah Subsidi / KPR', segment: 'hunian', location: 'Kota Domisili', country: 'Indonesia', price: 210000000, dp: 35000000, monthlyRent: 1100000, upkeep: 2400000 },
+  { id: 'apartemen_studio', name: 'Apartemen Studio Kota', segment: 'hunian', location: 'Kota Domisili', country: 'Indonesia', price: 420000000, dp: 85000000, monthlyRent: 2800000, upkeep: 4800000 },
+  { id: 'rumah_kota', name: 'Rumah Tapak Kota', segment: 'hunian', location: 'Kota Domisili', country: 'Indonesia', price: 650000000, dp: 130000000, monthlyRent: 3800000, upkeep: 6000000 },
+  { id: 'vila_bali', name: 'Vila Pribadi Bali / Puncak', segment: 'hunian', location: 'Bali', country: 'Indonesia', price: 4800000000, dp: 1100000000, monthlyRent: 38000000, upkeep: 45000000 },
+  { id: 'penthouse_jakarta', name: 'Penthouse Jakarta SCBD', segment: 'hunian', location: 'Jakarta', country: 'Indonesia', price: 9500000000, dp: 2200000000, monthlyRent: 72000000, upkeep: 85000000 },
   // 2. Komersial / Sewa
-  { id: 'kos_4pintu', name: 'Kontrakan / Kos 4 Pintu', segment: 'komersial', price: 480000000, dp: 110000000, monthlyRent: 3600000, upkeep: 4200000 },
-  { id: 'kos_eksklusif', name: 'Kos Eksklusif 12 Pintu', segment: 'komersial', price: 2200000000, dp: 480000000, monthlyRent: 19500000, upkeep: 22000000 },
-  { id: 'ruko_strategis', name: 'Ruko 2 Lantai Pinggir Jalan', segment: 'komersial', price: 1350000000, dp: 300000000, monthlyRent: 9500000, upkeep: 11000000 },
+  { id: 'kos_4pintu', name: 'Kontrakan / Kos 4 Pintu', segment: 'komersial', location: 'Kota Domisili', country: 'Indonesia', price: 480000000, dp: 110000000, monthlyRent: 3600000, upkeep: 4200000 },
+  { id: 'kos_eksklusif', name: 'Kos Eksklusif 12 Pintu', segment: 'komersial', location: 'Kota Domisili', country: 'Indonesia', price: 2200000000, dp: 480000000, monthlyRent: 19500000, upkeep: 22000000 },
+  { id: 'ruko_strategis', name: 'Ruko 2 Lantai Pinggir Jalan', segment: 'komersial', location: 'Kota Domisili', country: 'Indonesia', price: 1350000000, dp: 300000000, monthlyRent: 9500000, upkeep: 11000000 },
   // 3. Lahan Produktif (Farm Market Lokal)
-  { id: 'tanah_desa', name: 'Tanah Lahan Luas Desa', segment: 'lahan_produktif', price: 180000000, dp: 180000000, monthlyRent: 0, upkeep: 600000, isLand: true },
-  { id: 'sawah_produktif', name: 'Sawah Irigasi Produktif (2 Ha)', segment: 'lahan_produktif', price: 240000000, dp: 240000000, monthlyRent: 3200000, upkeep: 1800000, isProductiveLand: true, harvestLabel: 'Panen Padi' },
-  { id: 'kebun_sawit', name: 'Kebun Kelapa Sawit (5 Ha)', segment: 'lahan_produktif', price: 680000000, dp: 220000000, monthlyRent: 9500000, upkeep: 5400000, isProductiveLand: true, harvestLabel: 'Panen Sawit' },
-  { id: 'tambak_udang', name: 'Tambak Udang Vaname Modern', segment: 'lahan_produktif', price: 520000000, dp: 180000000, monthlyRent: 8200000, upkeep: 6200000, isProductiveLand: true, harvestLabel: 'Panen Udang' },
+  { id: 'tanah_desa', name: 'Tanah Lahan Luas Desa', segment: 'lahan_produktif', location: 'Kota Domisili', country: 'Indonesia', price: 180000000, dp: 180000000, monthlyRent: 0, upkeep: 600000, isLand: true },
+  { id: 'sawah_produktif', name: 'Sawah Irigasi Produktif (2 Ha)', segment: 'lahan_produktif', location: 'Jawa / Pedesaan', country: 'Indonesia', price: 240000000, dp: 240000000, monthlyRent: 3200000, upkeep: 1800000, isProductiveLand: true, harvestLabel: 'Panen Padi' },
+  { id: 'kebun_sawit', name: 'Kebun Kelapa Sawit (5 Ha)', segment: 'lahan_produktif', location: 'Sumatera / Kalimantan', country: 'Indonesia', price: 680000000, dp: 220000000, monthlyRent: 9500000, upkeep: 5400000, isProductiveLand: true, harvestLabel: 'Panen Sawit' },
+  { id: 'tambak_udang', name: 'Tambak Udang Vaname Modern', segment: 'lahan_produktif', location: 'Pesisir Nusantara', country: 'Indonesia', price: 520000000, dp: 180000000, monthlyRent: 8200000, upkeep: 6200000, isProductiveLand: true, harvestLabel: 'Panen Udang' },
   // 4. Properti Khusus Angker
-  { id: 'rumah_tua_angker', name: 'Rumah Tua Harga Miring (Angker)', segment: 'angker', price: 160000000, dp: 160000000, monthlyRent: 2600000, upkeep: 2200000, haunted: true }
+  { id: 'rumah_tua_angker', name: 'Rumah Tua Harga Miring (Angker)', segment: 'angker', location: 'Kota Domisili', country: 'Indonesia', price: 160000000, dp: 160000000, monthlyRent: 2600000, upkeep: 2200000, haunted: true },
+  // 5. Properti Investasi Lintas Kota Indonesia & Luar Negeri (Sprint 8)
+  { id: 'homestay_jogja', name: 'Homestay Estetik Prawirotaman', segment: 'komersial', location: 'Yogyakarta', country: 'Indonesia', price: 1150000000, dp: 260000000, monthlyRent: 10500000, upkeep: 9500000 },
+  { id: 'townhouse_bandung', name: 'Townhouse Sejuk Dago Utara', segment: 'hunian', location: 'Bandung', country: 'Indonesia', price: 1850000000, dp: 420000000, monthlyRent: 15500000, upkeep: 14000000 },
+  { id: 'vila_canggu_bali', name: 'Vila Kolam Renang Canggu', segment: 'komersial', location: 'Bali', country: 'Indonesia', price: 3600000000, dp: 850000000, monthlyRent: 34000000, upkeep: 32000000 },
+  { id: 'apartemen_scbd_jakarta', name: 'Apartemen Eksekutif Jakarta Selatan', segment: 'komersial', location: 'Jakarta', country: 'Indonesia', price: 4200000000, dp: 950000000, monthlyRent: 36000000, upkeep: 34000000 },
+  { id: 'kondo_singapura', name: 'Kondominium Orchard Singapura', segment: 'internasional', location: 'Singapura', country: 'Singapura', isInternational: true, price: 14500000000, dp: 4200000000, monthlyRent: 98000000, upkeep: 92000000 },
+  { id: 'apt_tokyo_shibuya', name: 'Apartemen Investasi Shibuya Tokyo', segment: 'internasional', location: 'Tokyo, Jepang', country: 'Jepang', isInternational: true, price: 11800000000, dp: 3500000000, monthlyRent: 84000000, upkeep: 78000000 },
+  { id: 'flat_london_zone2', name: 'Flat Modern Zone 2 London', segment: 'internasional', location: 'London, Inggris', country: 'Inggris', isInternational: true, price: 16200000000, dp: 4800000000, monthlyRent: 112000000, upkeep: 105000000 }
 ];
+

@@ -110,12 +110,15 @@ export function getActivitySubOptions(state, actId) {
       ];
       return imprisonedNow ? docOpts.filter((o) => ['mcu', 'puskesmas', 'swasta', 'igd'].includes(o.id)) : docOpts;
     }
-    case 'fertility':
+    case 'fertility': {
+      const isMenopause = state.char.gender === 'P' && age >= 48;
+      const menoReason = 'Masa subur telah berakhir (menopause)';
       return [
-        { id: 'toggle_kb', label: state.char.birthControl ? 'Hentikan Program KB' : 'Gunakan Kontrasepsi KB', tag: state.char.birthControl ? 'Aktif' : 'Nonaktif', cost: 0 },
-        { id: 'ivf', label: 'Program Hamil IVF', tag: age < 20 ? 'Min 20 th' : rp(scaledActCost(state, 65000000)), cost: scaledActCost(state, 65000000), locked: age < 20 },
-        { id: 'steril', label: 'Sterilisasi KB Permanen', tag: age < 25 ? 'Min 25 th' : rp(scaledActCost(state, 4500000)), cost: scaledActCost(state, 4500000), locked: age < 25 }
+        { id: 'toggle_kb', label: state.char.birthControl ? 'Hentikan Program KB' : 'Gunakan Kontrasepsi KB', tag: isMenopause ? 'Menopause (48+ th)' : (state.char.birthControl ? 'Aktif' : 'Nonaktif'), cost: 0, locked: isMenopause, lockReason: isMenopause ? menoReason : null },
+        { id: 'ivf', label: 'Program Hamil IVF', tag: isMenopause ? 'Menopause (48+ th)' : (age < 20 ? 'Min 20 th' : rp(scaledActCost(state, 65000000))), cost: scaledActCost(state, 65000000), locked: isMenopause || age < 20, lockReason: isMenopause ? menoReason : null },
+        { id: 'steril', label: 'Sterilisasi KB Permanen', tag: isMenopause ? 'Menopause (48+ th)' : (age < 25 ? 'Min 25 th' : rp(scaledActCost(state, 4500000))), cost: scaledActCost(state, 4500000), locked: isMenopause || age < 25, lockReason: isMenopause ? menoReason : null }
       ];
+    }
     case 'rehab':
       return [
         { id: 'konseling', label: 'Konseling Lepas Kecanduan', tag: rp(scaledActCost(state, 350000)), cost: scaledActCost(state, 350000) },
@@ -686,6 +689,9 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   // Pre-validate requirements BEFORE quota check, payment, or consuming quota!
+  if (actId === 'fertility' && ['ivf', 'toggle_kb', 'steril'].includes(optId) && state.char.gender === 'P' && (state.char.age || 0) >= 48) {
+    return { ok: false, msg: 'Masa subur telah berakhir (menopause).' };
+  }
   if (actId === 'fertility' && optId === 'toggle_kb' && state.char.sterilized) {
     return { ok: false, msg: 'Sterilisasi KB bersifat permanen dan tidak bisa dibatalkan.' };
   }
@@ -2018,3 +2024,83 @@ export function runPrisonAction(state, actionId) {
     }
   };
 }
+
+// =====================================================================
+// SPRINT 8: MICRO-GAME MANCING GALATAMA
+// =====================================================================
+export const FISHING_CATCH_CATALOG = [
+  { id: 'zonk_sandal', tier: 0, name: 'Sandal Jepit Nyangkut', ico: '🩴', baseCash: 0, happy: 2, stress: -4, flavor: 'Bukan ikan yang naik, malah sandal jepit sebelah—tapi bapak-bapak sebelah kolam ikut ngakak bareng!' },
+  { id: 'ikan_lele', tier: 1, name: 'Ikan Lele Dumbo 1,2 Kg', ico: '🐟', baseCash: 85000, happy: 6, stress: -7, flavor: 'Tarikan mantap! Lumayan buat lauk pecel lele sekeluarga atau dijual ke lapak kolam.' },
+  { id: 'ikan_mas', tier: 2, name: 'Ikan Mas Merah 2,4 Kg', ico: '🐠', baseCash: 220000, happy: 9, stress: -10, flavor: 'Sisiknya berkilau kena matahari sore! Panitia galatama langsung mencatat beratnya di papan skor.' },
+  { id: 'ikan_patin', tier: 3, name: 'Patin Babon 4,8 Kg', ico: '🐋', baseCash: 550000, happy: 12, stress: -13, flavor: 'Joran sempat melengkung nyaris patah sebelum akhirnya patin jumbo masuk serokan!' },
+  { id: 'gurame_emas', tier: 4, name: 'Gurame Emas Jackpot Galatama (6,5 Kg)', ico: '🏆', baseCash: 1650000, happy: 16, stress: -16, flavor: 'JACKPOT GALATAMA! Seluruh pemancing di pinggir kolam bertepuk tangan dan hadiah amplop tunai langsung berpindah ke tanganmu!' }
+];
+
+export function resolveFishingGalatama(state, opts = {}) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa memancing saat menjalani masa tahanan.' };
+  const age = Math.round(state?.char?.age || 0);
+  if (age < 8) return { ok: false, msg: 'Mancing Galatama baru terbuka mulai usia 8+ tahun.' };
+  if (getQuotaCount(state, 'fishing') >= 2) {
+    return { ok: false, msg: 'Batas Mancing Galatama tahun ini sudah habis (2x/tahun).' };
+  }
+
+  const rng = getRng(state);
+  const year = currentYear(state);
+  const isAuto = Boolean(opts.auto);
+  let hits = Math.max(0, Math.min(3, Number(opts.hits) || 0));
+  let perfects = Math.max(0, Math.min(hits, Number(opts.perfects) || 0));
+
+  if (isAuto) {
+    const focus = ((state.char?.hidden?.disiplin ?? 50) + (state.char?.stats?.kecerdasan ?? 50)) / 2;
+    const hitChance = clamp(0.45 + (focus / 220), 0.4, 0.86);
+    hits = 0;
+    perfects = 0;
+    for (let i = 0; i < 3; i++) {
+      if (rng.chance(hitChance)) {
+        hits += 1;
+        if (rng.chance(0.32)) perfects += 1;
+      }
+    }
+  }
+
+  let tier = 0;
+  if (perfects >= 2 || (perfects >= 1 && hits >= 3)) tier = 4;
+  else if (hits >= 3 || (perfects >= 1 && hits >= 2)) tier = 3;
+  else if (hits === 2) tier = 2;
+  else if (hits === 1) tier = 1;
+
+  const catchItem = FISHING_CATCH_CATALOG.find((c) => c.tier === tier) || FISHING_CATCH_CATALOG[0];
+  const prizeCash = catchItem.baseCash > 0 ? eraCost(catchItem.baseCash, year) : 0;
+
+  bumpQuota(state, 'fishing');
+  if (prizeCash > 0) {
+    addIncome(state, 'Hiburan & Hadiah', `Hadiah Mancing Galatama (${catchItem.name})`, prizeCash);
+  }
+  applyStatDelta(state, {
+    kebahagiaan: catchItem.happy,
+    stres: catchItem.stress
+  });
+
+  const modeTag = isAuto ? 'Auto Mancing' : `Strike ${hits}/3${perfects > 0 ? ` (${perfects} sempurna)` : ''}`;
+  const cashNote = prizeCash > 0 ? ` dan membawa pulang hadiah ${rp(prizeCash)}` : '';
+  addLog(state, `Aku ikut Mancing Galatama (${modeTag}) dan mendapatkan ${catchItem.name}${cashNote}.`, { tone: tier >= 2 ? 'good' : 'normal' });
+
+  return {
+    ok: true,
+    auto: isAuto,
+    hits,
+    perfects,
+    catchItem,
+    prizeCash,
+    happyDelta: catchItem.happy,
+    stressDelta: catchItem.stress,
+    resultCard: {
+      title: `${catchItem.ico} ${catchItem.name}`,
+      ribbonTone: tier >= 3 ? 'mint' : tier >= 1 ? 'cyan' : 'amber',
+      body: `${catchItem.flavor}${prizeCash > 0 ? ` Hadiah tunai: ${rp(prizeCash)}.` : ''}`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char?.stats?.kebahagiaan ?? 60
+    }
+  };
+}
+

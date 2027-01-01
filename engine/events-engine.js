@@ -2,6 +2,7 @@ import { eraCost, getEraInfo, rp, getCity } from '../data/eras.js?v=v45';
 import { GAMEPLAY_B2_CONSTANTS, getAgeGroupId } from '../data/gameplay-config.js?v=v45';
 import { RANDOM_ANNUAL_EVENTS } from '../data/random-events-data.js?v=v45';
 import { PRE_TURN_QUESTIONS } from '../data/preturn-questions-data.js?v=v45';
+import { COMEDY_PROFESSION_EVENTS } from '../data/work-events-data.js?v=v45';
 import { clamp, getRng } from './rng.js?v=v45';
 import { addLog, setStage } from './journal.js?v=v45';
 import { isCharacterAbroad, isInAbroadCollege, isInDomesticCollege } from './abroad-engine.js?v=v45';
@@ -2181,4 +2182,88 @@ export function applyPendingPreTurnConsequences(state) {
 
   return outcomes;
 }
+
+// =====================================================================
+// SPRINT 8: MULTI-OUTCOME COMEDY PROFESSION EVENTS RESOLVER
+// =====================================================================
+export function getEligibleComedyProfessionEvents(state) {
+  const jobTitle = String(state?.career?.jobTitle || '').toLowerCase();
+  const jobSector = String(state?.career?.sector || '').toLowerCase();
+  const hasKos = (state?.finance?.properties || []).some((p) => /kos|kontrakan/i.test(p?.name || '') || p?.segment === 'komersial');
+  const sm = syncSocialMediaState(state);
+  const isCreator = Boolean(sm?.active || (sm?.followers || 0) >= 200);
+  const hasMotor = (state?.finance?.vehicles || []).some((v) => v?.type === 'motor');
+
+  const matched = COMEDY_PROFESSION_EVENTS.filter((ev) => {
+    const tag = String(ev.professionTag || '').toLowerCase();
+    if (tag === 'asn' && (/asn|pns|pemerintah|birokrat|dinas/.test(jobTitle) || jobSector === 'pemerintahan')) return true;
+    if (tag === 'startup' && (/startup|developer|programmer|engineer|produk|tech/.test(jobTitle) || jobSector === 'teknologi')) return true;
+    if (tag === 'dokter' && (/dokter|medis|perawat|klinik|bidan/.test(jobTitle) || jobSector === 'kesehatan')) return true;
+    if (tag === 'guru' && (/guru|dosen|pengajar|pendidik/.test(jobTitle) || jobSector === 'pendidikan')) return true;
+    if (tag === 'driver ojol' && (/ojol|driver|kurir|pengemudi/.test(jobTitle) || hasMotor)) return true;
+    if (tag === 'kreator' && (/kreator|konten|youtuber|desain/.test(jobTitle) || isCreator)) return true;
+    if (tag === 'pemilik kos' && hasKos) return true;
+    if (tag === 'kantor' && state?.career?.jobId) return true;
+    return false;
+  });
+  return matched.length ? matched : COMEDY_PROFESSION_EVENTS;
+}
+
+export function pickComedyProfessionEvent(state) {
+  const pool = getEligibleComedyProfessionEvents(state);
+  const rng = getRng(state);
+  const picked = rng.pick(pool);
+  if (!picked) return null;
+  return {
+    id: picked.id,
+    professionTag: picked.professionTag,
+    title: picked.title,
+    body: fmt(picked.body, state),
+    choices: picked.choices.map((ch, idx) => ({ idx, label: fmt(ch.label, state), outcomesCount: ch.outcomes?.length || 1 }))
+  };
+}
+
+export function resolveMultiOutcomeChoice(state, eventOrId, choiceIdx = 0, opts = {}) {
+  const evDef = typeof eventOrId === 'string'
+    ? COMEDY_PROFESSION_EVENTS.find((x) => x.id === eventOrId)
+    : eventOrId;
+  if (!evDef || !Array.isArray(evDef.choices)) return { ok: false, msg: 'Event tidak ditemukan.' };
+  const ch = evDef.choices[Number(choiceIdx)] || evDef.choices[0];
+  const outcomes = Array.isArray(ch.outcomes) && ch.outcomes.length
+    ? ch.outcomes
+    : [{ story: ch.story || '', effects: ch.effects || {} }];
+  const rng = getRng(state);
+  const outcomeIndex = Number.isInteger(opts.forcedOutcomeIdx)
+    ? Math.max(0, Math.min(outcomes.length - 1, opts.forcedOutcomeIdx))
+    : rng.int(0, outcomes.length - 1);
+  const pickedOut = outcomes[outcomeIndex] || outcomes[0];
+  const eff = pickedOut.effects || {};
+
+  const statDelta = {};
+  for (const k of ['kebahagiaan', 'kesehatan', 'kecerdasan', 'stres']) {
+    if (typeof eff[k] === 'number' && eff[k] !== 0) statDelta[k] = eff[k];
+  }
+  if (Object.keys(statDelta).length) applyStatDelta(state, statDelta);
+  if (typeof eff.cash === 'number' && eff.cash > 0) {
+    addIncome(state, 'Bonus & Tip', evDef.title, eff.cash);
+  }
+  const storyText = fmt(pickedOut.story || '', state);
+  addLog(state, `[${evDef.professionTag || 'Keseharian'} · ${evDef.title}] ${storyText}`, { tone: 'good' });
+  return {
+    ok: true,
+    eventId: evDef.id,
+    choiceIdx: Number(choiceIdx) || 0,
+    outcomeIndex,
+    totalOutcomes: outcomes.length,
+    story: storyText,
+    effects: eff,
+    resultCard: {
+      title: evDef.title,
+      body: storyText,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char?.stats?.kebahagiaan ?? 50
+    }
+  };
+}
+
 

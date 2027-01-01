@@ -10,7 +10,7 @@ import {
 } from '../data/career-progression-data.js?v=v45';
 import {
   SECTOR_WORK_SITUATIONS, ABROAD_COUNTRY_SITUATIONS, WORK_CHALLENGES,
-  WORK_DELAYED_CALLBACKS
+  WORK_DELAYED_CALLBACKS, COMEDY_PROFESSION_EVENTS
 } from '../data/work-events-data.js?v=v45';
 import { CERTIFICATIONS } from '../data/career-assets-data.js?v=v45';
 import { rp } from '../data/eras.js?v=v45';
@@ -23,7 +23,10 @@ import { addIncome } from './finance-engine.js?v=v45';
 import { performRoleRelAction } from './relationship-engine.js?v=v45';
 import { pushWorkChatMessage } from './phone-engine.js?v=v45';
 import { isCharacterAbroad, setActiveVisa } from './abroad-engine.js?v=v45';
-import { firePlayer, generateCoworkers } from './career-assets-engine.js?v=v45';
+import {
+  firePlayer, generateCoworkers,
+  getCareerTalentAndSkillBonus, getCertificationCareerBonus
+} from './career-assets-engine.js?v=v45';
 
 const WORK_ROLE_MAP = {
   pembimbing: 'Pembimbing',
@@ -281,6 +284,10 @@ export function getPromotionOverview(state) {
     }
   }
 
+  const tsBonus = getCareerTalentAndSkillBonus(state, c);
+  const certBonus = getCertificationCareerBonus(state, c);
+  const promoUsedSynced = Boolean(c.promoUsed || (state.quotas?.promo || 0) >= 1);
+
   return {
     archetype: arch,
     sectorKey,
@@ -290,8 +297,12 @@ export function getPromotionOverview(state) {
     currentTier: curTier,
     nextTier,
     isMaxLevel: !nextTier,
-    canPromote: Boolean(nextTier && missing.length === 0 && !c.promoUsed),
-    promoUsed: c.promoUsed,
+    canPromote: Boolean(nextTier && missing.length === 0 && !promoUsedSynced),
+    promoUsed: promoUsedSynced,
+    certBonusPct: Math.round(certBonus.promoBonus * 100),
+    certLabels: certBonus.labels,
+    talentBonusPct: Math.round(tsBonus.chanceBonus * 100),
+    talentLabels: tsBonus.matchedLabels,
     missing,
     reputationTier: getIndustryReputationTier(c.industryReputation)
   };
@@ -303,19 +314,27 @@ export function attemptTierPromotion(state) {
   if (!c || !c.jobId) return { ok: false, msg: 'Belum memiliki pekerjaan aktif.' };
   const ov = getPromotionOverview(state);
   if (!ov || ov.isMaxLevel) return { ok: false, msg: 'Kamu sudah berada pada tingkat puncak karier ini.' };
-  if (c.promoUsed) return { ok: false, msg: 'Pengajuan naik pangkat hanya bisa dilakukan 1 kali per tahun.' };
+  if (c.promoUsed || (state.quotas?.promo || 0) >= 1) return { ok: false, msg: 'Pengajuan naik pangkat hanya bisa dilakukan 1 kali per tahun.' };
   if (ov.missing.length > 0) {
     return { ok: false, msg: `Syarat belum lengkap: ${ov.missing[0]}.`, missing: ov.missing };
   }
 
   c.promoUsed = true;
+  if (!state.quotas) state.quotas = {};
+  state.quotas.promo = 1;
   const rng = getRng(state);
   const mode = WORK_INTENSITY_MODES.find((m) => m.id === c.workIntensity) || WORK_INTENSITY_MODES[1];
   const mentor = (c.coworkers || []).find((cw) => cw && cw.workRole === 'pembimbing');
   const mentorBonus = mentor ? ((mentor.workRating || 55) - 55) * 0.004 : 0;
   const scoreMargin = ((c.capaian - ov.nextTier.minCapaian) + (c.pengaruh - ov.nextTier.minPengaruh)) * 0.006;
   const meritBonus = c.meritToken ? 0.25 : 0;
-  const chance = clampFloat(0.62 + scoreMargin + mentorBonus + meritBonus + (mode.promoBonus || 0), 0.3, 0.98);
+  const certBonus = getCertificationCareerBonus(state, c);
+  const tsBonus = getCareerTalentAndSkillBonus(state, c);
+  const chance = clampFloat(
+    0.62 + scoreMargin + mentorBonus + meritBonus + certBonus.promoBonus + (tsBonus.chanceBonus * 0.5) + (mode.promoBonus || 0),
+    0.3,
+    0.98
+  );
 
   const age = Math.round(state.char?.age || 0);
   if (rng.chance(chance)) {
@@ -653,6 +672,14 @@ export function rollWorkSituation(state, { force = false } = {}) {
   const secKey = resolveWorkSectorKey(c);
   const secList = SECTOR_WORK_SITUATIONS[secKey] || SECTOR_WORK_SITUATIONS.korporat;
   pool.push(...secList);
+  // Sprint 8: sertakan event komedi profesi yang relevan dengan sektor/kondisi pemain
+  const hasKosProp = (state.finance?.properties || []).some((p) => /kos|kontrakan/i.test(p.name || '') || p.segment === 'komersial');
+  const matchingComedy = COMEDY_PROFESSION_EVENTS.filter((ev) => {
+    if (ev.sectorKeys?.includes(secKey)) return true;
+    if (ev.professionTag === 'Pemilik Kos' && hasKosProp) return true;
+    return false;
+  });
+  pool.push(...matchingComedy);
 
   const unused = pool.filter((s) => !c.usedWorkEvents.includes(s.id));
   const picked = unused.length ? rng.pick(unused) : rng.pick(pool);
@@ -663,6 +690,7 @@ export function rollWorkSituation(state, { force = false } = {}) {
     title: picked.title,
     body: picked.body,
     countryId: picked.countryId || null,
+    professionTag: picked.professionTag || null,
     choices: picked.choices.map((ch, idx) => ({ idx, label: ch.label }))
   };
   return c.pendingSituation;
@@ -676,10 +704,12 @@ function findSituationDefinition(situationId) {
   for (const item of Object.values(ABROAD_COUNTRY_SITUATIONS)) {
     if (item.id === situationId) return item;
   }
+  const comedyFound = COMEDY_PROFESSION_EVENTS.find((s) => s.id === situationId);
+  if (comedyFound) return comedyFound;
   return null;
 }
 
-export function resolveWorkSituation(state, choiceIdx) {
+export function resolveWorkSituation(state, choiceIdx, opts = {}) {
   const c = ensureWorkProgressionState(state);
   if (!c || !c.pendingSituation) return { ok: false, msg: 'Tidak ada Situasi Lapangan aktif.' };
   const def = findSituationDefinition(c.pendingSituation.id);
@@ -688,9 +718,29 @@ export function resolveWorkSituation(state, choiceIdx) {
     return { ok: false, msg: 'Data situasi tidak ditemukan.' };
   }
   const ch = def.choices[Number(choiceIdx)] || def.choices[0];
-  syncWorkMetrics(state, ch.effects || {});
-  if (ch.effects?.addSp) {
-    issueWorkWarning(state, ch.effects.addSp, def.title);
+  let resolvedStory = ch.story || '';
+  let resolvedEffects = ch.effects || {};
+  let outcomeIndex = 0;
+  if (Array.isArray(ch.outcomes) && ch.outcomes.length > 0) {
+    const rng = getRng(state);
+    outcomeIndex = Number.isInteger(opts.forcedOutcomeIdx)
+      ? Math.max(0, Math.min(ch.outcomes.length - 1, opts.forcedOutcomeIdx))
+      : rng.int(0, ch.outcomes.length - 1);
+    const chosenOut = ch.outcomes[outcomeIndex] || ch.outcomes[0];
+    resolvedStory = chosenOut.story || resolvedStory;
+    resolvedEffects = chosenOut.effects || resolvedEffects;
+  }
+  syncWorkMetrics(state, resolvedEffects);
+  const statDelta = {};
+  for (const k of ['kebahagiaan', 'kesehatan', 'kecerdasan', 'stres']) {
+    if (typeof resolvedEffects[k] === 'number' && resolvedEffects[k] !== 0) statDelta[k] = resolvedEffects[k];
+  }
+  if (Object.keys(statDelta).length) applyStatDelta(state, statDelta);
+  if (typeof resolvedEffects.cash === 'number' && resolvedEffects.cash > 0) {
+    addIncome(state, 'Bonus & Tip', def.title, resolvedEffects.cash);
+  }
+  if (resolvedEffects?.addSp) {
+    issueWorkWarning(state, resolvedEffects.addSp, def.title);
   }
   if (!c.usedWorkEvents.includes(def.id)) c.usedWorkEvents.push(def.id);
   c.pendingSituation = null;
@@ -710,15 +760,17 @@ export function resolveWorkSituation(state, choiceIdx) {
   }
 
   const age = Math.round(state.char?.age || 0);
-  addLog(state, `Usia ${age} th: [Situasi Lapangan · ${def.title}] ${ch.story}`, { tone: (ch.effects?.addSp || (ch.effects?.integritas || 0) < -5) ? 'warn' : 'good' });
+  addLog(state, `Usia ${age} th: [Situasi Lapangan · ${def.title}] ${resolvedStory}`, { tone: (resolvedEffects?.addSp || (resolvedEffects?.integritas || 0) < -5) ? 'warn' : 'good' });
   return {
     ok: true,
-    story: ch.story,
-    effects: ch.effects || {},
+    story: resolvedStory,
+    effects: resolvedEffects,
+    outcomeIndex,
+    outcomeCount: Array.isArray(ch.outcomes) && ch.outcomes.length ? ch.outcomes.length : 1,
     scheduledDelayed: Boolean(ch.delayed),
     resultCard: {
       title: def.title,
-      body: ch.story,
+      body: resolvedStory,
       barLabel: 'Capaian Kerja',
       barValue: c.capaian
     }
@@ -885,10 +937,11 @@ export function runAnnualWorkCycle(state) {
     return { delayedTriggered, evaluated: false };
   }
 
-  // 2. Terapkan ritme kerja tahunan
+  // 2. Terapkan ritme kerja tahunan + bonus bakat/skill yang relevan
   const mode = WORK_INTENSITY_MODES.find((m) => m.id === c.workIntensity) || WORK_INTENSITY_MODES[1];
+  const tsAnnual = getCareerTalentAndSkillBonus(state, c);
   syncWorkMetrics(state, {
-    capaian: mode.capaianDelta,
+    capaian: mode.capaianDelta + (tsAnnual.annualPerfDelta || 0),
     pengaruh: mode.pengaruhDelta,
     stres: mode.stressDelta,
     kesehatan: mode.healthDelta

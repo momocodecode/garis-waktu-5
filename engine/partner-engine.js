@@ -1584,3 +1584,239 @@ export function resolveParentPregnancyConfrontation(state, choice, meta = {}) {
   addLog(state, body, { tone: 'bad' });
   return { ok: true, outcome: 'defiant', kickedOut, msg: body, resultCard: { title: kickedOut ? 'Diminta Keluar Rumah!' : 'Keluarga Murka!', ribbonTone: 'red', ico: 'bolt', body } };
 }
+
+// =====================================================================
+// SPRINT 8: APP KENCAN "MATCH SWIPE" & MUDIK / KUNJUNGI KONTAK LDR
+// =====================================================================
+
+export const MATCH_SWIPE_BIOS = [
+  'Pecinta kopi susu gula aren, tim bubur diaduk, dan siap diajak cari bakso jam 10 malam.',
+  'Suka baca buku di kedai sunyi, anti ghosting, dan bisa diajak patungan KPR.',
+  'Anak rumahan yang hobi lari CFD hari Minggu — asal habis itu makan soto bareng.',
+  'Kalau chat balas cepat kecuali pas lagi rapat Zoom atau keasyikan main kucing.',
+  'Suka jalan-jalan naik kereta, koleksi parfum lokal, dan selalu bawa payung lipat.',
+  'Kerja keras bagai kuda, tapi weekend wajib istirahat sambil nonton film komedi.',
+  'Jago masak nasi goreng dadakan. Syarat pacaran: jangan pelit kasih tahu lokasi makan enak.',
+  'Bukan anak senja, tapi selalu suka langit sore habis hujan sambil dengerin lagu indie.',
+  'Sedang mencari partner ngobrol serius sampai tua yang sama-sama suka martabak keju.',
+  'Katanya mirip orang kalem, padahal kalau sudah akrab cerewetnya ngalahin penyiar radio.'
+];
+
+export const MATCH_SWIPE_BACKGROUNDS = [
+  './assets/backgrounds/angkringan_malam.jpg',
+  './assets/backgrounds/alun_alun.jpg',
+  './assets/backgrounds/kantor.jpg',
+  './assets/backgrounds/rumah_pagi.jpg',
+  './assets/backgrounds/warnet.jpg'
+];
+
+const MATCH_SWIPE_JOBS = [
+  'Desainer Produk', 'Analis Data', 'Dokter Umum', 'Barista & Pemilik Kedai',
+  'Arsitek Muda', 'Guru Bahasa', 'Software Engineer', 'Akuntan Publik',
+  'Jurnalis Media', 'Pengusaha UMKM', 'Apoteker', 'Kreator Konten'
+];
+
+export function generateMatchSwipeCandidate(state) {
+  const rng = getRng(state);
+  const year = currentYear(state);
+  const pAge = Math.max(18, Number(state?.char?.age || 22));
+  const pGender = state?.char?.orientation === 'Gay/Lesbian'
+    ? (state?.char?.gender || 'L')
+    : (state?.char?.gender === 'L' ? 'P' : 'L');
+  const candAge = clamp(pAge + rng.int(-4, 5), 18, 58);
+  const cityObj = getCity(state?.char?.cityId || 'jakarta');
+  const candCityName = state?.char?.country && state.char.country !== 'Indonesia'
+    ? (state.char.abroadCity || state.char.country)
+    : (cityObj?.name || 'Jakarta');
+
+  const npcProto = createNpc(rng, {
+    gender: pGender,
+    role: 'Pacar',
+    group: 'partner',
+    age: candAge,
+    birthYear: year - candAge,
+    cityId: state?.char?.cityId || 'jakarta',
+    country: state?.char?.country || 'Indonesia',
+    abroadCity: state?.char?.abroadCity || null,
+    religion: state?.char?.religion || 'Islam',
+    job: rng.pick(MATCH_SWIPE_JOBS),
+    monthlySalary: eraCost(rng.int(5_500_000, 18_500_000), year),
+    closeness: rng.int(54, 72)
+  });
+
+  const compat = clamp(
+    Math.round(52 + ((state?.char?.stats?.penampilan || 55) - 50) * 0.35 + rng.int(-12, 24)),
+    32,
+    98
+  );
+
+  return {
+    ...npcProto,
+    cityName: candCityName,
+    bio: rng.pick(MATCH_SWIPE_BIOS),
+    bgUrl: rng.pick(MATCH_SWIPE_BACKGROUNDS),
+    compatibility: compat
+  };
+}
+
+export function swipeMatchCandidate(state, candidate, decision = 'like', opts = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter tidak aktif.' };
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa menggunakan aplikasi kencan di dalam Lapas.' };
+  if ((state.char.age || 0) < 18) return { ok: false, msg: 'Aplikasi JodohIn hanya untuk usia 18+ tahun.' };
+  if (!candidate) return { ok: false, msg: 'Profil kandidat tidak valid.' };
+
+  if (decision === 'pass') {
+    return { ok: true, passed: true, matched: false, msg: `Melewati profil ${candidate.name}.` };
+  }
+
+  if (getPartner(state)) {
+    return { ok: false, msg: 'Kamu sudah memiliki pasangan aktif! Tidak bisa match baru lewat JodohIn.' };
+  }
+
+  const rng = getRng(state);
+  const looks = state.char.stats?.penampilan ?? 55;
+  const fame = state.char.hidden?.ketenaran ?? 10;
+  const matchChance = clamp(
+    Math.round(38 + (looks - 50) * 0.45 + fame * 0.2 + ((candidate.compatibility || 65) - 50) * 0.45),
+    20,
+    92
+  );
+  const roll = typeof opts.forcedRoll === 'number' ? opts.forcedRoll : rng.int(1, 100);
+  if (roll > matchChance) {
+    applyStatDelta(state, { stres: 1 });
+    return {
+      ok: true,
+      passed: false,
+      matched: false,
+      matchChance,
+      msg: `${candidate.name} belum membalas Suka-mu kali ini. Geser kandidat berikutnya!`
+    };
+  }
+
+  const year = currentYear(state);
+  const newPartner = {
+    ...candidate,
+    group: 'partner',
+    role: 'Pacar',
+    alive: true,
+    metYear: year,
+    closeness: clamp(candidate.closeness || 62, 50, 82),
+    memories: [`Match di aplikasi JodohIn (Umur ${state.char.age} th)`]
+  };
+  delete newPartner.bgUrl;
+  state.npcs.push(newPartner);
+  applyStatDelta(state, { kebahagiaan: 12, stres: -5 });
+  addLog(state, `It's a Match! Aku dan ${newPartner.name} (${newPartner.job}, ${newPartner.cityName}) cocok di JodohIn dan resmi mulai berpacaran.`, { tone: 'good' });
+  return {
+    ok: true,
+    passed: false,
+    matched: true,
+    matchChance,
+    npc: newPartner,
+    msg: `It's a Match dengan ${newPartner.name}!`,
+    resultCard: {
+      title: `It's a Match! ❤️`,
+      body: `${newPartner.name} (${newPartner.age} th · ${newPartner.job}) juga menyukaimu! Kalian sepakat mulai berpacaran.`,
+      ribbonTone: 'mint',
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+export function getDistantRelativesForMudik(state) {
+  if (!state?.npcs) return [];
+  const pCountry = state.char?.country || 'Indonesia';
+  const pCity = state.char?.cityId || 'jakarta';
+  const year = currentYear(state);
+  const out = [];
+
+  for (const n of state.npcs) {
+    if (!n || !n.alive) continue;
+    if (n.group !== 'parents' && n.group !== 'partner') continue;
+    if (n.group === 'partner') {
+      const loc = getPartnerLocationStatus(state, n);
+      if (!loc.sameLoc) {
+        out.push({
+          npc: n,
+          kind: 'partner',
+          crossCountry: loc.crossCountry,
+          destLabel: loc.npcLocLabel,
+          cost: getReunionTicketCost(state, n)
+        });
+      }
+    } else {
+      const nCountry = n.country || 'Indonesia';
+      const nCity = n.cityId || state.char?.birthCityId || pCity;
+      const crossCountry = normStr(nCountry) !== normStr(pCountry);
+      const diffCity = !crossCountry && normStr(nCity) !== normStr(pCity);
+      const livingApartAbroad = pCountry !== 'Indonesia';
+      if (crossCountry || diffCity || livingApartAbroad) {
+        const destCity = getCity(nCity);
+        const destLabel = nCountry !== 'Indonesia' ? (n.abroadCity || nCountry) : (destCity?.name || 'Kampung Halaman');
+        const baseFare = crossCountry || livingApartAbroad ? 11_500_000 : 1_850_000;
+        out.push({
+          npc: n,
+          kind: 'parent',
+          crossCountry: crossCountry || livingApartAbroad,
+          destLabel,
+          cost: eraCost(baseFare, year)
+        });
+      }
+    }
+  }
+  return out;
+}
+
+export function visitDistantContact(state, npcId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa mudik/bepergian saat di dalam Lapas.' };
+  const targets = getDistantRelativesForMudik(state);
+  const entry = targets.find((t) => t.npc.id === npcId);
+  if (!entry) return { ok: false, msg: 'Kontak tersebut sedang satu kota denganmu atau tidak ditemukan.' };
+
+  if (entry.kind === 'partner') {
+    return bookPartnerReunion(state, npcId);
+  }
+
+  const used = getQuotaCount(state.quotas?.act || {}, `mudik_${npcId}`);
+  if (used >= 1) {
+    return { ok: false, msg: `Kamu sudah mudik mengunjungi ${getNpcCallName(state, entry.npc)} tahun ini.` };
+  }
+
+  const cost = entry.cost;
+  const paid = spendMoney(state, 'Transportasi', `Tiket mudik mengunjungi ${entry.npc.name} (${entry.destLabel})`, cost);
+  if (!paid) {
+    const bankBal = state.finance?.bankAccount?.balance || 0;
+    if (bankBal >= cost) {
+      withdrawFromBank(state, cost, `Tarik dana tiket mudik (${entry.destLabel})`);
+      spendMoney(state, 'Transportasi', `Tiket mudik mengunjungi ${entry.npc.name} (${entry.destLabel})`, cost);
+    } else {
+      return { ok: false, msg: `Dana tunai/bank tidak cukup untuk tiket mudik (${rp(cost)}).` };
+    }
+  }
+
+  bumpQuota(state.quotas.act, `mudik_${npcId}`);
+  const npc = entry.npc;
+  const year = currentYear(state);
+  npc.closeness = clamp((npc.closeness ?? 55) + 14, 0, 100);
+  npc.trust = clamp((npc.trust ?? 55) + 8, 0, 100);
+  markNpcContact(state, npc, year);
+  npc.memories = npc.memories || [];
+  npc.memories.unshift(`Kamu mudik jauh-jauh ke ${entry.destLabel} untuk melepas rindu (Umur ${state.char.age} th)`);
+  applyStatDelta(state, { kebahagiaan: 12, stres: -9, repKeluarga: 10 });
+  const callName = getNpcCallName(state, npc);
+  addLog(state, `Aku mudik ke ${entry.destLabel} mengunjungi ${callName} (tiket ${rp(cost)}). Melepas rindu di rumah membuat hatiku hangat.`, { tone: 'good' });
+  return {
+    ok: true,
+    cost,
+    msg: `Mudik menemui ${callName} sukses!`,
+    resultCard: {
+      title: `Mudik ke ${entry.destLabel}`,
+      body: `Kepulanganmu disambut pelukan hangat ${callName}. Hubungan keluarga makin erat (+14 Kedekatan, +12 Bahagia).`,
+      ribbonTone: 'mint',
+      barLabel: `Kedekatan ${callName}`,
+      barValue: npc.closeness
+    }
+  };
+}
+

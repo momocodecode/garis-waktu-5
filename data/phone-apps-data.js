@@ -1,5 +1,6 @@
 // Katalog data aplikasi Menu HP & Ekosistem Era Modern (Kloter 3)
 import { ELECTRONICS_PHONES, formatPhoneShortSpec, PHONE_TIER_LABELS } from './assets-shop-data.js?v=v45';
+import { getCity } from './eras.js?v=v45';
 
 export const PHONE_APPS = [
   {
@@ -94,6 +95,16 @@ export const PHONE_APPS = [
     desc: 'Pantau SLIK OJK, cicilan aktif, pinjol legal vs ilegal.'
   },
   {
+    id: 'jodohin',
+    name: 'JodohIn',
+    ico: 'heart',
+    color: '#EC4899',
+    minAge: 18,
+    requiresSmartphone: true,
+    modalType: 'match_swipe_modal',
+    desc: 'Cari jodoh lewat kartu swipe visual lengkap dengan bio singkat.'
+  },
+  {
     id: 'notes',
     name: 'Catatan',
     ico: 'calendar',
@@ -114,6 +125,59 @@ export const PHONE_APPS = [
     desc: 'Ganti HP aktif, wallpaper, lockscreen, IKD & paket data.'
   }
 ];
+
+export const LOCAL_PARODY_TRACKS = [
+  { id: 't1', title: 'Senja di Angkringan', artist: 'Kopi & Kawan' },
+  { id: 't2', title: 'Kereta Sore ke Bandung', artist: 'Stasiun 99' },
+  { id: 't3', title: 'Hujan di Sudirman', artist: 'Lampu Kota' },
+  { id: 't4', title: 'Ombak Pantai Selatan', artist: 'Sore Santai' },
+  { id: 't5', title: 'Rindu Kampung Halaman', artist: 'Nada Nusantara' },
+  { id: 't6', title: 'Lembur Tanpa Batas', artist: 'Kafein Indie' }
+];
+
+export function getWeatherWidgetForLocation(state) {
+  const country = state?.char?.country || 'Indonesia';
+  const abroadCity = state?.char?.abroadCity || '';
+  const cityObj = getCity(state?.char?.cityId || 'jakarta');
+  const locName = country !== 'Indonesia' ? (abroadCity || country) : (cityObj?.name || 'Jakarta');
+  const yr = (state?.char?.birthYear || 2000) + (state?.char?.age || 0);
+  const seed = Math.abs(yr * 17 + locName.length * 13);
+
+  if (country !== 'Indonesia') {
+    const coldCountries = new Set(['Jepang', 'Korea Selatan', 'Jerman', 'Inggris', 'Belanda', 'Amerika Serikat', 'Kanada', 'Swiss', 'Prancis']);
+    if (coldCountries.has(country)) {
+      const pool = [
+        { ico: '⛅', temp: 14, desc: 'Sejuk Berawan' },
+        { ico: '🌧️', temp: 11, desc: 'Gerimis Dingin' },
+        { ico: '❄️', temp: 3, desc: 'Salju Ringan' },
+        { ico: '🌤️', temp: 19, desc: 'Cerah Segar' }
+      ];
+      return { locName, country, ...pool[seed % pool.length] };
+    }
+    const warmPool = [
+      { ico: '☀️', temp: 31, desc: 'Cerah Tropis' },
+      { ico: '🌤️', temp: 28, desc: 'Berawan Cerah' },
+      { ico: '🌦️', temp: 26, desc: 'Hujan Singkat' }
+    ];
+    return { locName, country, ...warmPool[seed % warmPool.length] };
+  }
+
+  const coolCities = new Set(['bandung', 'malang', 'bukittinggi', 'bogor', 'batu']);
+  const isCool = coolCities.has(String(state?.char?.cityId || '').toLowerCase());
+  const idPool = isCool
+    ? [
+        { ico: '🌤️', temp: 23, desc: 'Sejuk Cerah' },
+        { ico: '🌦️', temp: 21, desc: 'Gerimis Sore' },
+        { ico: '⛅', temp: 24, desc: 'Berawan Teduh' }
+      ]
+    : [
+        { ico: '☀️', temp: 32, desc: 'Cerah Terik' },
+        { ico: '🌤️', temp: 30, desc: 'Cerah Berawan' },
+        { ico: '🌦️', temp: 27, desc: 'Hujan Lokal' },
+        { ico: '⛅', temp: 29, desc: 'Lembap Teduh' }
+      ];
+  return { locName, country: 'Indonesia', ...idPool[seed % idPool.length] };
+}
 
 export const PHONE_WALLPAPERS = [
   {

@@ -3,8 +3,10 @@ import { eraCost, rp, getSeason } from '../data/eras.js?v=v45';
 import { currentYear } from '../engine/rules.js?v=v45';
 import { doodleIcon } from './doodle-icons.js?v=v45';
 import {
-  FOOD_DELIVERY_MENU, RIDE_OPTIONS, PHONE_WALLPAPERS, getOnlineShopCatalogForYear
+  FOOD_DELIVERY_MENU, RIDE_OPTIONS, PHONE_WALLPAPERS, getOnlineShopCatalogForYear,
+  LOCAL_PARODY_TRACKS, getWeatherWidgetForLocation
 } from '../data/phone-apps-data.js?v=v45';
+import { isMusicPlaying, toggleMusicPlayback } from './sound-engine.js?v=v45';
 import {
   ensurePhoneState,
   getPhoneAccessStatus,
@@ -57,6 +59,7 @@ function appGradient(appId, baseColor) {
     mbanking: 'linear-gradient(145deg, #2563EB 0%, #0B1F4D 100%)',
     lokerku: 'linear-gradient(145deg, #38BDF8 0%, #0A66C2 100%)',
     pinjol: 'linear-gradient(145deg, #F87171 0%, #991B1B 100%)',
+    jodohin: 'linear-gradient(145deg, #F472B6 0%, #DB2777 100%)',
     notes: 'linear-gradient(145deg, #FBBF24 0%, #D97706 100%)',
     settings: 'linear-gradient(145deg, #64748B 0%, #334155 100%)'
   };
@@ -448,9 +451,18 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       return socialUnread[app.id] || 0;
     };
 
-    const dockIds = ['chataja', 'twt', 'ngojek', 'mbanking'];
+    const dockIds = ['chataja', 'mbanking', 'twt', 'notes'];
     const dockApps = dockIds.map((id) => apps.find((a) => a.id === id)).filter(Boolean);
-    const gridApps = isJadul ? apps : apps.filter((a) => !dockIds.includes(a.id));
+    const searchQuery = String(ctx._phoneAppQuery || '').trim().toLowerCase();
+    const baseGridApps = isJadul ? apps : apps.filter((a) => !dockIds.includes(a.id));
+    const gridApps = searchQuery
+      ? apps.filter((a) => `${a.displayName} ${a.desc || ''}`.toLowerCase().includes(searchQuery))
+      : baseGridApps;
+
+    const weather = getWeatherWidgetForLocation(state);
+    const trackIdx = Math.abs(Number(ctx._phoneTrackIdx || 0)) % LOCAL_PARODY_TRACKS.length;
+    const curTrack = LOCAL_PARODY_TRACKS[trackIdx];
+    const musicOn = isMusicPlaying();
 
     const dockHtml = isJadul || dockApps.length === 0 ? '' : `
       <div class="phone-dock-wrap">
@@ -460,6 +472,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
             return `
               <button type="button" class="phone-app-tile ${app.unlocked ? '' : 'is-locked'}" data-app-modal="${esc(app.modalType)}" aria-label="${esc(app.displayName)}" ${app.unlocked ? '' : `disabled title="${esc(app.lockReason)}"`}>
                 <span class="phone-app-ico" style="background:${appGradient(app.id, app.color)};">${appGlyph(app.ico, 22)}</span>
+                <span class="phone-dock-lbl">${esc(app.displayName)}</span>
                 ${appBadge > 0 ? `<span class="phone-tile-badge">${appBadge}</span>` : ''}
               </button>
             `;
@@ -472,6 +485,30 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     const laptopOwn = getOwnedLaptopInfo(state);
     const body = `
       ${feedbackHtml(ctx)}
+      ${!isJadul ? `
+        <div class="phone-dual-widgets">
+          <div class="phone-mini-widget is-weather">
+            <div class="pmw-top">
+              <span class="pmw-ico">${weather.ico}</span>
+              <strong class="pmw-temp">${weather.temp}°C</strong>
+            </div>
+            <div class="pmw-title">${esc(weather.locName)}</div>
+            <div class="pmw-sub">${esc(weather.desc)}</div>
+          </div>
+          <div class="phone-mini-widget is-music">
+            <div class="pmw-top">
+              <span class="pmw-ico">🎵</span>
+              <div class="pmw-music-btns">
+                <button type="button" class="pmw-ctl-btn" id="phone-music-toggle" aria-label="${musicOn ? 'Jeda Musik' : 'Putar Musik'}" title="${musicOn ? 'Jeda Musik' : 'Putar Musik'}">${musicOn ? '⏸' : '▶'}</button>
+                <button type="button" class="pmw-ctl-btn" id="phone-music-next" aria-label="Lagu Berikutnya" title="Lagu Berikutnya">⏭</button>
+              </div>
+            </div>
+            <div class="pmw-title">${esc(curTrack.title)}</div>
+            <div class="pmw-sub">${esc(curTrack.artist)} · ${musicOn ? 'Diputar' : 'Jeda'}</div>
+          </div>
+        </div>
+      ` : ''}
+
       <div class="phone-home-widget">
         <div class="phone-widget-top">
           <div class="phone-widget-clock">${clock}</div>
@@ -496,6 +533,12 @@ export function renderPhoneModal(modalRoot, state, ctx) {
         </div>
       </div>
 
+      ${!isJadul ? `
+        <div class="phone-search-wrap">
+          <input type="search" class="phone-search-input" id="phone-app-search" placeholder="Cari aplikasi..." value="${esc(ctx._phoneAppQuery || '')}" aria-label="Cari aplikasi HP" />
+        </div>
+      ` : ''}
+
       ${laptopOwn.owned ? `
         <button type="button" class="phone-laptop-shortcut" id="phone-open-laptop">
           <span>💻 Buka Laptop OS (${esc(laptopOwn.deviceName)})</span>
@@ -505,8 +548,8 @@ export function renderPhoneModal(modalRoot, state, ctx) {
 
       ${quotaBannerHtml(state, access, year)}
 
-      <div class="phone-app-grid">
-        ${gridApps.map((app) => {
+      <div class="phone-app-grid" id="phone-app-grid">
+        ${gridApps.length === 0 ? `<div class="phone-home-note" style="grid-column:1/-1;text-align:center;">Aplikasi "${esc(ctx._phoneAppQuery || '')}" tidak ditemukan.</div>` : gridApps.map((app) => {
           const appBadge = getAppBadge(app);
           return `
             <button type="button" class="phone-app-tile ${app.unlocked ? '' : 'is-locked'}" data-app-modal="${esc(app.modalType)}" ${app.unlocked ? '' : `title="${esc(app.lockReason)}" disabled`}>
@@ -534,6 +577,51 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       isHome: true
     });
     bindCommon();
+    modalRoot.querySelector('#phone-music-toggle')?.addEventListener('click', () => {
+      const nowOn = toggleMusicPlayback();
+      ctx.toast(nowOn ? `Memutar: ${curTrack.title} — ${curTrack.artist}` : 'Musik dijeda.');
+      ctx.openModal({ type: 'phone_home' }, { replace: true });
+    });
+    modalRoot.querySelector('#phone-music-next')?.addEventListener('click', () => {
+      ctx._phoneTrackIdx = (trackIdx + 1) % LOCAL_PARODY_TRACKS.length;
+      const nextT = LOCAL_PARODY_TRACKS[ctx._phoneTrackIdx];
+      ctx.toast(`Now Playing: ${nextT.title} — ${nextT.artist}`);
+      ctx.openModal({ type: 'phone_home' }, { replace: true });
+    });
+    const searchInput = modalRoot.querySelector('#phone-app-search');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        ctx._phoneAppQuery = e.target.value;
+        const q = String(ctx._phoneAppQuery || '').trim().toLowerCase();
+        const filtered = q
+          ? apps.filter((a) => `${a.displayName} ${a.desc || ''}`.toLowerCase().includes(q))
+          : baseGridApps;
+        const gridEl = modalRoot.querySelector('#phone-app-grid');
+        if (gridEl) {
+          gridEl.innerHTML = filtered.length === 0
+            ? `<div class="phone-home-note" style="grid-column:1/-1;text-align:center;">Aplikasi "${esc(ctx._phoneAppQuery || '')}" tidak ditemukan.</div>`
+            : filtered.map((app) => {
+                const appBadge = getAppBadge(app);
+                return `
+                  <button type="button" class="phone-app-tile ${app.unlocked ? '' : 'is-locked'}" data-app-modal="${esc(app.modalType)}" ${app.unlocked ? '' : `title="${esc(app.lockReason)}" disabled`}>
+                    <span class="phone-app-ico" style="background:${appGradient(app.id, app.color)};">${appGlyph(app.ico, 22)}</span>
+                    <span class="phone-app-name">${esc(app.displayName)}</span>
+                    ${!app.unlocked ? `<span class="phone-app-lock">${esc(app.lockReason)}</span>` : ''}
+                    ${appBadge > 0 ? `<span class="phone-tile-badge">${appBadge}</span>` : ''}
+                  </button>
+                `;
+              }).join('');
+          gridEl.querySelectorAll('[data-app-modal]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              if (!btn.disabled) {
+                ctx._phoneFeedback = null;
+                ctx.openModal({ type: btn.dataset.appModal });
+              }
+            });
+          });
+        }
+      });
+    }
     modalRoot.querySelector('#phone-open-laptop')?.addEventListener('click', () => {
       ctx._phoneFeedback = null;
       ctx.openModal({ type: 'laptop_desktop' }, { replace: true });

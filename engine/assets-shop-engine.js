@@ -263,11 +263,17 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
           : (!item.isLand && (item.monthlyRent || 0) > 0);
     const hasExistingPrimary = fin.properties.some((x) => x && !x.isLand && !x.isProductiveLand && x.isPrimaryHome);
     const makePrimary = !item.isLand && !item.isProductiveLand && !item.haunted && !startRented && !hasExistingPrimary;
+    const cityLabel = getCity(state.char?.cityId)?.name || 'Indonesia';
+    const resolvedLocation = (item.location && item.location !== 'Kota Domisili') ? item.location : cityLabel;
+    const resolvedCountry = item.country || (state.char?.country || 'Indonesia');
     const prop = {
       id: `p_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       itemId: item.id,
       name: isFlppProp ? `${item.name} (FLPP)` : item.name,
       segment: item.segment || (item.isLand ? 'lahan_produktif' : (item.monthlyRent || 0) > 0 ? 'komersial' : 'hunian'),
+      location: resolvedLocation,
+      country: resolvedCountry,
+      isInternational: Boolean(item.isInternational),
       value: fullPrice,
       monthlyRent: eraCost(item.monthlyRent || 0, year),
       upkeep: eraCost(item.upkeep || 1500000, year),

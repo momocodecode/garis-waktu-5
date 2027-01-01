@@ -16,6 +16,7 @@ import {
   getLaptopEmails,
   resolveLaptopEmail,
   runLaptopFreelanceProject,
+  computeLaptopFreelanceSynergy,
   activateColdWalletSecurity,
   runLaptopDarkwebOp,
   completeLaptopMinefield,
@@ -312,6 +313,7 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
     windowTitle = 'Proyek Freelance & Coding';
     const intel = Number(state.char?.stats?.kecerdasan || 50);
     const kreativitas = Number(state.char?.hidden?.kreativitas || 50);
+    const talents = state.char?.talents || {};
     const remaining = Math.max(0, 3 - freelanceUsed);
 
     appBodyHtml = `
@@ -320,14 +322,15 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
         <div class="laptop-pane-head">
           <div>
             <strong>Portal Freelance &amp; Coding</strong>
-            <div class="laptop-pane-sub">Cerdas ${intel} · Kreatif ${kreativitas} · Sisa kuota ${remaining}/3 tahun ini.</div>
+            <div class="laptop-pane-sub">Cerdas ${intel} · Kreatif ${kreativitas} · Logika ${talents.logika ?? 50} · Keterampilan ${talents.keterampilan ?? 50} · Sisa ${remaining}/3.</div>
           </div>
           <button type="button" class="btn-sec laptop-back-btn" id="lp-go-desktop">Desktop</button>
         </div>
 
         <div class="laptop-list">
           ${LAPTOP_FREELANCE_PROJECTS.map((pr) => {
-            const estPay = eraCost(Math.round(pr.basePay * (0.85 + (intel / 100) * 0.55) * (0.85 + (own.perfScore / 220))), year);
+            const syn = computeLaptopFreelanceSynergy(state, pr);
+            const estPay = eraCost(Math.round(pr.basePay * (0.85 + (intel / 100) * 0.55) * (0.85 + (own.perfScore / 220)) * syn.mult), year);
             const locked = age < pr.minAge || intel < pr.minIntel || remaining <= 0;
             const reason = age < pr.minAge
               ? `Min ${pr.minAge} th`
@@ -344,7 +347,7 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
                 </div>
                 <p class="laptop-card-body">${esc(pr.desc)}</p>
                 <div class="laptop-card-foot">
-                  <span class="laptop-pane-sub">Min Cerdas ${pr.minIntel} · Stres +${pr.stress}</span>
+                  <span class="laptop-pane-sub">Min Cerdas ${pr.minIntel} · Sukses ${syn.successPct}%${syn.label ? ` · ${esc(syn.label)}` : ''} · Stres +${pr.stress}</span>
                   <button type="button" class="btn-primary laptop-sm-btn" data-lp-freelance="${esc(pr.id)}" ${locked ? 'disabled' : ''}>
                     ${locked ? esc(reason) : 'Kerjakan'}
                   </button>

@@ -767,6 +767,16 @@ export function performInstantSocialInteraction(state, npcId, actionId) {
     statDelta = { kebahagiaan: 7, stres: -10 };
   }
 
+  // Sinergi Fitness Hub: kebugaran/atletisme tinggi meningkatkan daya tarik romantis
+  const atletisme = Number(state.char?.hidden?.atletisme || 0);
+  if (atletisme >= 70 && (action.category === 'romantis' || action.category === 'intim') && closenessDelta >= 0) {
+    const bonusClose = atletisme >= 85 ? 3 : 2;
+    closenessDelta = clamp(closenessDelta + bonusClose, -10, 14);
+    statDelta.kebahagiaan = Number(statDelta.kebahagiaan || 0) + 1;
+    const fitNote = `Stamina & penampilan bugarmu (Atletis ${Math.round(atletisme)}) membuat ${callName} makin terpesona (+${bonusClose} kedekatan).`;
+    extraNote = extraNote ? `${extraNote} ${fitNote}` : fitNote;
+  }
+
   return finalizeSocialOutcome(state, npc, action, {
     tasteKey,
     closenessDelta,
@@ -928,6 +938,16 @@ export function resolveMiniDialogSocialInteraction(state, npcId, actionId, choic
         addLog(state, `Kencan rahasia bersama ${callName} sempat hampir ketahuan kenalan di sekitar lokasi.`, { tone: 'warn' });
       }
     }
+  }
+
+  // Sinergi Fitness Hub: kebugaran/atletisme tinggi meningkatkan daya tarik romantis
+  const atletisme = Number(state.char?.hidden?.atletisme || 0);
+  if (atletisme >= 70 && (action.category === 'romantis' || action.category === 'intim') && closenessDelta >= 0) {
+    const bonusClose = atletisme >= 85 ? 3 : 2;
+    closenessDelta = clamp(closenessDelta + bonusClose, -10, 14);
+    statDelta.kebahagiaan = Number(statDelta.kebahagiaan || 0) + 1;
+    const fitNote = `Stamina & penampilan bugarmu (Atletis ${Math.round(atletisme)}) membuat ${callName} makin terpesona (+${bonusClose} kedekatan).`;
+    extraNote = extraNote ? `${extraNote} ${fitNote}` : fitNote;
   }
 
   const habitSignals = [...(action.habitSignals || [])];

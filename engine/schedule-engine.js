@@ -605,7 +605,14 @@ export function applyWeeklyScheduleOnNewYear(state) {
     markActivityDone(state, 'worship');
   }
 
-  // 4. Keahlian
+  // 4. Keahlian & Fitness Hub sync
+  const ageNow = state.char?.age || 0;
+  const fitnessActiveThisYear = Boolean(
+    state.fitness?.autoRoutine?.enabled
+    || state.fitness?.lastActiveYear === ageNow
+    || (Number(state.fitness?.sessionsThisYear) || 0) > 0
+    || state.char?.lastDone?.exercise === ageNow
+  );
   const olUnits = Math.floor((ws.olahraga || 0) / 5);
   if (olUnits > 0) {
     applyStatDelta(state, { kesehatan: olUnits * 3, penampilan: olUnits * 2 });
@@ -615,6 +622,12 @@ export function applyWeeklyScheduleOnNewYear(state) {
       state.char.traits.push('Bugar');
       addLog(state, 'Rutin berolahraga 3 tahun berturut-turut memberiku sifat: Bugar.', { tone: 'good' });
     }
+  } else if (fitnessActiveThisYear) {
+    markActivityDone(state, 'exercise');
+    addLog(state, 'Sesi aktif di Fitness Hub ikut memenuhi porsi olahraga tahunanku sehingga tubuh tetap terjaga bugar.', { tone: 'good' });
+  }
+  if (state.fitness && typeof state.fitness === 'object') {
+    state.fitness.sessionsThisYear = 0;
   }
   const hobUnits = Math.floor((ws.hobi || 0) / 5);
   if (hobUnits > 0) {

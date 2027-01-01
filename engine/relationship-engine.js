@@ -95,6 +95,40 @@ const NON_DATABLE_GROUPS = new Set([
   ...FAMILY_GROUPS, 'teachers', 'pets', 'late'
 ]);
 
+export function evaluateSmartGiftMatch(npc, gift) {
+  if (!npc || !gift || gift.tier === 'zonk') return { matched: false, extraBonus: 0, quote: '' };
+  const trait = String(npc.trait || '').toLowerCase();
+  const job = String(npc.job || '').toLowerCase();
+  const role = String(npc.role || '').toLowerCase();
+  const hobby = String(npc.hobby || '').toLowerCase();
+  const hay = `${trait} ${job} ${role} ${hobby}`;
+  const age = Number(npc.age) || 0;
+  const relig = Number(npc.religiosity) || 50;
+
+  if (gift.id === 'dapur' && /(hangat|penyayang|sabar|ibu|chef|koki|memasak|kopi|kuliner)/.test(hay)) {
+    return { matched: true, extraBonus: 8, quote: 'Ya ampun, kamu tahu banget aku suka bikin kopi dan masak di rumah!' };
+  }
+  if ((gift.id === 'jam' || gift.id === 'emas') && /(perfeksionis|sombong|ambisius|elegan|direktur|manajer|komisaris|pewaris|founder|bankir|hakim|pengacara)/.test(hay)) {
+    return { matched: true, extraBonus: 9, quote: 'Wah, elegan dan berkelas sekali! Selera kamu memang jempolan.' };
+  }
+  if (gift.id === 'batik' && (relig >= 65 || /(tradisional|sopan|kolot|religius|guru|dosen|ayah|ibu|nenek|kakek|keraton)/.test(hay))) {
+    return { matched: true, extraBonus: 8, quote: 'Motif dan bahannya sopan banget, pas sekali buat acara pentingku!' };
+  }
+  if ((gift.id === 'buah' || gift.id === 'herbal') && (age >= 50 || /(sehat|olahraga|atlet|dokter|perawat|kakek|nenek|orang tua|ayah|ibu)/.test(hay))) {
+    return { matched: true, extraBonus: 7, quote: 'Perhatian kecil yang bikin badan terasa segar, terima kasih sudah peduli kesehatanku!' };
+  }
+  if (gift.id === 'gadget' && /(modern|gila kerja|gamer|tech|programmer|developer|engineer|pelajar|mahasiswa|konten)/.test(hay)) {
+    return { matched: true, extraBonus: 10, quote: 'Gila, ini spek impianku! Kerja dan hobiku bakal makin ngebut!' };
+  }
+  if (gift.id === 'wisata' && (npc.group === 'partner' || /(humoris|ceria|petualang|romantis|suportif)/.test(hay))) {
+    return { matched: true, extraBonus: 9, quote: 'Akhirnya bisa liburan bareng melepas penat! Ini kado paling berkesan!' };
+  }
+  if (['martabak', 'gorengan', 'hampers'].includes(gift.id) && /(ramah|humoris|santai|ceria|sahabat|teman)/.test(hay)) {
+    return { matched: true, extraBonus: 6, quote: 'Nah ini baru camilan juara! Cocok banget buat nemenin ngobrol santai!' };
+  }
+  return { matched: false, extraBonus: 0, quote: '' };
+}
+
 export function findAnyNpcById(state, npcId) {
   if (!state || !npcId) return null;
   return state.npcs?.find((n) => n && n.id === npcId)
@@ -665,16 +699,30 @@ export function performUniversalRelAction(state, npcId, actionType, payload = {}
       addLog(state, `Aku ${far ? 'mengirim' : 'memberi'} ${gift.name} kepada ${npcCall}. Dia langsung tersinggung!`, { tone: 'bad' });
       return { ok: false, msg: body, resultCard: npcCard(state, npc, `${npcCall} Tersinggung!`, body, { ribbonTone: 'red', ico: 'gift' }) };
     }
-    npc.closeness = clamp(npc.closeness + gift.bonus);
-    npc.trust = clamp((npc.trust ?? 60) + 4);
+    const smartMatch = evaluateSmartGiftMatch(npc, gift);
+    const totalBonus = gift.bonus + smartMatch.extraBonus;
+    npc.closeness = clamp(npc.closeness + totalBonus);
+    npc.trust = clamp((npc.trust ?? 60) + 4 + (smartMatch.matched ? 3 : 0));
     npc.memories = npc.memories || [];
-    npc.memories.unshift(`Menerima ${gift.name}${far ? ' (kado online)' : ''} (Umur ${state.char?.age ?? 0} th)`);
-    applyStatDelta(state, { kebahagiaan: 5, repKeluarga: isParent ? 4 : 0 });
+    npc.memories.unshift(`Menerima ${gift.name}${smartMatch.matched ? ' (kado favorit!)' : ''}${far ? ' (kado online)' : ''} (Umur ${state.char?.age ?? 0} th)`);
+    applyStatDelta(state, { kebahagiaan: smartMatch.matched ? 7 : 5, repKeluarga: isParent ? 4 : 0 });
     if (isParent) addHabitSignal(state, 'berbakti', 1);
     const shipTxt = far ? ` (termasuk ongkir ${loc?.crossCountry ? 'internasional' : 'domestik'} ${rp(shipCost)})` : '';
-    const body = `"Wah, makasih banyak ya!" ${npcCall} menerima ${gift.name} ${far ? 'kiriman online ' : ''}(${rp(cost)})${shipTxt} dengan penuh suka cita.`;
-    addLog(state, `Aku ${far ? 'mengirim kado online' : 'membelikan'} ${gift.name} (${rp(cost)})${shipTxt} untuk ${npcCall}. Dia menerimanya dengan gembira.`, { tone: 'good' });
-    return { ok: true, shippingCost: shipCost, cost, isOnlineDelivery: far, msg: body, resultCard: npcCard(state, npc, `${npcCall} Menyukai Hadiahmu`, body, { ribbonTone: 'mint', ico: 'gift' }) };
+    const reactionTxt = smartMatch.matched
+      ? `"${smartMatch.quote}" ${npcCall} sangat tersentuh karena ${gift.name} cocok banget dengan seleranya (+${totalBonus} Kedekatan)!`
+      : `"Wah, makasih banyak ya!" ${npcCall} menerima ${gift.name} ${far ? 'kiriman online ' : ''}(${rp(cost)})${shipTxt} dengan penuh suka cita.`;
+    addLog(state, `Aku ${far ? 'mengirim kado online' : 'membelikan'} ${gift.name} (${rp(cost)})${shipTxt} untuk ${npcCall}.${smartMatch.matched ? ` Kado tepat sasaran (+${smartMatch.extraBonus} bonus kecocokan)!` : ' Dia menerimanya dengan gembira.'}`, { tone: 'good' });
+    return {
+      ok: true,
+      shippingCost: shipCost,
+      cost,
+      isOnlineDelivery: far,
+      smartGiftMatch: smartMatch.matched,
+      smartGiftBonus: smartMatch.extraBonus,
+      closenessGain: totalBonus,
+      msg: reactionTxt,
+      resultCard: npcCard(state, npc, smartMatch.matched ? `${npcCall} Terkesan Banget!` : `${npcCall} Menyukai Hadiahmu`, reactionTxt, { ribbonTone: 'mint', ico: 'gift' })
+    };
   }
 
   if (actionType === 'spend_time') {
@@ -1260,8 +1308,12 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
       addLog(state, `Rayuanku ditolak mentah-mentah oleh ${npc.name} dan dilaporkan ke HRD (SP ${state.career.spKantor}/3)!`, { tone: 'bad' });
       return { ok: false, reportedHrd: true, msg: body, resultCard: npcCard(state, npc, `Dilaporkan HRD (SP ${state.career.spKantor})!`, body, { ribbonTone: 'red', ico: 'warn' }) };
     }
-    const minReq = isCoworker ? 55 : 45;
-    if ((npc.closeness ?? 0) >= minReq && (payload.forceAccept || rng.chance(isCoworker ? 0.68 : 0.72))) {
+    const fame = Number(state.char?.hidden?.ketenaran || 0);
+    const fameBonus = fame >= 85 ? 0.24 : fame >= 65 ? 0.18 : fame >= 45 ? 0.12 : 0;
+    const fameMinDrop = fame >= 65 ? 8 : fame >= 45 ? 5 : 0;
+    const minReq = Math.max(30, (isCoworker ? 55 : 45) - fameMinDrop);
+    const acceptChance = clamp(((isCoworker ? 0.68 : 0.72) + fameBonus) * 100, 10, 95) / 100;
+    if ((npc.closeness ?? 0) >= minReq && (payload.forceAccept || rng.chance(acceptChance))) {
       if (!state.npcs.some((n) => n.id === npc.id)) state.npcs.push(npc);
       npc.group = 'partner';
       npc.inRelasi = true;
@@ -1275,21 +1327,29 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
       npc.closeness = clamp((npc.closeness ?? 50) + 15);
       reconcileSharedNpcs(state);
       applyStatDelta(state, { kebahagiaan: 12 });
-      const body = isTeen
+      const fameNote = fameBonus > 0 ? ` Popularitasmu (${fame}) membuat ${npc.name} makin terkesan!` : '';
+      const body = (isTeen
         ? `"Aku juga nyaman banget ngobrol dan belajar bareng kamu. Ayo kita jadi pacar sekolah!" ${npc.name} tersenyum malu menerima ajakanmu.`
         : isCoworker
           ? `"Sebenarnya aku juga suka kerja bareng kamu. Ayo kita coba jalani bersama!" ${npc.name} menerima ajakan cinlokmu!`
-          : `"Sebenarnya aku juga sudah lama punya perasaan yang sama. Ayo kita jalani bersama." ${npc.name} menerima ajakanmu!`;
+          : `"Sebenarnya aku juga sudah lama punya perasaan yang sama. Ayo kita jalani bersama." ${npc.name} menerima ajakanmu!`) + fameNote;
       addLog(
         state,
-        isTeen
+        (isTeen
           ? `Aku dan ${npc.name} resmi jadi pacar sekolah! Serunya ngobrol santai, belajar bareng, dan nonton bioskop bersama.`
           : isCoworker
             ? `Cinta lokasi (Cinlok)! Aku dan ${npc.name} resmi berpacaran dan masuk ke Tab Relasi.`
-            : `Aku mengungkapkan perasaanku kepada ${npc.name} dan dia menerimaku! Kami resmi berpacaran.`,
+            : `Aku mengungkapkan perasaanku kepada ${npc.name} dan dia menerimaku! Kami resmi berpacaran.`) + fameNote,
         { tone: 'good' }
       );
-      return { ok: true, accepted: true, msg: body, resultCard: npcCard(state, npc, isTeen ? 'Jadi Pacar Sekolah!' : (isCoworker ? 'Cinlok Berhasil!' : 'Diterima!'), body, { ribbonTone: 'mint', ico: 'rel' }) };
+      return {
+        ok: true,
+        accepted: true,
+        fameBonusApplied: fameBonus > 0,
+        acceptChancePct: Math.round(acceptChance * 100),
+        msg: body,
+        resultCard: npcCard(state, npc, isTeen ? 'Jadi Pacar Sekolah!' : (isCoworker ? 'Cinlok Berhasil!' : 'Diterima!'), body, { ribbonTone: 'mint', ico: 'rel' })
+      };
     }
     npc.closeness = clamp((npc.closeness ?? 50) - 10);
     applyStatDelta(state, { kebahagiaan: -6 });
@@ -1299,7 +1359,14 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
         ? `"Maaf ya, aku lebih nyaman menjaga hubungan sebatas rekan kerja profesional." ${npc.name} menolak halus ajakanmu.`
         : `"Maaf ya, aku lebih nyaman kita berteman saja dulu." ${npc.name} menolak ajakan pacaranmu dengan halus.`;
     addLog(state, `Aku menyatakan perasaan ke ${npc.name}, tetapi dia ingin tetap berteman saja.`, { tone: 'warn' });
-    return { ok: false, accepted: false, msg: body, resultCard: npcCard(state, npc, `${npc.name} Menolak`, body, { ribbonTone: 'red', ico: 'rel' }) };
+    return {
+      ok: false,
+      accepted: false,
+      fameBonusApplied: fameBonus > 0,
+      acceptChancePct: Math.round(acceptChance * 100),
+      msg: body,
+      resultCard: npcCard(state, npc, `${npc.name} Menolak`, body, { ribbonTone: 'red', ico: 'rel' })
+    };
   }
 
   if (actionType === 'minta_restu') {
@@ -1419,10 +1486,17 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     let housingNote = '';
     if (state.char.livingWithParents) {
       const ownsHouse = (state.finance?.properties || []).some((p) => p && !p.isLand);
-      if (ownsHouse) {
+      const hasStableIncome = Boolean(
+        state.career?.jobId
+        || (state.career?.salary || 0) > 0
+        || (state.career?.businesses || []).some((b) => b && !b.closed && b.status !== 'bangkrut')
+      );
+      if (ownsHouse || hasStableIncome) {
         state.char.livingWithParents = false;
         state.char.livingChoicePrompted = true;
-        housingNote = ' Kami langsung pindah menempati rumah sendiri.';
+        housingNote = ownsHouse
+          ? ' Kami langsung pindah menempati rumah sendiri.'
+          : ' Karena sudah berpenghasilan tetap, kami memutuskan pindah mandiri dari rumah orang tua.';
       } else {
         housingNote = ' Sambil menabung rumah sendiri, kami ikut patungan belanja rumah tangga di rumah orang tua.';
       }

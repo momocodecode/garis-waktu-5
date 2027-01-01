@@ -4,6 +4,7 @@ import { clamp } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
 import { currentYear, applyStatDelta, getParents, isInPrison, getNpcCallName } from './rules.js?v=v45';
 import { ensureFinanceState, addIncome, spendMoney, getLiquidFunds, spendLiquidMoney, withdrawFromBank } from './finance-engine.js?v=v45';
+import { isCharacterAbroad } from './abroad-engine.js?v=v45';
 import { addHabitSignal } from './causal-engine.js?v=v45';
 import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
 
@@ -229,6 +230,9 @@ export function takeLoanProduct(state, productId) {
     return { ok: false, msg: 'Batas maksimal 3 pinjaman/cicilan aktif sudah tercapai.' };
   }
   const isPinjolProd = prod.kind === 'pinjol_legal' || prod.kind === 'pinjol_ilegal';
+  if (isPinjolProd && isCharacterAbroad(state)) {
+    return { ok: false, msg: 'Pengajuan pinjaman online (pinjol) domestik Indonesia tidak tersedia saat berada di luar negeri.' };
+  }
   if (isPinjolProd && fin.lastPinjolYear === year) {
     return { ok: false, msg: 'Batas maksimal 1 pinjaman online (pinjol) baru per tahun.' };
   }

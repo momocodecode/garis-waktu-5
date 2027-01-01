@@ -392,7 +392,24 @@ export const SHOP_STORES = [
       { id: 'sawah_produktif', name: 'Sawah Irigasi Produktif (2 Ha)', segment: 'lahan_produktif', price: 240000000, dp: 240000000, monthlyRent: 3200000, upkeep: 1800000, isProductiveLand: true, harvestLabel: 'Panen Padi', desc: 'Lahan sawah subur menghasilkan panen padi rutin setiap tahun.' },
       { id: 'kebun_sawit', name: 'Kebun Kelapa Sawit (5 Ha)', segment: 'lahan_produktif', price: 680000000, dp: 220000000, monthlyRent: 9500000, upkeep: 5400000, isProductiveLand: true, harvestLabel: 'Panen Sawit', desc: 'Perkebunan sawit produktif dengan arus kas hasil panen tahunan tinggi.' },
       { id: 'tambak_udang', name: 'Tambak Udang Vaname Modern', segment: 'lahan_produktif', price: 520000000, dp: 180000000, monthlyRent: 8200000, upkeep: 6200000, isProductiveLand: true, harvestLabel: 'Panen Udang', desc: 'Tambak udang intensif dengan margin ekspor tinggi saat kondisi terjaga.' },
-      { id: 'rumah_tua_angker', name: 'Rumah Tua Harga Miring (Angker)', segment: 'angker', price: 160000000, dp: 160000000, monthlyRent: 2600000, upkeep: 2200000, haunted: true, desc: 'Rumah kolonial luas dijual jauh di bawah harga pasar karena rumor angker. Bisa diruwat (nilai jual 2x lipat!) atau dipakai konten uji nyali TikTok/IG!' }
+      { id: 'rumah_tua_angker', name: 'Rumah Tua Harga Miring (Angker)', segment: 'angker', location: 'Kota Domisili', country: 'Indonesia', price: 160000000, dp: 160000000, monthlyRent: 2600000, upkeep: 2200000, haunted: true, desc: 'Rumah kolonial luas dijual jauh di bawah harga pasar karena rumor angker. Bisa diruwat (nilai jual 2x lipat!) atau dipakai konten uji nyali TikTok/IG!' }
+    ]
+  },
+  {
+    id: 'agen_properti_global',
+    group: 'properti',
+    name: 'Properti Lintas Kota & Luar Negeri',
+    sub: 'Investasi Bali, Bandung, Yogyakarta, Jakarta, Singapura, Tokyo & London',
+    ico: 'plane',
+    itemType: 'property',
+    items: [
+      { id: 'homestay_jogja', name: 'Homestay Estetik Prawirotaman', segment: 'komersial', location: 'Yogyakarta', country: 'Indonesia', price: 1150000000, dp: 260000000, monthlyRent: 10500000, upkeep: 9500000, desc: '📍 Yogyakarta · Favorit wisatawan & digital nomad sepanjang tahun.' },
+      { id: 'townhouse_bandung', name: 'Townhouse Sejuk Dago Utara', segment: 'hunian', location: 'Bandung', country: 'Indonesia', price: 1850000000, dp: 420000000, monthlyRent: 15500000, upkeep: 14000000, desc: '📍 Bandung · Hunian sejuk bernilai apresiasi stabil di kawasan premium.' },
+      { id: 'vila_canggu_bali', name: 'Vila Kolam Renang Canggu', segment: 'komersial', location: 'Bali', country: 'Indonesia', price: 3600000000, dp: 850000000, monthlyRent: 34000000, upkeep: 32000000, desc: '📍 Bali · Tingkat hunian turis tinggi dengan arus kas sewa kuat.' },
+      { id: 'apartemen_scbd_jakarta', name: 'Apartemen Eksekutif Jakarta Selatan', segment: 'komersial', location: 'Jakarta', country: 'Indonesia', price: 4200000000, dp: 950000000, monthlyRent: 36000000, upkeep: 34000000, desc: '📍 Jakarta · Apartemen pusat bisnis dengan penyewa ekspatriat & eksekutif.' },
+      { id: 'apt_tokyo_shibuya', name: 'Apartemen Investasi Shibuya Tokyo', segment: 'internasional', location: 'Tokyo, Jepang', country: 'Jepang', isInternational: true, price: 11800000000, dp: 3500000000, monthlyRent: 84000000, upkeep: 78000000, desc: '📍 Tokyo, Jepang · Aset investasi properti luar negeri dengan sewa yen stabil.' },
+      { id: 'kondo_singapura', name: 'Kondominium Orchard Singapura', segment: 'internasional', location: 'Singapura', country: 'Singapura', isInternational: true, price: 14500000000, dp: 4200000000, monthlyRent: 98000000, upkeep: 92000000, desc: '📍 Singapura · Kondominium prestisius pusat finansial Asia Tenggara.' },
+      { id: 'flat_london_zone2', name: 'Flat Modern Zone 2 London', segment: 'internasional', location: 'London, Inggris', country: 'Inggris', isInternational: true, price: 16200000000, dp: 4800000000, monthlyRent: 112000000, upkeep: 105000000, desc: '📍 London, Inggris · Properti investasi kelas global berpendapatan sewa tinggi.' }
     ]
   },
 

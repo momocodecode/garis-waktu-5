@@ -60,6 +60,7 @@ export const ACTIVITIES_32 = [
   { id: 'vacation', name: 'Liburan', cat: 'hiburan', ico: '✈️', minAge: 17, limit: 2 },
   { id: 'pets', name: 'Hewan Peliharaan', cat: 'hiburan', ico: '🐈', minAge: 6, limit: 1 },
   { id: 'race', name: 'Balap', cat: 'hiburan', ico: '🏍️', minAge: 15, limit: 2 },
+  { id: 'fishing', name: 'Mancing Galatama', cat: 'hiburan', ico: '🎣', minAge: 8, limit: 2 },
 
   { id: 'licences', name: 'Lisensi', cat: 'hukum', ico: '📄', minAge: 0, limit: 5 },
   { id: 'lawsuit', name: 'Gugatan Hukum', cat: 'hukum', ico: '⚖️', minAge: 18, limit: 1 },

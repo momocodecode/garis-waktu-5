@@ -758,6 +758,8 @@ export function completeFitnessSession(state, payload = {}, opts = {}) {
     state.char.traits.push('Bugar');
   }
   markActivityDone(state, 'exercise');
+  f.lastActiveYear = ctx.age;
+  f.sessionsThisYear = (Number(f.sessionsThisYear) || 0) + 1;
 
   // Hitung nilai capaian sesi & perbarui Rekor Pribadi (mencatat Umur, tanpa tahun kalender)
   const targetVal = computeExerciseTargetValue(state, ex, loadMeta.pct);
@@ -1461,6 +1463,8 @@ export function trainFitnessClub(state, opts = {}) {
   state.char.habits = state.char.habits || {};
   state.char.habits.olahraga = (Number(state.char.habits.olahraga) || 0) + 1;
   markActivityDone(state, 'exercise');
+  f.lastActiveYear = state.char?.age || 0;
+  f.sessionsThisYear = (Number(f.sessionsThisYear) || 0) + 1;
 
   const newRankMeta = getClubRankMeta(rec.skill);
   const rankUp = newRankMeta.rank > prevRank ? newRankMeta : null;
@@ -1635,6 +1639,8 @@ export function completeOutdoorSession(state, payload = {}, opts = {}) {
   state.char.habits = state.char.habits || {};
   state.char.habits.olahraga = (Number(state.char.habits.olahraga) || 0) + 1;
   markActivityDone(state, 'exercise');
+  f.lastActiveYear = state.char?.age || 0;
+  f.sessionsThisYear = (Number(f.sessionsThisYear) || 0) + 1;
 
   if (token) {
     f.completedSessionTokens.push(token);

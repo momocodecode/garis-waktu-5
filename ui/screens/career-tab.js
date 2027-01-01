@@ -14,11 +14,12 @@ import { getCountryRule, getVisaCategoryBadge } from '../../data/visa-rules-data
 import { eraCost, rp } from '../../data/eras.js?v=v45';
 import { currentYear } from '../../engine/rules.js?v=v45';
 import {
-  getCareerStatusLabel, initiateJobApplication, applyPartTimeJob, quitPartTimeJob,
+  getCareerStatusLabel, initiateJobApplication, getAvailablePartTimeJobs, applyPartTimeJob, quitPartTimeJob,
   initiatePromotion, workAction, takeCertification, enterH1bLottery,
   openBusiness, withdrawBusinessDividend, injectBusinessCapital, closeBusiness,
   ensureBusinessFields, openBusinessBranch, setBusinessStrategy, mergeIntoHoldingGroup, launchBusinessIpo,
-  evaluateJobAcademicEligibility
+  evaluateJobAcademicEligibility, getCareerTalentAndSkillBonus, getCertificationCareerBonus,
+  estimateJobInterviewPassChance
 } from '../../engine/career-assets-engine.js?v=v45';
 import {
   FREELANCE_ACADEMIC_RULES, BUSINESS_DEGREE_BONUSES, hasMajorInHistory, hasDegreeLevel, hasProfessionCredential
@@ -33,6 +34,79 @@ import { ensureWorkProgressionState } from '../../engine/work-events-engine.js?v
 function barColor(v, invert = false) {
   if (invert) return v >= 75 ? 'var(--stat-red)' : v >= 45 ? 'var(--stat-amber)' : 'var(--stat-green)';
   return v <= 20 ? 'var(--stat-red)' : v <= 45 ? 'var(--stat-amber)' : 'var(--stat-green)';
+}
+
+const CERT_IMPACT_HINTS = {
+  diklatpim: 'Boost +18% promosi & +6% seleksi jalur ASN',
+  seskoad: 'Boost +18% promosi & +6% seleksi TNI/Polri',
+  pkpa: 'Boost +14% seleksi/promosi & +18% tarif freelance hukum',
+  pilot_cpl: 'Boost +15% seleksi/promosi & +8% gaji awal aviasi',
+  skk_laut: 'Boost +15% seleksi/promosi & +8% gaji awal maritim',
+  cert_it_data: 'Boost +12% seleksi, +10% gaji awal & +18% freelance IT/desain'
+};
+
+function buildJobFitPillsHtml(state, job, acad, langCheck) {
+  const pills = [];
+  const badgeTone = acad.badgeTone === 'mint' ? 'mint' : acad.badgeTone === 'cyan' ? 'cyan' : acad.badgeTone === 'amber' ? 'amber' : 'red';
+  pills.push(`<span class="tag-pill ${badgeTone} job-fit-pill">${esc(acad.badgeLabel)}</span>`);
+
+  if (job.skckClean && !state.char.skckClean) {
+    pills.push(`<span class="tag-pill red job-fit-pill">SKCK Kotor</span>`);
+  }
+  if (langCheck && !langCheck.ok && langCheck.missingLabel) {
+    pills.push(`<span class="tag-pill red job-fit-pill">${esc(langCheck.missingLabel)}</span>`);
+  }
+
+  const ts = getCareerTalentAndSkillBonus(state, job);
+  if (ts.chanceBonusPct > 0) {
+    const label = ts.matchedLabels?.[0] ? `Cocok ${ts.matchedLabels[0]} +${ts.chanceBonusPct}%` : `Cocok Bakat +${ts.chanceBonusPct}%`;
+    pills.push(`<span class="tag-pill mint job-fit-pill">${esc(label)}</span>`);
+  } else if (ts.chanceBonusPct < 0) {
+    pills.push(`<span class="tag-pill amber job-fit-pill">Bakat ${ts.chanceBonusPct}%</span>`);
+  }
+
+  const cert = getCertificationCareerBonus(state, job);
+  const certBoostPct = Math.round(Math.max(cert.chanceBonus, cert.promoBonus) * 100);
+  if (certBoostPct > 0) {
+    pills.push(`<span class="tag-pill cyan job-fit-pill">Sertifikat +${certBoostPct}%</span>`);
+  }
+
+  if (acad.salaryMult > 1) {
+    pills.push(`<span class="tag-pill mint job-fit-pill">+${Math.round((acad.salaryMult - 1) * 100)}% Gelar</span>`);
+  }
+  return pills.join('');
+}
+
+function renderFullTimeJobRow(state, j, acad, { abroadNow, econ, year, blacklist }) {
+  const bl = blacklist?.includes(j.id);
+  const locked = bl || !acad.ok;
+  const basePay = j.isAbroadJob
+    ? eraCost(j.salary * (abroadNow ? (econ?.salaryMult || 2.0) : getAbroadEconomyProfile('DEFAULT').salaryMult), year)
+    : eraCost(j.salary, year);
+  const estPay = Math.round(basePay * (acad.salaryMult || 1));
+  const langCheck = j.isAbroadJob && abroadNow ? checkAbroadLanguageReq(state, j) : { ok: true, missingLabel: '' };
+  const metaParts = [
+    j.reqEdu || 'Umum',
+    j.isRemote ? 'Remote Global' : '',
+    j.lpdpExemptEligible ? 'Bebas LPDP' : ''
+  ].filter(Boolean).join(' · ');
+  const fitHtml = buildJobFitPillsHtml(state, j, acad, langCheck);
+
+  return `<button class="menu-row job-fit-row ${locked ? 'locked' : ''}" data-apply="${j.id}" ${bl ? 'disabled' : ''}>
+    <div class="menu-left" style="align-items:flex-start;">
+      <span class="menu-ico">${pxIcon('career', 16)}</span>
+      <div style="min-width:0;">
+        <div class="menu-label">${esc(j.title)}</div>
+        <div class="job-fit-meta">${esc(metaParts)}</div>
+        <div class="job-fit-pills">${fitHtml}</div>
+        ${!acad.ok && acad.reason ? `<div class="job-fit-warn">${esc(acad.reason)}</div>` : ''}
+      </div>
+    </div>
+    <div class="menu-right">
+      <span class="tag-pill">${bl ? 'Blacklist' : rp(estPay) + '/bln'}</span>
+      <span class="chev">${pxIcon('chev', 12)}</span>
+    </div>
+  </button>`;
 }
 
 export function renderCareerPanel(el, state, ctx) {
@@ -57,17 +131,44 @@ export function renderCareerPanel(el, state, ctx) {
   const abroadNow = isCharacterAbroad(state);
   const econ = abroadNow ? getAbroadEconomyProfile(state.char.country) : null;
   const prCheck = abroadNow ? canUpgradeToPermanentResident(state) : { ok: false, reason: '' };
-  if (abroadNow && ctx.jobSub === 'negara') ctx.jobSub = 'bursa';
 
-  if (ctx.jobSub === 'kantor') {
-    ctx.jobSub = c.jobId ? 'aktif' : 'bursa';
+  // Normalisasi legacy ctx.jobSub -> 4 tab utama (aktif | lowongan | ekstra | umkm)
+  const rawSub = ctx.jobSub;
+  if (rawSub === 'kantor') {
+    ctx.jobSub = c.jobId ? 'aktif' : 'lowongan';
+    if (!c.jobId) ctx.jobVacancyCat = 'swasta';
     ctx.workSub = 'lingkaran';
+  } else if (rawSub === 'bursa') {
+    ctx.jobSub = 'lowongan';
+    ctx.jobVacancyCat = 'swasta';
+  } else if (rawSub === 'negara') {
+    ctx.jobSub = 'lowongan';
+    ctx.jobVacancyCat = abroadNow ? 'swasta' : 'negara';
+  } else if (rawSub === 'sidejob' || rawSub === 'parttime') {
+    ctx.jobSub = 'ekstra';
+    ctx.jobExtraCat = 'sidejob';
+  } else if (rawSub === 'freelance') {
+    ctx.jobSub = 'ekstra';
+    ctx.jobExtraCat = 'freelance';
+  } else if (rawSub === 'diklat') {
+    ctx.jobSub = 'ekstra';
+    ctx.jobExtraCat = 'diklat';
+  } else if (!rawSub || !['aktif', 'lowongan', 'ekstra', 'umkm'].includes(rawSub)) {
+    ctx.jobSub = age < 18 ? 'ekstra' : (c.jobId ? 'aktif' : 'lowongan');
   }
-  if (!ctx.jobSub) {
-    ctx.jobSub = age < 18 ? 'sidejob' : (c.jobId ? 'aktif' : 'bursa');
+
+  if (age < 18) {
+    ctx.jobSub = 'ekstra';
+    if (!['sidejob', 'freelance'].includes(ctx.jobExtraCat)) ctx.jobExtraCat = 'sidejob';
+  } else {
+    if (!['swasta', 'negara', 'vokasi_ln'].includes(ctx.jobVacancyCat)) ctx.jobVacancyCat = 'swasta';
+    if (abroadNow && ctx.jobVacancyCat === 'negara') ctx.jobVacancyCat = 'swasta';
+    if (!['sidejob', 'freelance', 'diklat'].includes(ctx.jobExtraCat)) ctx.jobExtraCat = 'sidejob';
   }
-  if (ctx.jobSub === 'parttime') ctx.jobSub = 'sidejob';
-  if (age < 18 && !['sidejob', 'freelance'].includes(ctx.jobSub)) ctx.jobSub = 'sidejob';
+
+  const mainTab = ctx.jobSub;
+  const vacancyCat = ctx.jobVacancyCat || 'swasta';
+  const extraCat = ctx.jobExtraCat || 'sidejob';
   const sector = ctx.jobSector || 'semua';
 
   const visaObj = state.char.visa || {};
@@ -80,6 +181,7 @@ export function renderCareerPanel(el, state, ctx) {
   const h1bUsed = (state.quotas?.h1bLottery || 0) >= 1;
   const canExtendWhv = abroadNow && visaObj.category === 'whv' && !visaObj.whvExtended;
   const showJ1Banner = Boolean(visaObj.homeResidency2Y);
+  const showCompactTopSummary = !(mainTab === 'aktif' && c.jobId);
 
   el.innerHTML = `
     ${renderFocusHintStripHtml(state, 'pekerjaan')}
@@ -95,7 +197,7 @@ export function renderCareerPanel(el, state, ctx) {
       <div class="panel-card" style="border-color:var(--accent);">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
           <div>
-            <div style="font-weight:800;font-size:13px;">Domisili Global: ${state.char.country}${state.char.abroadCity && state.char.abroadCity !== state.char.country ? ` (${state.char.abroadCity})` : ''}</div>
+            <div style="font-weight:800;font-size:13px;">Domisili Global: ${esc(state.char.country)}${state.char.abroadCity && state.char.abroadCity !== state.char.country ? ` (${esc(state.char.abroadCity)})` : ''}</div>
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
               ${getAbroadVisaLabel(state.char.visaStatus, state.char.visaYearsLeft, visaObj)} · Kerja LN: <strong>${state.char.foreignWorkYears || 0} th</strong> · Pajak: <strong>${effectiveTaxPct === 0 ? '0% (Bebas Pajak)' : `${effectiveTaxPct}%`}</strong>
             </div>
@@ -103,10 +205,10 @@ export function renderCareerPanel(el, state, ctx) {
               Batas Part-Time: <strong>${visaObj.maxPartTimeHours || 20} jam/mgg</strong>
               ${visaObj.violationCount > 0 ? ` · <span style="color:var(--stat-red);">Pelanggaran: ${visaObj.violationCount}×</span>` : ''}
               ${visaObj.blockedAccountAmount > 0 ? ` · Blocked Account: <strong>${rp(visaObj.blockedAccountAmount)}</strong>` : ''}
-              ${visaObj.sponsorCompany ? ` · Sponsor: <strong>${visaObj.sponsorCompany}</strong>` : ''}
+              ${visaObj.sponsorCompany ? ` · Sponsor: <strong>${esc(visaObj.sponsorCompany)}</strong>` : ''}
             </div>
           </div>
-          <span class="tag-pill ${vBadge.tone === 'danger' ? 'red' : vBadge.tone === 'warn' ? 'amber' : vBadge.tone === 'good' ? 'mint' : 'cyan'}">${vBadge.label}</span>
+          <span class="tag-pill ${vBadge.tone === 'danger' ? 'red' : vBadge.tone === 'warn' ? 'amber' : vBadge.tone === 'good' ? 'mint' : 'cyan'}">${esc(vBadge.label)}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
           ${canTryH1b ? `
@@ -118,7 +220,7 @@ export function renderCareerPanel(el, state, ctx) {
             <button class="btn-primary" id="btn-extend-whv">Perpanjang WHV 462 (+1 th)</button>
           ` : ''}
           ${state.char.visaStatus !== 'pr' ? `
-            <button class="btn-sec" id="btn-upgrade-pr" ${prCheck.ok ? '' : 'disabled'} title="${prCheck.reason}">
+            <button class="btn-sec" id="btn-upgrade-pr" ${prCheck.ok ? '' : 'disabled'} title="${esc(prCheck.reason)}">
               ${!prAllowed ? 'PR Tidak Tersedia' : `Ajukan PR (${state.char.foreignWorkYears || 0}/${prMinYears} th)`}
             </button>
           ` : ''}
@@ -126,46 +228,46 @@ export function renderCareerPanel(el, state, ctx) {
         </div>
       </div>
     ` : ''}
-    <div class="panel-card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-        <div>
-          <div style="font-weight:800;font-size:14px;">${c.jobId ? c.title : (c.partTime ? c.partTime.title : getCareerStatusLabel(state))}</div>
-          <div style="font-size:11.5px;color:var(--text-muted);">
-            ${c.jobId
-              ? `${c.company || 'Instansi'} · ${c.years} th${c.isRemote ? ' · Remote Global' : ''}${c.golongan ? ` · Gol ${c.golongan}` : ''}${c.spKantor ? ` · SP ${c.spKantor}/3` : ''}`
-              : c.retired ? `Pensiun ${rp(c.pension)}/bln` : `Ijazah: ${state.edu.ijazahTertinggi} · ${state.char.skckClean ? 'SKCK Bersih' : 'SKCK Kotor'}`}
+    ${showCompactTopSummary ? `
+      <div class="panel-card career-mini-summary">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="min-width:0;">
+            <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.jobId ? c.title : (c.partTime ? c.partTime.title : getCareerStatusLabel(state)))}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:1px;">
+              ${c.jobId
+                ? `${esc(c.company || 'Instansi')} · ${c.years} th${c.isRemote ? ' · Remote' : ''}`
+                : c.retired ? `Pensiun ${rp(c.pension)}/bln` : `Ijazah: ${esc(state.edu.ijazahTertinggi)} · ${state.char.skckClean ? 'SKCK Bersih' : 'SKCK Kotor'}`}
+            </div>
           </div>
+          <span class="tag-pill ${c.jobId ? 'mint' : 'cyan'}" style="flex-shrink:0;">${c.jobId ? rp(c.salary) + '/bln' : getCareerStatusLabel(state)}</span>
         </div>
-        <span class="tag-pill ${c.jobId ? 'mint' : 'cyan'}">${c.jobId ? rp(c.salary) + '/bln' : getCareerStatusLabel(state)}</span>
       </div>
-      ${c.jobId ? `
-        <div class="kv-grid" style="margin-top:8px;">
-          <div class="kv-box">
-            <div class="kv-k">Capaian Kerja</div>
-            <div class="mini-bar"><div class="mini-fill" style="width:${c.capaian ?? c.performance}%;background:${barColor(c.capaian ?? c.performance)};"></div></div>
-          </div>
-          <div class="kv-box">
-            <div class="kv-k">Portofolio Industri · Stres</div>
-            <div class="kv-v">${c.industryReputation || 0} Poin · ${state.char.hidden.stres}%</div>
-          </div>
-        </div>
-      ` : ''}
-    </div>
+    ` : ''}
 
-    <div class="chip-row">
-      ${age >= 18 && c.jobId ? `<button class="chip-btn ${ctx.jobSub === 'aktif' ? 'active' : ''}" data-jsub="aktif">Pekerjaan Aktif</button>` : ''}
-      ${age >= 18 ? `<button class="chip-btn ${ctx.jobSub === 'bursa' ? 'active' : ''}" data-jsub="bursa">${abroadNow ? 'Bursa Kerja LN' : 'Bursa Kerja'}</button>` : ''}
-      ${age >= 18 && !abroadNow ? `<button class="chip-btn ${ctx.jobSub === 'negara' ? 'active' : ''}" data-jsub="negara">ASN TNI Politik</button>` : ''}
-      <button class="chip-btn ${ctx.jobSub === 'sidejob' ? 'active' : ''}" data-jsub="sidejob">Kerja Sampingan</button>
-      <button class="chip-btn ${ctx.jobSub === 'freelance' ? 'active' : ''}" data-jsub="freelance">Freelancer</button>
-      ${age >= 18 ? `<button class="chip-btn ${ctx.jobSub === 'diklat' ? 'active' : ''}" data-jsub="diklat">Pelatihan</button>` : ''}
-      ${age >= 18 ? `<button class="chip-btn ${ctx.jobSub === 'umkm' ? 'active' : ''}" data-jsub="umkm">Wirausaha</button>` : ''}
-    </div>
+    ${age >= 18 ? `
+      <div class="career-main-tabs" role="tablist" aria-label="Menu Pekerjaan">
+        <button type="button" class="career-main-btn ${mainTab === 'aktif' ? 'active' : ''}" data-jsub="aktif">
+          <span>Kerja Aktif</span>
+        </button>
+        <button type="button" class="career-main-btn ${mainTab === 'lowongan' ? 'active' : ''}" data-jsub="lowongan">
+          <span>Lowongan</span>
+        </button>
+        <button type="button" class="career-main-btn ${mainTab === 'ekstra' ? 'active' : ''}" data-jsub="ekstra">
+          <span>Sampingan &amp; Pelatihan</span>
+        </button>
+        <button type="button" class="career-main-btn ${mainTab === 'umkm' ? 'active' : ''}" data-jsub="umkm">
+          <span>Wirausaha</span>
+        </button>
+      </div>
+    ` : ''}
     <div id="career-body"></div>
   `;
 
   bindFocusHintLinks(el, ctx);
-  el.querySelectorAll('[data-jsub]').forEach((b) => b.addEventListener('click', () => { ctx.jobSub = b.dataset.jsub; ctx.refresh(); }));
+  el.querySelectorAll('[data-jsub]').forEach((b) => b.addEventListener('click', () => {
+    ctx.jobSub = b.dataset.jsub;
+    ctx.refresh();
+  }));
   el.querySelector('#btn-h1b-lottery')?.addEventListener('click', () => {
     ctx.confirmAction({
       category: 'LOTRE H-1B', ribbonTone: 'amber', ico: 'shield',
@@ -241,81 +343,194 @@ export function renderCareerPanel(el, state, ctx) {
       }
     });
   });
+
   const body = el.querySelector('#career-body');
 
-  if (ctx.jobSub === 'aktif' && c.jobId) {
-    renderWorkDashboard(body, state, ctx);
+  // ===== 1. KERJA AKTIF =====
+  if (mainTab === 'aktif') {
+    if (c.jobId) {
+      renderWorkDashboard(body, state, ctx);
+    } else {
+      body.innerHTML = `
+        <div class="panel-card career-invite-card">
+          <div class="career-invite-ico">${pxIcon('career', 28)}</div>
+          <div class="career-invite-title">${c.retired ? 'Masa Purna Tugas' : 'Belum Memiliki Pekerjaan Tetap'}</div>
+          <div class="career-invite-desc">
+            ${c.retired
+              ? `Kamu menikmati masa pensiun (${rp(c.pension)}/bln). Tetap bisa mengambil kerja sampingan atau membangun usaha sendiri!`
+              : 'Jelajahi bursa lowongan sesuai ijazah dan bakatmu, atau bangun usaha sendiri dari nol hingga IPO.'}
+          </div>
+          <div class="career-invite-actions">
+            <button type="button" class="btn-primary" id="btn-inv-lowongan">Cari Lowongan</button>
+            <button type="button" class="btn-sec" id="btn-inv-umkm">Buka Wirausaha</button>
+          </div>
+          <button type="button" class="btn-sec" id="btn-inv-ekstra" style="width:100%;margin-top:6px;">Lihat Sampingan &amp; Pelatihan</button>
+        </div>
+      `;
+      body.querySelector('#btn-inv-lowongan')?.addEventListener('click', () => {
+        ctx.jobSub = 'lowongan';
+        ctx.jobVacancyCat = 'swasta';
+        ctx.refresh();
+      });
+      body.querySelector('#btn-inv-umkm')?.addEventListener('click', () => {
+        ctx.jobSub = 'umkm';
+        ctx.refresh();
+      });
+      body.querySelector('#btn-inv-ekstra')?.addEventListener('click', () => {
+        ctx.jobSub = 'ekstra';
+        ctx.jobExtraCat = 'sidejob';
+        ctx.refresh();
+      });
+    }
+    return;
   }
 
-  else if (ctx.jobSub === 'bursa') {
-    const sectorTabs = abroadNow
-      ? ABROAD_SECTORS
-      : [...CAREER_SECTORS, { id: 'remote', label: 'Remote Global' }];
-    const validSectorIds = new Set(sectorTabs.map((s) => s.id));
-    const activeSector = validSectorIds.has(sector) ? sector : 'semua';
-    const jobSource = abroadNow
-      ? ABROAD_JOBS
-      : [...ADULT_JOBS, ...ABROAD_JOBS.filter((j) => j.isRemote)];
-    const matchOnly = Boolean(ctx.jobFilterMatch);
-    const enriched = jobSource
-      .filter((j) => activeSector === 'semua' || j.sector === activeSector)
-      .map((j) => ({ j, acad: evaluateJobAcademicEligibility(state, j) }));
-    const anyNeedsAdapt = enriched.some(({ acad }) => acad.needsAdaptation);
-    const filtered = matchOnly ? enriched.filter(({ acad }) => acad.ok) : enriched;
-    body.innerHTML = `
-      <div class="section-bar" style="margin-top:0;"><span class="section-title">${abroadNow ? `Lowongan Kerja di ${state.char.country}` : 'Bursa Lowongan Penuh Waktu'}</span></div>
-      <div class="chip-row">
-        <button class="chip-btn ${matchOnly ? 'active' : ''}" id="btn-job-match-filter">${matchOnly ? '✓ Sesuai Gelarku' : 'Sesuai Gelarku'}</button>
-        ${anyNeedsAdapt ? `<button class="chip-btn" id="btn-job-open-adapt">Penyetaraan / Adaptasi</button>` : ''}
+  // ===== 2. LOWONGAN (3 filter pill) =====
+  if (mainTab === 'lowongan') {
+    const pillsHtml = `
+      <div class="career-sub-pills" role="tablist" aria-label="Kategori Lowongan">
+        <button type="button" class="chip-btn ${vacancyCat === 'swasta' ? 'active' : ''}" data-vcat="swasta">Semua / Swasta</button>
+        ${!abroadNow ? `<button type="button" class="chip-btn ${vacancyCat === 'negara' ? 'active' : ''}" data-vcat="negara">ASN · TNI · Politik</button>` : ''}
+        <button type="button" class="chip-btn ${vacancyCat === 'vokasi_ln' ? 'active' : ''}" data-vcat="vokasi_ln">Vokasi &amp; Luar Negeri</button>
       </div>
-      <div class="chip-row">
-        ${sectorTabs.map((sc) => `<button class="chip-btn ${activeSector === sc.id ? 'active' : ''}" data-sec="${sc.id}">${sc.label}</button>`).join('')}
-      </div>
-      <div class="menu-list">
-        ${filtered.length ? filtered.map(({ j, acad }) => {
-          const bl = c.blacklist?.includes(j.id);
-          const locked = bl || !acad.ok;
-          const basePay = j.isAbroadJob
-            ? eraCost(j.salary * (abroadNow ? (econ?.salaryMult || 2.0) : getAbroadEconomyProfile('DEFAULT').salaryMult), year)
-            : eraCost(j.salary, year);
-          const estPay = Math.round(basePay * (acad.salaryMult || 1));
-          const langCheck = j.isAbroadJob && abroadNow ? checkAbroadLanguageReq(state, j) : { ok: true, missingLabel: '' };
-          const subTags = [
-            j.reqEdu || 'Umum',
-            j.isRemote ? 'Remote' : '',
-            j.lpdpExemptEligible ? 'Bebas LPDP' : '',
-            !langCheck.ok ? langCheck.missingLabel : ''
-          ].filter(Boolean).join(' · ');
-          const badgeTone = acad.badgeTone === 'mint' ? 'mint' : acad.badgeTone === 'cyan' ? 'cyan' : acad.badgeTone === 'amber' ? 'amber' : 'red';
-          return `<button class="menu-row ${locked ? 'locked' : ''}" data-apply="${j.id}" ${bl ? 'disabled' : ''}>
-            <div class="menu-left">
-              <span class="menu-ico">${pxIcon('career', 16)}</span>
-              <div>
-                <div class="menu-label">${j.title}</div>
-                <div style="font-size:11px;color:var(--text-muted);">${subTags}</div>
-                <div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-                  <span class="tag-pill ${badgeTone}" style="font-size:9.5px;padding:1px 6px;">${acad.badgeLabel}</span>
-                  ${acad.salaryMult > 1 ? `<span class="tag-pill mint" style="font-size:9.5px;padding:1px 6px;">+${Math.round((acad.salaryMult - 1) * 100)}% Gelar</span>` : ''}
-                </div>
-                ${!acad.ok && acad.reason ? `<div style="font-size:10.5px;color:var(--stat-amber);font-weight:700;margin-top:2px;">${acad.reason}</div>` : ''}
-              </div>
-            </div>
-            <div class="menu-right">
-              <span class="tag-pill">${bl ? 'Blacklist' : rp(estPay) + '/bln'}</span>
-              <span class="chev">${pxIcon('chev', 12)}</span>
-            </div>
-          </button>`;
-        }).join('') : `<div class="panel-card" style="text-align:center;font-size:12px;color:var(--text-muted);">Belum ada lowongan yang cocok dengan gelarmu pada sektor ini.</div>`}
-      </div>
-      ${!abroadNow && age >= 17 ? `
-        <div class="section-bar" style="margin-top:12px;"><span class="section-title">Jalur Vokasi & Kerja Luar Negeri</span></div>
+    `;
+
+    if (vacancyCat === 'swasta') {
+      const sectorTabs = abroadNow
+        ? ABROAD_SECTORS
+        : [...CAREER_SECTORS, { id: 'remote', label: 'Remote Global' }];
+      const validSectorIds = new Set(sectorTabs.map((s) => s.id));
+      const activeSector = validSectorIds.has(sector) ? sector : 'semua';
+      const jobSource = abroadNow
+        ? ABROAD_JOBS
+        : [...ADULT_JOBS, ...ABROAD_JOBS.filter((j) => j.isRemote)];
+      const matchOnly = Boolean(ctx.jobFilterMatch);
+      const enriched = jobSource
+        .filter((j) => activeSector === 'semua' || j.sector === activeSector)
+        .map((j) => ({ j, acad: evaluateJobAcademicEligibility(state, j) }));
+      const anyNeedsAdapt = enriched.some(({ acad }) => acad.needsAdaptation);
+      const filtered = matchOnly ? enriched.filter(({ acad }) => acad.ok) : enriched;
+
+      body.innerHTML = `
+        ${pillsHtml}
+        <div class="section-bar" style="margin-top:2px;"><span class="section-title">${abroadNow ? `Lowongan Kerja di ${esc(state.char.country)}` : 'Bursa Lowongan Penuh Waktu'}</span></div>
+        <div class="chip-row">
+          <button class="chip-btn ${matchOnly ? 'active' : ''}" id="btn-job-match-filter">${matchOnly ? '✓ Sesuai Gelarku' : 'Sesuai Gelarku'}</button>
+          ${anyNeedsAdapt ? `<button class="chip-btn" id="btn-job-open-adapt">Penyetaraan / Adaptasi</button>` : ''}
+        </div>
+        <div class="chip-row">
+          ${sectorTabs.map((sc) => `<button class="chip-btn ${activeSector === sc.id ? 'active' : ''}" data-sec="${sc.id}">${esc(sc.label)}</button>`).join('')}
+        </div>
         <div class="menu-list">
+          ${filtered.length
+            ? filtered.map(({ j, acad }) => renderFullTimeJobRow(state, j, acad, { abroadNow, econ, year, blacklist: c.blacklist })).join('')
+            : `<div class="panel-card" style="text-align:center;font-size:12px;color:var(--text-muted);">Belum ada lowongan yang cocok dengan gelarmu pada sektor ini.</div>`}
+        </div>
+      `;
+
+      body.querySelectorAll('[data-vcat]').forEach((b) => b.addEventListener('click', () => { ctx.jobVacancyCat = b.dataset.vcat; ctx.refresh(); }));
+      body.querySelector('#btn-job-match-filter')?.addEventListener('click', () => { ctx.jobFilterMatch = !ctx.jobFilterMatch; ctx.refresh(); });
+      body.querySelector('#btn-job-open-adapt')?.addEventListener('click', () => { ctx.openModal({ type: 'adaptation_hub' }); });
+      body.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => { ctx.jobSector = b.dataset.sec; ctx.refresh(); }));
+      body.querySelectorAll('[data-apply]').forEach((b) => b.addEventListener('click', () => {
+        const jb = jobSource.find((x) => x.id === b.dataset.apply);
+        if (!jb) return;
+        const acad = evaluateJobAcademicEligibility(state, jb);
+        if (!acad.ok && acad.needsAdaptation) {
+          ctx.openModal({ type: 'adaptation_hub' });
+          ctx.toast?.(acad.reason || 'Selesaikan penyetaraan/adaptasi terlebih dahulu.');
+          return;
+        }
+        const est = estimateJobInterviewPassChance(state, jb.id);
+        const bonusParts = [];
+        if (est.talentBonusPct > 0) bonusParts.push(`Bakat +${est.talentBonusPct}%`);
+        if (est.certBonusPct > 0) bonusParts.push(`Sertifikat +${est.certBonusPct}%`);
+        if (est.attireBonusPct > 0) bonusParts.push(`Penampilan +${est.attireBonusPct}%`);
+        const bonusNote = bonusParts.length ? ` · Bonus: ${bonusParts.join(', ')}` : '';
+        ctx.confirmAction({
+          category: abroadNow ? 'KARIER GLOBAL' : 'LOWONGAN KERJA', ico: 'career', title: jb.title,
+          prompt: `${jb.company} · Syarat: ${jb.reqEdu || 'Umum'}${jb.skckClean ? ' · SKCK Bersih' : ''}${jb.isRemote ? ' · Remote (tetap aktif saat pulang)' : ''}${jb.lpdpExemptEligible ? ' · Pengecualian LPDP' : ''} · Peluang lolos ~${est.pct}%${bonusNote}${!acad.ok && acad.reason ? ` · Catatan: ${acad.reason}` : ''}.`,
+          cost: 0, cta: 'Lamar & Wawancara',
+          onConfirm: () => initiateJobApplication(state, jb.id)
+        });
+      }));
+      return;
+    }
+
+    if (vacancyCat === 'negara' && !abroadNow) {
+      const matchOnly = Boolean(ctx.jobFilterMatch);
+      const stateEnriched = STATE_TRACKS.map((st) => ({ st, acad: evaluateJobAcademicEligibility(state, st) }));
+      const anyNeedsAdapt = stateEnriched.some(({ acad }) => acad.needsAdaptation);
+      const shown = matchOnly ? stateEnriched.filter(({ acad, st }) => acad.ok && !((st.minAge && age < st.minAge) || (st.maxAge && age > st.maxAge))) : stateEnriched;
+
+      body.innerHTML = `
+        ${pillsHtml}
+        <div class="section-bar" style="margin-top:2px;"><span class="section-title">Jalur Negara &amp; Publik</span></div>
+        <div class="chip-row">
+          <button class="chip-btn ${matchOnly ? 'active' : ''}" id="btn-state-match-filter">${matchOnly ? '✓ Sesuai Gelarku' : 'Sesuai Gelarku'}</button>
+          ${anyNeedsAdapt ? `<button class="chip-btn" id="btn-state-open-adapt">Penyetaraan / Adaptasi</button>` : ''}
+        </div>
+        <div class="menu-list">
+          ${shown.length ? shown.map(({ st, acad }) => {
+            const ageLock = (st.minAge && age < st.minAge) || (st.maxAge && age > st.maxAge);
+            const locked = ageLock || !acad.ok;
+            const fitHtml = buildJobFitPillsHtml(state, st, acad, null);
+            return `<button class="menu-row job-fit-row ${locked ? 'locked' : ''}" data-state-job="${st.id}" ${ageLock ? 'disabled' : ''}>
+              <div class="menu-left" style="align-items:flex-start;">
+                <span class="menu-ico">${pxIcon(st.isAsn ? 'bank' : st.isMil ? 'shield' : 'flag', 16)}</span>
+                <div style="min-width:0;">
+                  <div class="menu-label">${esc(st.title)}</div>
+                  <div class="job-fit-meta">${esc(st.reqEdu || 'SMA')}${st.minAtlet ? ` · Atletisme ≥${st.minAtlet}%` : ''}${st.modal ? ` · Modal ${rp(eraCost(st.modal, year))}` : ''}</div>
+                  <div class="job-fit-pills">${fitHtml}</div>
+                  ${!ageLock && !acad.ok && acad.reason ? `<div class="job-fit-warn">${esc(acad.reason)}</div>` : ''}
+                </div>
+              </div>
+              <div class="menu-right">
+                <span class="tag-pill">${ageLock ? `${st.minAge || 18}–${st.maxAge || 60} th` : rp(Math.round(eraCost(st.salary, year) * (acad.salaryMult || 1))) + '/bln'}</span>
+                <span class="chev">${pxIcon('chev', 12)}</span>
+              </div>
+            </button>`;
+          }).join('') : `<div class="panel-card" style="text-align:center;font-size:12px;color:var(--text-muted);">Belum ada formasi negara yang sesuai gelarmu saat ini.</div>`}
+        </div>`;
+
+      body.querySelectorAll('[data-vcat]').forEach((b) => b.addEventListener('click', () => { ctx.jobVacancyCat = b.dataset.vcat; ctx.refresh(); }));
+      body.querySelector('#btn-state-match-filter')?.addEventListener('click', () => { ctx.jobFilterMatch = !ctx.jobFilterMatch; ctx.refresh(); });
+      body.querySelector('#btn-state-open-adapt')?.addEventListener('click', () => { ctx.openModal({ type: 'adaptation_hub' }); });
+      body.querySelectorAll('[data-state-job]').forEach((b) => b.addEventListener('click', () => {
+        const st = STATE_TRACKS.find((x) => x.id === b.dataset.stateJob);
+        if (!st) return;
+        const acad = evaluateJobAcademicEligibility(state, st);
+        if (!acad.ok && acad.needsAdaptation) {
+          ctx.openModal({ type: 'adaptation_hub' });
+          ctx.toast?.(acad.reason || 'Selesaikan penyetaraan/adaptasi terlebih dahulu.');
+          return;
+        }
+        const est = estimateJobInterviewPassChance(state, st.id);
+        ctx.confirmAction({
+          category: 'JALUR NEGARA', ico: st.isAsn ? 'bank' : st.isMil ? 'shield' : 'flag', title: st.title,
+          prompt: `Syarat: ${st.reqEdu || 'SMA'} · SKCK Bersih${st.minAtlet ? ` · Atletisme ≥${st.minAtlet}%` : ''}${st.modal ? ` · Modal ${rp(eraCost(st.modal, year))}` : ''} · Peluang lolos ~${est.pct}%${!acad.ok && acad.reason ? ` · Catatan: ${acad.reason}` : ''}.`,
+          cost: 0, cta: 'Daftar Seleksi',
+          onConfirm: () => initiateJobApplication(state, st.id)
+        });
+      }));
+      return;
+    }
+
+    // Sub-filter: vokasi_ln
+    const remoteJobs = abroadNow ? ABROAD_JOBS : ABROAD_JOBS.filter((j) => j.isRemote);
+    const remoteEnriched = remoteJobs.map((j) => ({ j, acad: evaluateJobAcademicEligibility(state, j) }));
+
+    body.innerHTML = `
+      ${pillsHtml}
+      ${!abroadNow && age >= 17 ? `
+        <div class="section-bar" style="margin-top:2px;"><span class="section-title">Jalur Vokasi &amp; Kerja Luar Negeri</span></div>
+        <div class="menu-list" style="margin-bottom:10px;">
           <button class="menu-row" id="btn-career-ausbildung">
             <div class="menu-left">
               <span class="menu-ico">${pxIcon('school', 16)}</span>
               <div>
                 <div class="menu-label">Ausbildung Jerman (3 th, Digaji)</div>
-                <div style="font-size:11px;color:var(--text-muted);">Min. SMA/SMK · Jerman/Arab ≥35 · SKCK bersih</div>
+                <div class="job-fit-meta">Min. SMA/SMK · Jerman/Arab ≥35 · SKCK bersih</div>
               </div>
             </div>
             <span class="tag-pill">${rp(eraCost(32000000, year))}</span>
@@ -325,15 +540,20 @@ export function renderCareerPanel(el, state, ctx) {
               <span class="menu-ico">${pxIcon('career', 16)}</span>
               <div>
                 <div class="menu-label">WHV 462 Australia (1+1 th)</div>
-                <div style="font-size:11px;color:var(--text-muted);">Usia 18–30 · Inggris ≥35 · SKCK bersih</div>
+                <div class="job-fit-meta">Usia 18–30 · Inggris ≥35 · SKCK bersih</div>
               </div>
             </div>
             <span class="tag-pill">${rp(eraCost(42000000, year))}</span>
           </button>
         </div>
-      ` : ''}`;
-    body.querySelector('#btn-job-match-filter')?.addEventListener('click', () => { ctx.jobFilterMatch = !ctx.jobFilterMatch; ctx.refresh(); });
-    body.querySelector('#btn-job-open-adapt')?.addEventListener('click', () => { ctx.openModal({ type: 'adaptation_hub' }); });
+      ` : ''}
+      <div class="section-bar" style="margin-top:2px;"><span class="section-title">${abroadNow ? `Lowongan Lokal ${esc(state.char.country)}` : 'Peluang Kerja Remote Global'}</span></div>
+      <div class="menu-list">
+        ${remoteEnriched.map(({ j, acad }) => renderFullTimeJobRow(state, j, acad, { abroadNow, econ, year, blacklist: c.blacklist })).join('')}
+      </div>
+    `;
+
+    body.querySelectorAll('[data-vcat]').forEach((b) => b.addEventListener('click', () => { ctx.jobVacancyCat = b.dataset.vcat; ctx.refresh(); }));
     body.querySelector('#btn-career-ausbildung')?.addEventListener('click', () => {
       ctx.confirmAction({
         category: 'AUSBILDUNG JERMAN', ribbonTone: 'mint', ico: 'school',
@@ -352,9 +572,8 @@ export function renderCareerPanel(el, state, ctx) {
         onConfirm: () => startWhvAustralia(state)
       });
     });
-    body.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => { ctx.jobSector = b.dataset.sec; ctx.refresh(); }));
     body.querySelectorAll('[data-apply]').forEach((b) => b.addEventListener('click', () => {
-      const jb = jobSource.find((x) => x.id === b.dataset.apply);
+      const jb = remoteJobs.find((x) => x.id === b.dataset.apply);
       if (!jb) return;
       const acad = evaluateJobAcademicEligibility(state, jb);
       if (!acad.ok && acad.needsAdaptation) {
@@ -362,159 +581,141 @@ export function renderCareerPanel(el, state, ctx) {
         ctx.toast?.(acad.reason || 'Selesaikan penyetaraan/adaptasi terlebih dahulu.');
         return;
       }
+      const est = estimateJobInterviewPassChance(state, jb.id);
       ctx.confirmAction({
-        category: abroadNow ? 'KARIER GLOBAL' : 'LOWONGAN KERJA', ico: 'career', title: jb.title,
-        prompt: `${jb.company} · Syarat: ${jb.reqEdu || 'Umum'}${jb.skckClean ? ' · SKCK Bersih' : ''}${jb.isRemote ? ' · Remote (tetap aktif saat pulang)' : ''}${jb.lpdpExemptEligible ? ' · Pengecualian LPDP' : ''}${!acad.ok && acad.reason ? ` · Catatan: ${acad.reason}` : ''}.`,
+        category: 'KARIER GLOBAL', ico: 'career', title: jb.title,
+        prompt: `${jb.company} · Syarat: ${jb.reqEdu || 'Umum'}${jb.isRemote ? ' · Remote (tetap aktif saat pulang)' : ''} · Peluang lolos ~${est.pct}%${!acad.ok && acad.reason ? ` · Catatan: ${acad.reason}` : ''}.`,
         cost: 0, cta: 'Lamar & Wawancara',
         onConfirm: () => initiateJobApplication(state, jb.id)
       });
     }));
+    return;
   }
 
-  else if (ctx.jobSub === 'negara') {
-    const matchOnly = Boolean(ctx.jobFilterMatch);
-    const stateEnriched = STATE_TRACKS.map((st) => ({ st, acad: evaluateJobAcademicEligibility(state, st) }));
-    const anyNeedsAdapt = stateEnriched.some(({ acad }) => acad.needsAdaptation);
-    const shown = matchOnly ? stateEnriched.filter(({ acad, st }) => acad.ok && !((st.minAge && age < st.minAge) || (st.maxAge && age > st.maxAge))) : stateEnriched;
-    body.innerHTML = `
-      <div class="section-bar" style="margin-top:0;"><span class="section-title">Jalur Negara & Publik</span></div>
-      <div class="chip-row">
-        <button class="chip-btn ${matchOnly ? 'active' : ''}" id="btn-state-match-filter">${matchOnly ? '✓ Sesuai Gelarku' : 'Sesuai Gelarku'}</button>
-        ${anyNeedsAdapt ? `<button class="chip-btn" id="btn-state-open-adapt">Penyetaraan / Adaptasi</button>` : ''}
+  // ===== 3. SAMPINGAN & PELATIHAN (3 filter pill) =====
+  if (mainTab === 'ekstra') {
+    const extraPillsHtml = `
+      <div class="career-sub-pills" role="tablist" aria-label="Sampingan dan Pelatihan">
+        <button type="button" class="chip-btn ${extraCat === 'sidejob' ? 'active' : ''}" data-ecat="sidejob">Sampingan Bulanan</button>
+        <button type="button" class="chip-btn ${extraCat === 'freelance' ? 'active' : ''}" data-ecat="freelance">Freelancer</button>
+        ${age >= 18 ? `<button type="button" class="chip-btn ${extraCat === 'diklat' ? 'active' : ''}" data-ecat="diklat">Pelatihan &amp; Sertifikasi</button>` : ''}
       </div>
-      <div class="menu-list">
-        ${shown.length ? shown.map(({ st, acad }) => {
-          const ageLock = (st.minAge && age < st.minAge) || (st.maxAge && age > st.maxAge);
-          const locked = ageLock || !acad.ok;
-          const badgeTone = acad.badgeTone === 'mint' ? 'mint' : acad.badgeTone === 'cyan' ? 'cyan' : acad.badgeTone === 'amber' ? 'amber' : 'red';
-          return `<button class="menu-row ${locked ? 'locked' : ''}" data-state-job="${st.id}" ${ageLock ? 'disabled' : ''}>
-            <div class="menu-left">
-              <span class="menu-ico">${pxIcon(st.isAsn ? 'bank' : st.isMil ? 'shield' : 'flag', 16)}</span>
-              <div>
-                <div class="menu-label">${st.title}</div>
-                <div style="margin-top:3px;"><span class="tag-pill ${badgeTone}" style="font-size:9.5px;padding:1px 6px;">${acad.badgeLabel}</span></div>
-                ${!ageLock && !acad.ok && acad.reason ? `<div style="font-size:10.5px;color:var(--stat-amber);font-weight:700;margin-top:2px;">${acad.reason}</div>` : ''}
-              </div>
-            </div>
-            <div class="menu-right">
-              <span class="tag-pill">${ageLock ? `${st.minAge || 18}–${st.maxAge || 60} th` : rp(Math.round(eraCost(st.salary, year) * (acad.salaryMult || 1))) + '/bln'}</span>
-              <span class="chev">${pxIcon('chev', 12)}</span>
-            </div>
-          </button>`;
-        }).join('') : `<div class="panel-card" style="text-align:center;font-size:12px;color:var(--text-muted);">Belum ada formasi negara yang sesuai gelarmu saat ini.</div>`}
-      </div>`;
-    body.querySelector('#btn-state-match-filter')?.addEventListener('click', () => { ctx.jobFilterMatch = !ctx.jobFilterMatch; ctx.refresh(); });
-    body.querySelector('#btn-state-open-adapt')?.addEventListener('click', () => { ctx.openModal({ type: 'adaptation_hub' }); });
-    body.querySelectorAll('[data-state-job]').forEach((b) => b.addEventListener('click', () => {
-      const st = STATE_TRACKS.find((x) => x.id === b.dataset.stateJob);
-      if (!st) return;
-      const acad = evaluateJobAcademicEligibility(state, st);
-      if (!acad.ok && acad.needsAdaptation) {
-        ctx.openModal({ type: 'adaptation_hub' });
-        ctx.toast?.(acad.reason || 'Selesaikan penyetaraan/adaptasi terlebih dahulu.');
-        return;
-      }
-      ctx.confirmAction({
-        category: 'JALUR NEGARA', ico: st.isAsn ? 'bank' : st.isMil ? 'shield' : 'flag', title: st.title,
-        prompt: `Syarat: ${st.reqEdu || 'SMA'} · SKCK Bersih${st.minAtlet ? ` · Atletisme ≥${st.minAtlet}%` : ''}${st.modal ? ` · Modal ${rp(eraCost(st.modal, year))}` : ''}${!acad.ok && acad.reason ? ` · Catatan: ${acad.reason}` : ''}.`,
-        cost: 0, cta: 'Daftar Seleksi',
-        onConfirm: () => initiateJobApplication(state, st.id)
-      });
-    }));
-  }
+    `;
 
-  else if (ctx.jobSub === 'sidejob') {
-    body.innerHTML = `
-      <div class="panel-card" style="font-size:11.5px;color:var(--text-muted);">
-        Kerja sampingan dibayar <strong>bulanan</strong> dan otomatis mengisi slot jam di <strong>Jadwal Mingguan</strong> (pengalaman kerja ikut mendongkrak peluang diterima kerja tetap usia 18+).
-      </div>
-      ${c.partTime ? `
-        <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <div>
-            <strong>Aktif: ${c.partTime.title}</strong>
-            <div style="font-size:11.5px;color:var(--mint);">${rp(c.partTime.salary)}/bln · ${c.partTime.weeklyHours || (c.partTime.hours || 2) * 7} jam/minggu</div>
-          </div>
-          <button class="btn-danger" id="btn-quit-pt">Berhenti</button>
+    if (extraCat === 'sidejob') {
+      const ptJobs = getAvailablePartTimeJobs(state);
+      body.innerHTML = `
+        ${extraPillsHtml}
+        <div class="panel-card" style="font-size:11.5px;color:var(--text-muted);">
+          ${abroadNow
+            ? `Lowongan paruh waktu <strong>internasional di ${esc(state.char.country)}</strong> (upah disesuaikan biaya hidup lokal). Otomatis mengisi slot jam di <strong>Jadwal Mingguan</strong>.`
+            : `Kerja sampingan dibayar <strong>bulanan</strong> dan otomatis mengisi slot jam di <strong>Jadwal Mingguan</strong> (pengalaman kerja ikut mendongkrak peluang diterima kerja tetap usia 18+).`}
         </div>
-      ` : ''}
-      <div class="section-bar" style="margin-top:0;"><span class="section-title">Pilihan Kerja Sampingan Bulanan</span></div>
-      <div class="menu-list">
-        ${TEEN_JOBS.map((j) => {
-          const locked = age < j.minAge || (j.studentOnly && state.edu.statusAktif !== 'aktif_kuliah');
-          const wkHrs = j.weeklyHours || (j.hours || 2) * 7;
-          const active = c.partTime?.id === j.id;
-          return `<button class="menu-row ${locked ? 'locked' : ''}" data-pt="${j.id}" ${locked ? 'disabled' : ''}>
-            <div class="menu-left">
-              <span class="menu-ico">${pxIcon('coffee', 16)}</span>
-              <div>
-                <div class="menu-label">${j.title}</div>
-                <div style="font-size:11px;color:var(--text-muted);">${j.desc || `${wkHrs} jam/mgg rutin`}</div>
-              </div>
+        ${c.partTime ? `
+          <div class="panel-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>Aktif: ${esc(c.partTime.title)}</strong>
+              <div style="font-size:11.5px;color:var(--mint);">${rp(c.partTime.salary)}/bln · ${c.partTime.weeklyHours || (c.partTime.hours || 2) * 7} jam/minggu</div>
             </div>
-            <span class="tag-pill ${active ? 'mint' : ''}">${active ? 'Aktif' : locked ? (j.studentOnly ? 'Mahasiswa' : `${j.minAge}+ th`) : `${rp(eraCost(j.salary, year))}/bln · ${wkHrs}j/mgg`}</span>
-          </button>`;
-        }).join('')}
-      </div>`;
-    body.querySelector('#btn-quit-pt')?.addEventListener('click', () => {
-      ctx.confirmAction({ category: 'KERJA SAMPINGAN', ico: 'door', title: 'Berhenti Kerja Sampingan', prompt: 'Berhenti dari kerja sampingan bulanan sekarang?', cost: 0, cta: 'Berhenti', onConfirm: () => quitPartTimeJob(state) });
-    });
-    body.querySelectorAll('[data-pt]').forEach((b) => b.addEventListener('click', () => {
-      const jb = TEEN_JOBS.find((x) => x.id === b.dataset.pt);
-      const wkHrs = jb.weeklyHours || (jb.hours || 2) * 7;
-      ctx.confirmAction({ category: 'KERJA SAMPINGAN', ico: 'coffee', title: jb.title, prompt: `Ambil kerja sampingan bulanan ${jb.title}? Gaji ${rp(eraCost(jb.salary, year))}/bln dan otomatis mengisi ${wkHrs} jam/minggu di Jadwal Mingguan.`, cost: 0, cta: 'Mulai Kerja', onConfirm: () => applyPartTimeJob(state, jb.id) });
-    }));
-  }
+            <button class="btn-danger" id="btn-quit-pt">Berhenti</button>
+          </div>
+        ` : ''}
+        <div class="section-bar" style="margin-top:0;"><span class="section-title">${abroadNow ? 'Kerja Paruh Waktu Internasional' : 'Pilihan Kerja Sampingan Bulanan'}</span></div>
+        <div class="menu-list">
+          ${ptJobs.map((j) => {
+            const locked = age < j.minAge || (j.studentOnly && state.edu.statusAktif !== 'aktif_kuliah');
+            const wkHrs = j.weeklyHours || (j.hours || 2) * 7;
+            const active = c.partTime?.id === j.id;
+            return `<button class="menu-row ${locked ? 'locked' : ''}" data-pt="${j.id}" ${locked ? 'disabled' : ''}>
+              <div class="menu-left">
+                <span class="menu-ico">${pxIcon('coffee', 16)}</span>
+                <div>
+                  <div class="menu-label">${esc(j.title)}</div>
+                  <div class="job-fit-meta">${esc(j.desc || `${wkHrs} jam/mgg rutin`)}</div>
+                </div>
+              </div>
+              <span class="tag-pill ${active ? 'mint' : ''}">${active ? 'Aktif' : locked ? (j.studentOnly ? 'Mahasiswa' : `${j.minAge}+ th`) : `${rp(eraCost(j.salary, year))}/bln · ${wkHrs}j/mgg`}</span>
+            </button>`;
+          }).join('')}
+        </div>`;
+      body.querySelectorAll('[data-ecat]').forEach((b) => b.addEventListener('click', () => { ctx.jobExtraCat = b.dataset.ecat; ctx.refresh(); }));
+      body.querySelector('#btn-quit-pt')?.addEventListener('click', () => {
+        ctx.confirmAction({ category: 'KERJA SAMPINGAN', ico: 'door', title: 'Berhenti Kerja Sampingan', prompt: 'Berhenti dari kerja sampingan bulanan sekarang?', cost: 0, cta: 'Berhenti', onConfirm: () => quitPartTimeJob(state) });
+      });
+      body.querySelectorAll('[data-pt]').forEach((b) => b.addEventListener('click', () => {
+        const jb = ptJobs.find((x) => x.id === b.dataset.pt);
+        const wkHrs = jb.weeklyHours || (jb.hours || 2) * 7;
+        ctx.confirmAction({ category: 'KERJA SAMPINGAN', ico: 'coffee', title: jb.title, prompt: `Ambil kerja sampingan bulanan ${jb.title}? Gaji ${rp(eraCost(jb.salary, year))}/bln dan otomatis mengisi ${wkHrs} jam/minggu di Jadwal Mingguan.`, cost: 0, cta: 'Mulai Kerja', onConfirm: () => applyPartTimeJob(state, jb.id) });
+      }));
+      return;
+    }
 
-  else if (ctx.jobSub === 'freelance') {
-    body.innerHTML = `
-      <div class="panel-card" style="font-size:11.5px;color:var(--text-muted);">
-        Freelancer dibayar <strong>per jam / per order</strong> secara fleksibel dan <strong>tidak mengikat</strong> jam di Jadwal Mingguan (maks. 8 order/tahun, terpakai ${state.quotas.freelance || 0}/8).
-      </div>
-      <div class="section-bar" style="margin-top:0;"><span class="section-title">Order Freelancer Fleksibel</span></div>
-      <div class="menu-list">
-        ${FREELANCE_GIGS.map((g) => {
-          const locked = age < g.minAge;
-          const fRule = FREELANCE_ACADEMIC_RULES[g.id];
-          let tagText = 'Semua Jurusan';
-          let tagTone = 'cyan';
-          if (fRule) {
-            const hasMaj = hasMajorInHistory(state, fRule.majors || [], { allowLegacyUnspecified: false, minRank: 3.5 });
-            const hasProf = Boolean(fRule.altProf && hasProfessionCredential(state, fRule.altProf, { targetCountry: 'Indonesia' }).ok);
-            const hasCert = Boolean(fRule.altCert && c.certifications?.includes(fRule.altCert));
-            if (hasMaj || hasProf) {
-              tagText = 'Bonus +25% Gelar';
-              tagTone = 'mint';
-            } else if (hasCert) {
-              tagText = 'Cocok Sertifikasi';
-              tagTone = 'cyan';
-            } else {
-              tagText = `Wajib ${fRule.label}`;
-              tagTone = 'amber';
+    if (extraCat === 'freelance') {
+      body.innerHTML = `
+        ${extraPillsHtml}
+        <div class="panel-card" style="font-size:11.5px;color:var(--text-muted);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+            <strong style="color:var(--text-main);">Reputasi Freelance</strong>
+            <span class="tag-pill ${(c.freelanceReputation || 0) >= 40 ? 'mint' : 'cyan'}">${c.freelanceReputation || 0}/100</span>
+          </div>
+          Freelancer dibayar <strong>per jam / per order</strong> secara fleksibel dan <strong>tidak mengikat</strong> jam di Jadwal Mingguan (maks. 8 order/tahun, terpakai ${state.quotas.freelance || 0}/8). Reputasi tersinkronisasi dengan proyek di <strong>Laptop OS</strong>!
+        </div>
+        <div class="section-bar" style="margin-top:0;"><span class="section-title">Order Freelancer Fleksibel</span></div>
+        <div class="menu-list">
+          ${FREELANCE_GIGS.map((g) => {
+            const locked = age < g.minAge;
+            const fRule = FREELANCE_ACADEMIC_RULES[g.id];
+            const tsGig = getCareerTalentAndSkillBonus(state, g);
+            const certGig = getCertificationCareerBonus(state, g);
+            let tagText = 'Semua Jurusan';
+            let tagTone = 'cyan';
+            if (fRule) {
+              const hasMaj = hasMajorInHistory(state, fRule.majors || [], { allowLegacyUnspecified: false, minRank: 3.5 });
+              const hasProf = Boolean(fRule.altProf && hasProfessionCredential(state, fRule.altProf, { targetCountry: 'Indonesia' }).ok);
+              const hasCert = Boolean(fRule.altCert && c.certifications?.includes(fRule.altCert));
+              if (hasMaj || hasProf) {
+                tagText = 'Bonus +25% Gelar';
+                tagTone = 'mint';
+              } else if (hasCert) {
+                tagText = 'Cocok Sertifikasi';
+                tagTone = 'cyan';
+              } else {
+                tagText = `Wajib ${fRule.label}`;
+                tagTone = 'amber';
+              }
             }
-          }
-          return `<button class="menu-row ${locked ? 'locked' : ''}" data-fl-open="${g.id}" ${locked ? 'disabled' : ''}>
-            <div class="menu-left">
-              <span class="menu-ico">${iconFor(g.ico || 'wrench', 16)}</span>
-              <div>
-                <div class="menu-label">${g.title}</div>
-                <div style="margin-top:2px;"><span class="tag-pill ${tagTone}" style="font-size:9.5px;padding:1px 6px;">${tagText}</span></div>
+            const extraGigPct = Math.round(((tsGig.gigMult || 1) - 1) * 100);
+            const certGigPct = Math.round(((certGig.freelanceMult || 1) - 1) * 100);
+            return `<button class="menu-row job-fit-row ${locked ? 'locked' : ''}" data-fl-open="${g.id}" ${locked ? 'disabled' : ''}>
+              <div class="menu-left" style="align-items:flex-start;">
+                <span class="menu-ico">${iconFor(g.ico || 'wrench', 16)}</span>
+                <div style="min-width:0;">
+                  <div class="menu-label">${esc(g.title)}</div>
+                  <div class="job-fit-pills">
+                    <span class="tag-pill ${tagTone} job-fit-pill">${esc(tagText)}</span>
+                    ${extraGigPct > 0 ? `<span class="tag-pill mint job-fit-pill">Bakat +${extraGigPct}%</span>` : ''}
+                    ${certGigPct > 0 ? `<span class="tag-pill cyan job-fit-pill">Sertifikat +${certGigPct}%</span>` : ''}
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="menu-right">
-              <span class="tag-pill">${locked ? `${g.minAge}+ th` : `${rp(eraCost(g.basePay, year))}/${g.unit}`}</span>
-              <span class="chev">${pxIcon('chev', 12)}</span>
-            </div>
-          </button>`;
-        }).join('')}
-      </div>`;
-    body.querySelectorAll('[data-fl-open]').forEach((b) => b.addEventListener('click', () => {
-      ctx.openModal({ type: 'freelance_rate_modal', gigId: b.dataset.flOpen });
-    }));
-  }
+              <div class="menu-right">
+                <span class="tag-pill">${locked ? `${g.minAge}+ th` : `${rp(eraCost(g.basePay, year))}/${g.unit}`}</span>
+                <span class="chev">${pxIcon('chev', 12)}</span>
+              </div>
+            </button>`;
+          }).join('')}
+        </div>`;
+      body.querySelectorAll('[data-ecat]').forEach((b) => b.addEventListener('click', () => { ctx.jobExtraCat = b.dataset.ecat; ctx.refresh(); }));
+      body.querySelectorAll('[data-fl-open]').forEach((b) => b.addEventListener('click', () => {
+        ctx.openModal({ type: 'freelance_rate_modal', gigId: b.dataset.flOpen });
+      }));
+      return;
+    }
 
-  else if (ctx.jobSub === 'diklat') {
+    // Sub-filter: diklat
     body.innerHTML = `
-      <div class="section-bar" style="margin-top:0;"><span class="section-title">Pelatihan & Sertifikasi</span></div>
+      ${extraPillsHtml}
+      <div class="section-bar" style="margin-top:0;"><span class="section-title">Pelatihan &amp; Sertifikasi</span></div>
       <div class="menu-list">
         ${CERTIFICATIONS.map((ct) => {
           if (ct.movedToEducation) {
@@ -522,26 +723,29 @@ export function renderCareerPanel(el, state, ctx) {
               <div class="menu-left">
                 <span class="menu-ico">${pxIcon('grad', 16)}</span>
                 <div>
-                  <div class="menu-label">${ct.name}</div>
-                  <div style="font-size:10.5px;color:var(--accent);font-weight:700;">Buka Tab Sekolah → Lanjut Studi (${ct.targetGradTab || 'Profesi'})</div>
+                  <div class="menu-label">${esc(ct.name)}</div>
+                  <div style="font-size:10.5px;color:var(--accent);font-weight:700;">Buka Tab Sekolah → Lanjut Studi (${esc(ct.targetGradTab || 'Profesi')})</div>
                 </div>
               </div>
               <span class="tag-pill cyan">Studi</span>
             </button>`;
           }
           const owned = c.certifications?.includes(ct.id);
-          return `<button class="menu-row ${owned ? 'locked' : ''}" data-cert="${ct.id}" ${owned ? 'disabled' : ''}>
-            <div class="menu-left">
+          const impactHint = CERT_IMPACT_HINTS[ct.id] || '';
+          return `<button class="menu-row job-fit-row ${owned ? 'locked' : ''}" data-cert="${ct.id}" ${owned ? 'disabled' : ''}>
+            <div class="menu-left" style="align-items:flex-start;">
               <span class="menu-ico">${pxIcon('scroll', 16)}</span>
-              <div>
-                <div class="menu-label">${ct.name}</div>
-                ${ct.reqMajors?.length ? `<div style="font-size:10.5px;color:var(--text-muted);">Wajib S1 ${ct.reqMajors.join('/')}</div>` : ''}
+              <div style="min-width:0;">
+                <div class="menu-label">${esc(ct.name)}</div>
+                ${ct.reqMajors?.length ? `<div class="job-fit-meta">Wajib S1 ${esc(ct.reqMajors.join('/'))}</div>` : ''}
+                ${impactHint ? `<div class="skill-impact-hint">${esc(impactHint)}</div>` : ''}
               </div>
             </div>
             <span class="tag-pill ${owned ? 'mint' : ''}">${owned ? 'Dimiliki' : rp(eraCost(ct.cost, year))}</span>
           </button>`;
         }).join('')}
       </div>`;
+    body.querySelectorAll('[data-ecat]').forEach((b) => b.addEventListener('click', () => { ctx.jobExtraCat = b.dataset.ecat; ctx.refresh(); }));
     body.querySelectorAll('[data-cert-edu]').forEach((b) => b.addEventListener('click', () => {
       ctx.openModal({ type: 'grad_study_hub', _degree: b.dataset.certEdu || 'Profesi' });
     }));
@@ -554,9 +758,11 @@ export function renderCareerPanel(el, state, ctx) {
         onConfirm: (pay) => takeCertification(state, ct.id, pay)
       });
     }));
+    return;
   }
 
-  else if (ctx.jobSub === 'umkm') {
+  // ===== 4. WIRAUSAHA =====
+  if (mainTab === 'umkm') {
     const hasBizDeg = hasMajorInHistory(state, BUSINESS_DEGREE_BONUSES.majors, { minRank: 4 });
     const hasBizS2 = hasDegreeLevel(state, 'S2') && hasMajorInHistory(state, ['manajemen', 'ekonomi', 'akuntansi', 'agribisnis'], { minRank: 5 });
     const bizList = Array.isArray(c.businesses) ? c.businesses : [];
@@ -650,16 +856,25 @@ export function renderCareerPanel(el, state, ctx) {
       <div class="section-bar"><span class="section-title">Buka Usaha Baru</span></div>
       ${hasBizDeg ? `<div class="panel-card" style="font-size:11px;color:var(--mint);margin-bottom:8px;">Semua usaha terbuka untuk semua ijazah. Gelarmu memberi bonus efisiensi laba (${hasBizS2 ? '+10% S2' : '+8% S1 relevan'}) pada bidang yang cocok!</div>` : ''}
       <div class="menu-list">
-        ${BUSINESS_CATALOG.map((bz) => `<button class="menu-row" data-openbiz="${bz.id}">
+        ${BUSINESS_CATALOG.map((bz) => {
+          const isGlobalBiz = bz.id === 'cv_jasa' || bz.id === 'pt_besar';
+          const lockedAbroad = abroadNow && !isGlobalBiz;
+          const displayName = abroadNow && isGlobalBiz
+            ? (bz.id === 'pt_besar' ? 'Perusahaan Terbatas (PT Global)' : 'Agensi / CV Jasa (Internasional)')
+            : bz.name;
+          return `<button class="menu-row ${lockedAbroad ? 'locked' : ''}" data-openbiz="${bz.id}" ${lockedAbroad ? 'disabled' : ''}>
             <div class="menu-left">
               <span class="menu-ico">${pxIcon('shop', 16)}</span>
               <div>
-                <div class="menu-label">${bz.name}</div>
-                ${hasBizDeg ? `<div style="font-size:10px;color:var(--mint);font-weight:700;">Bonus Efisiensi Gelar</div>` : ''}
+                <div class="menu-label">${displayName}</div>
+                ${lockedAbroad
+                  ? `<div style="font-size:10px;color:var(--text-muted);">Hanya tersedia saat berdomisili di Indonesia</div>`
+                  : hasBizDeg ? `<div style="font-size:10px;color:var(--mint);font-weight:700;">Bonus Efisiensi Gelar</div>` : ''}
               </div>
             </div>
-            <span class="tag-pill">${rp(eraCost(bz.modal, year))}</span>
-          </button>`).join('')}
+            <span class="tag-pill">${lockedAbroad ? 'Domisili ID' : rp(eraCost(bz.modal, year))}</span>
+          </button>`;
+        }).join('')}
       </div>`;
 
     body.querySelector('#btn-merge-holding')?.addEventListener('click', () => {

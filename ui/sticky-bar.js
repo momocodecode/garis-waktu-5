@@ -3,6 +3,7 @@
 
 import { ageLabel, rp } from '../data/eras.js?v=v45';
 import { getFinanceSnapshot } from '../engine/finance-engine.js?v=v45';
+import { getPhonePendingBills } from '../engine/phone-engine.js?v=v45';
 import { getLifeStageInfo, renderPolaroidCard } from './polaroid-portrait.js?v=v45';
 import { esc } from './ui-config.js?v=v45';
 
@@ -140,3 +141,58 @@ export function enhanceModalWithStickyBar(root, state) {
     box.insertBefore(stickyNode, box.firstChild);
   }
 }
+
+export function getContextualQuickAction(state) {
+  if (!state?.char?.alive) return null;
+  const c = state.char;
+  const illnesses = Array.isArray(c.illnesses) ? c.illnesses : [];
+  if (illnesses.length > 0) {
+    const firstName = typeof illnesses[0] === 'string' ? illnesses[0] : (illnesses[0]?.name || 'Sakit');
+    return {
+      id: 'doctor',
+      label: 'Periksa Dokter',
+      hint: firstName,
+      ico: '🏥',
+      tone: 'danger',
+      modal: { type: 'activity_options', actId: 'doctor' }
+    };
+  }
+
+  const bills = typeof getPhonePendingBills === 'function' ? getPhonePendingBills(state) : [];
+  const autoDebt = Math.max(0, Math.round(state.finance?.autoDebt || 0));
+  const pbbArrears = (state.finance?.properties || []).reduce((sum, p) => sum + Math.max(0, Number(p?.pbbArrears || 0)), 0);
+  const totalBillAlerts = bills.length + (autoDebt > 0 ? 1 : 0) + (pbbArrears > 0 ? 1 : 0);
+  if (totalBillAlerts > 0 && !c.inPrison) {
+    return {
+      id: 'bills',
+      label: 'Bayar Tagihan',
+      hint: bills[0]?.label || (autoDebt > 0 ? `Utang ${rp(autoDebt)}` : 'Tunggakan PBB'),
+      ico: '🧾',
+      tone: 'warn',
+      modal: bills.length > 0 ? { type: 'phone_mbanking' } : { type: 'finance_detail' }
+    };
+  }
+
+  if ((c.age || 0) >= 5) {
+    const rel = String(c.religion || 'Islam');
+    const relMap = {
+      Islam: { label: 'Shalat & Doa', ico: '🕌' },
+      Kristen: { label: 'Ibadah & Doa', ico: '⛪' },
+      Katolik: { label: 'Misa & Doa', ico: '⛪' },
+      Hindu: { label: 'Sembahyang & Doa', ico: '🛕' },
+      Buddha: { label: 'Meditasi & Doa', ico: '☸️' },
+      Konghucu: { label: 'Sembahyang & Doa', ico: '🏮' }
+    };
+    const meta = relMap[rel] || { label: 'Ibadah / Doa', ico: '🙏' };
+    return {
+      id: 'pray',
+      label: meta.label,
+      hint: rel,
+      ico: meta.ico,
+      tone: 'calm',
+      modal: { type: 'activity_options', actId: 'pray' }
+    };
+  }
+  return null;
+}
+

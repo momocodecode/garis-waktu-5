@@ -24,7 +24,7 @@ import {
   isNpcInRelasi, canAskOutNpc, performRoleRelAction
 } from '../../engine/relationship-engine.js?v=v45';
 import { getYearsSinceContact } from '../../engine/systemic-logic.js?v=v45';
-import { getPartnerLocationStatus } from '../../engine/partner-engine.js?v=v45';
+import { getPartnerLocationStatus, getDistantRelativesForMudik } from '../../engine/partner-engine.js?v=v45';
 import { getHousingOptionsForSchool } from '../../engine/student-housing-engine.js?v=v45';
 import { getEffectiveTrackLabel } from '../../engine/admission-engine.js?v=v45';
 import { renderPostGradRoadmapHtml } from '../admission-form-modal.js?v=v45';
@@ -629,8 +629,25 @@ export function renderRelTab(el, state, ctx) {
   const livingCoreFamCount = (state.npcs || []).filter((n) => n && n.alive && !n.abandoned && coreFamGroups.has(n.group)).length;
   const familyGatherUsed = getQuotaCount(state.quotas?.act || {}, 'family_gather') >= 1;
   const inJail = isInPrison(state);
+  const distantTargets = getDistantRelativesForMudik(state);
+  const relQuery = String(ctx._relQuery || '').trim().toLowerCase();
+  const relCat = ctx._relCat || 'semua';
+
   el.innerHTML = `
     ${renderFocusHintStripHtml(state, 'relasi')}
+    <div class="rel-filter-bar">
+      <input type="search" class="rel-search-input" id="rel-search" placeholder="Cari kontak..." value="${esc(ctx._relQuery || '')}" aria-label="Cari kontak relasi" />
+      <select class="rel-cat-select" id="rel-cat-filter" aria-label="Filter kategori relasi">
+        <option value="semua"${relCat === 'semua' ? ' selected' : ''}>Semua Kategori</option>
+        <option value="partner"${relCat === 'partner' ? ' selected' : ''}>Pasangan</option>
+        <option value="children"${relCat === 'children' ? ' selected' : ''}>Anak</option>
+        <option value="family"${relCat === 'family' ? ' selected' : ''}>Keluarga</option>
+        <option value="friends"${relCat === 'friends' ? ' selected' : ''}>Sahabat &amp; Teman</option>
+        <option value="exes"${relCat === 'exes' ? ' selected' : ''}>Mantan &amp; Fling</option>
+        <option value="pets"${relCat === 'pets' ? ' selected' : ''}>Peliharaan</option>
+        <option value="late"${relCat === 'late' ? ' selected' : ''}>Mendiang</option>
+      </select>
+    </div>
     <div class="menu-list" style="margin-bottom:8px;">
       ${livingCoreFamCount > 0 ? `
         <button class="menu-row rel-qol-row ${familyGatherUsed || inJail ? 'locked' : ''}" id="rel-family-gather" ${familyGatherUsed || inJail ? 'disabled' : ''}>
@@ -642,6 +659,18 @@ export function renderRelTab(el, state, ctx) {
             </div>
           </div>
           <span class="tag-pill ${familyGatherUsed ? '' : 'mint'}">${inJail ? 'Di Lapas' : familyGatherUsed ? 'Sudah th ini' : '1×/th'}</span>
+        </button>
+      ` : ''}
+      ${!inJail && (distantTargets.length > 0 || state.char.age >= 17) ? `
+        <button class="menu-row" id="rel-mudik-btn">
+          <div class="menu-left">
+            <span class="menu-ico" style="font-size:15px;">🚆</span>
+            <div style="text-align:left;min-width:0;">
+              <div class="menu-label">Mudik / Kunjungi Kontak</div>
+              <div style="font-size:11px;color:var(--text-muted);">${distantTargets.length > 0 ? `${distantTargets.length} kontak beda kota / LDR` : 'Kunjungi orang tua atau pasangan jarak jauh'}</div>
+            </div>
+          </div>
+          <span class="tag-pill ${distantTargets.length > 0 ? 'amber' : ''}">${distantTargets.length > 0 ? `${distantTargets.length} LDR` : 'Info'}</span>
         </button>
       ` : ''}
       <button class="menu-row" id="rel-tree">
@@ -661,6 +690,7 @@ export function renderRelTab(el, state, ctx) {
         </button>
       ` : ''}
     </div>
+    <div id="rel-sections-mount">
     ${(() => {
       const bfCount = state.npcs.filter((n) => n.alive && n.isBestFriend).length;
       const enemyCount = state.npcs.filter((n) => n.alive && n.group === 'friends' && n.isEnemy).length;
@@ -668,6 +698,10 @@ export function renderRelTab(el, state, ctx) {
         'parents', 'step_parents', 'siblings', 'step_siblings',
         'grandparents', 'grandchildren', 'nieces', 'extended', 'in_laws'
       ]);
+      const matchQuery = (n) => {
+        if (!relQuery) return true;
+        return `${n.name || ''} ${n.nickname || ''} ${n.role || ''} ${n.classRole || ''} ${n.job || ''}`.toLowerCase().includes(relQuery);
+      };
       const renderNpcRow = (n) => {
         const gapYrs = n.alive && n.group !== 'pets' && n.group !== 'late' ? getYearsSinceContact(state, n) : 0;
         let extraTags = '';
@@ -701,26 +735,28 @@ export function renderRelTab(el, state, ctx) {
         </button>`;
       };
       const sections = [
-        { title: 'Pasangan', items: state.npcs.filter((n) => n.group === 'partner') },
-        { title: 'Anak', items: state.npcs.filter((n) => n.group === 'children' || n.group === 'step_children') },
+        { key: 'partner', title: 'Pasangan', items: state.npcs.filter((n) => n.group === 'partner' && matchQuery(n)) },
+        { key: 'children', title: 'Anak', items: state.npcs.filter((n) => (n.group === 'children' || n.group === 'step_children') && matchQuery(n)) },
         {
+          key: 'family',
           title: 'Keluarga',
           items: REL_GROUPS
             .filter((g) => familyKeys.has(g.key))
-            .flatMap((g) => state.npcs.filter((n) => n.group === g.key))
+            .flatMap((g) => state.npcs.filter((n) => n.group === g.key && matchQuery(n)))
         },
         {
+          key: 'friends',
           title: 'Sahabat & Teman',
           badge: `Sahabat ${bfCount}/2${enemyCount ? ` · ${enemyCount} Musuh` : ''}`,
           items: state.npcs
-            .filter((n) => n.group === 'friends' && n.inRelasi !== false)
+            .filter((n) => n.group === 'friends' && n.inRelasi !== false && matchQuery(n))
             .sort((a, b) => Number(Boolean(b.isBestFriend)) - Number(Boolean(a.isBestFriend)) || (b.closeness ?? 0) - (a.closeness ?? 0))
         },
-        { title: 'Mantan & Fling', items: state.npcs.filter((n) => n.group === 'exes') },
-        { title: 'Peliharaan', items: state.npcs.filter((n) => n.group === 'pets') },
-        { title: 'Mendiang', items: state.npcs.filter((n) => n.group === 'late') }
-      ];
-      return sections.map((sec) => {
+        { key: 'exes', title: 'Mantan & Fling', items: state.npcs.filter((n) => n.group === 'exes' && matchQuery(n)) },
+        { key: 'pets', title: 'Peliharaan', items: state.npcs.filter((n) => n.group === 'pets' && matchQuery(n)) },
+        { key: 'late', title: 'Mendiang', items: state.npcs.filter((n) => n.group === 'late' && matchQuery(n)) }
+      ].filter((sec) => relCat === 'semua' || sec.key === relCat);
+      const html = sections.map((sec) => {
         if (!sec.items.length) return '';
         return `
           <div class="section-bar">
@@ -729,10 +765,25 @@ export function renderRelTab(el, state, ctx) {
           </div>
           <div class="menu-list">${sec.items.map(renderNpcRow).join('')}</div>`;
       }).join('');
+      return html || `<div class="panel-card" style="font-size:12px;color:var(--text-muted);text-align:center;">Tidak ada kontak yang cocok dengan pencarianmu.</div>`;
     })()}
+    </div>
   `;
 
   bindFocusHintLinks(el, ctx);
+  el.querySelector('#rel-search')?.addEventListener('input', (e) => {
+    ctx._relQuery = e.target.value;
+    renderRelTab(el, state, ctx);
+    const inp = el.querySelector('#rel-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  });
+  el.querySelector('#rel-cat-filter')?.addEventListener('change', (e) => {
+    ctx._relCat = e.target.value;
+    renderRelTab(el, state, ctx);
+  });
+  el.querySelector('#rel-mudik-btn')?.addEventListener('click', () => {
+    ctx.openModal({ type: 'mudik_visit_modal' });
+  });
   el.querySelector('#rel-family-gather')?.addEventListener('click', () => {
     ctx.runAction(() => gatherAndGreetFamily(state));
   });
@@ -993,6 +1044,7 @@ export function renderActivitiesTab(el, state, ctx) {
       if (aid === 'crime') { ctx.openModal({ type: 'underworld_dashboard' }); return; }
       if (aid === 'royalty') { ctx.openModal({ type: 'keraton_dashboard' }); return; }
       if (aid === 'high_society') { ctx.openModal({ type: 'elite_dashboard' }); return; }
+      if (aid === 'fishing') { ctx.openModal({ type: 'fishing_minigame_modal' }); return; }
       ctx.openModal({ type: 'activity_options', actId: aid });
     });
   });

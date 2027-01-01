@@ -422,7 +422,9 @@ test('7. All 6 career sub-tabs, overqualified penalty, S3 rumpun check, and abro
   const flRes = runFreelanceGig(sAk, 'fl_pajak_akuntansi', 0.8);
   assert.equal(flRes.ok, true);
   const expectedPay = eraCost(Math.round(fl.basePay * 0.8 * 1.25), currentYear(sAk)) * (fl.defaultHours || 3);
-  assert.equal(sAk.finance.cash - cashBefore, expectedPay);
+  const actualPay = sAk.finance.cash - cashBefore;
+  assert.ok(actualPay >= expectedPay, `actual freelance pay (${actualPay}) should be >= base linear +25% (${expectedPay})`);
+  assert.ok(actualPay <= Math.round(expectedPay * 1.35), `actual freelance pay (${actualPay}) should stay within expected talent/skill/cert cap`);
 
   // Business catalog open for SMA & saves bizType
   const sSma = makeChar({ age: 20, cash: 500_000_000 });

@@ -1,4 +1,5 @@
 import { CITIES, STRATA, RELIGIONS, BALI_CASTES, getCity, getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
+import { ADULT_JOBS } from '../data/career-assets-data.js?v=v45';
 import {
   pickRandomName, pickGivenName, pickNameProfile, getNameNickname, NPC_TRAITS, PARENTING_STYLES, PARENT_JOBS,
   SKIN_TONES, HAIR_COLORS, HAIR_STYLES
@@ -1307,7 +1308,10 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
   const prevFin = prevState.finance || {};
   const prevInv = prevFin.investments || {};
   const prevMarketStocks = prevFin.market?.stocks || {};
+  const prevMarketCrypto = prevFin.market?.crypto || {};
   const hasMarketStockHoldings = Object.values(prevMarketStocks).some((st) => (st?.ownedShares || 0) > 0);
+  const hasMarketCryptoHoldings = Object.values(prevMarketCrypto).some((cr) => (cr?.ownedUnits || 0) > 0);
+  const prevLegacyCryptoVal = hasMarketCryptoHoldings ? 0 : Math.max(0, Number(prevInv.kripto) || 0);
   const prevLiquidGross = Math.max(0, Number(prevFin.cash) || 0)
     + Math.max(0, Number(prevFin.bankAccount?.balance) || 0)
     + Math.max(0, Number(prevInv.deposito) || 0)
@@ -1342,9 +1346,11 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
   const inheritedGold = shareRatio > 0 ? Math.round(prevGold * shareRatio * 100) / 100 : 0;
   const inheritedBusinesses = sliceAssets(prevBusinesses);
 
-  // Wariskan portofolio saham IDX & saham perusahaan IPO milik orang tua sesuai shareRatio
+  // Wariskan portofolio saham IDX & kripto milik orang tua secara terpisah sesuai shareRatio
   let inheritedStockVal = 0;
-  if (hasMarketStockHoldings && shareRatio > 0) {
+  let inheritedCryptoVal = 0;
+  next.finance.investments = next.finance.investments || { deposito: 0, reksadana: 0, saham: 0, sbn: 0, kripto: 0 };
+  if ((hasMarketStockHoldings || hasMarketCryptoHoldings || prevLegacyCryptoVal > 0) && shareRatio > 0) {
     const inheritedStocks = {};
     for (const [code, st] of Object.entries(prevMarketStocks)) {
       if (!st) continue;
@@ -1356,13 +1362,34 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
         inheritedStockVal += Math.round(cloned.ownedShares * (cloned.price || 0));
       }
     }
+
+    const inheritedCrypto = {};
+    for (const [code, cr] of Object.entries(prevMarketCrypto)) {
+      if (!cr) continue;
+      const cloned = cloneObj(cr);
+      const units = Number(cloned.ownedUnits || 0);
+      cloned.ownedUnits = units > 0 ? Math.round(units * shareRatio * 1000000) / 1000000 : 0;
+      inheritedCrypto[code] = cloned;
+      if (cloned.ownedUnits > 0) {
+        inheritedCryptoVal += Math.round(cloned.ownedUnits * (cloned.price || 0));
+      }
+    }
+    if (!hasMarketCryptoHoldings && prevLegacyCryptoVal > 0) {
+      inheritedCryptoVal = Math.round(prevLegacyCryptoVal * shareRatio);
+    }
+
+    const baseMarket = prevFin.market ? cloneObj(prevFin.market) : {};
     next.finance.market = {
-      ...(cloneObj(prevFin.market) || {}),
-      stocks: inheritedStocks,
+      ...baseMarket,
+      stocks: Object.keys(inheritedStocks).length ? inheritedStocks : (baseMarket.stocks || {}),
+      crypto: Object.keys(inheritedCrypto).length ? inheritedCrypto : (baseMarket.crypto || {}),
       legacySahamMigrated: true
     };
-    next.finance.investments = next.finance.investments || { deposito: 0, reksadana: 0, saham: 0, sbn: 0, kripto: 0 };
     next.finance.investments.saham = inheritedStockVal;
+    next.finance.investments.kripto = inheritedCryptoVal;
+  } else {
+    next.finance.investments.saham = 0;
+    next.finance.investments.kripto = 0;
   }
 
   next.finance.cash = cashShare;
@@ -1370,6 +1397,20 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
   next.finance.vehicles = inheritedVehicles;
   next.finance.goldGrams = inheritedGold;
   next.career.businesses = inheritedBusinesses;
+
+  // Auto-buka rekening bank reguler aktif jika ahli waris sudah dewasa (>= 18) dan menerima warisan likuid/investasi/emas
+  if (heirAge >= 18 && (cashShare > 0 || inheritedStockVal > 0 || inheritedCryptoVal > 0 || inheritedGold > 0)) {
+    next.finance.bankAccount = {
+      opened: true,
+      type: 'reguler',
+      bankName: 'Bank Nusantara',
+      balance: 0,
+      openedYear: prevDeathYear,
+      dormant: false,
+      dormantYears: 0,
+      lastActiveYear: prevDeathYear
+    };
+  }
 
   next.finance.ledger = {
     [String(prevDeathYear)]: {
@@ -1399,6 +1440,7 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
     cashShare,
     goldGrams: inheritedGold,
     stockValue: inheritedStockVal,
+    cryptoValue: inheritedCryptoVal,
     propertyCount: inheritedProps.length,
     vehicleCount: inheritedVehicles.length,
     businessCount: inheritedBusinesses.length
@@ -1424,13 +1466,75 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
     next.char.livingChoicePrompted = true;
     next.char.livingWithParents = Boolean(hasLivingParent && heirAge < 22 && inheritedProps.length === 0);
     next.char.kkStatus = next.char.livingWithParents ? 'tercatat' : 'mandiri';
-    next.edu.ijazahTertinggi = 'SMA';
-    next.edu.ijazahList = ['SD', 'SMP', 'SMA'];
-    next.edu.statusAktif = 'lulus_sma';
-    next.edu.jenjangAktif = 'Lulus SMA';
-    next.edu.kelasAtauSemester = 12;
-    next.edu.nilaiRapor = 80;
-    next.edu.institusi = { id: `legacy_sma_${heirCityId}`, name: `SMA Negeri 1 ${city.name}`, level: 'SMA', type: 'negeri', cityId: heirCityId };
+
+    const heirJobRaw = String(heirNpc.job || '').trim();
+    const isAdultJob = heirAge >= 22
+      && heirJobRaw.length > 0
+      && !/^(belum|balita|bayi|pelajar|mahasiswa|pengangguran|warga|tidak bekerja|belum bekerja|mahasiswa atau pekerja)/i.test(heirJobRaw);
+    const isGraduateJob = isAdultJob
+      && /(dokter|insinyur|arsitek|pengacara|advokat|akuntan|apoteker|dosen|guru|programmer|developer|engineer|analis|manajer|direktur|pns|asn|konsultan|psikolog|perawat|bidan|ekonom|hakim|jaksa|spesialis|auditor|notaris|peneliti|ilmuwan|bumn|bankir)/i.test(heirJobRaw);
+
+    if (isGraduateJob) {
+      next.edu.ijazahTertinggi = 'S1';
+      next.edu.ijazahList = ['SD', 'SMP', 'SMA', 'S1'];
+      next.edu.statusAktif = 'lulus_kuliah';
+      next.edu.jenjangAktif = 'Lulus S1';
+      next.edu.degreeLevel = 'S1';
+      next.edu.kelasAtauSemester = 8;
+      next.edu.nilaiRapor = 84;
+      next.edu.ipk = 3.35;
+      next.edu.institusi = { id: `legacy_univ_${heirCityId}`, name: `Universitas Negeri ${city.name}`, level: 'S1', type: 'negeri', cityId: heirCityId };
+    } else {
+      next.edu.ijazahTertinggi = 'SMA';
+      next.edu.ijazahList = ['SD', 'SMP', 'SMA'];
+      next.edu.statusAktif = 'lulus_sma';
+      next.edu.jenjangAktif = 'Lulus SMA';
+      next.edu.kelasAtauSemester = 12;
+      next.edu.nilaiRapor = 80;
+      next.edu.institusi = { id: `legacy_sma_${heirCityId}`, name: `SMA Negeri 1 ${city.name}`, level: 'SMA', type: 'negeri', cityId: heirCityId };
+    }
+
+    if (isAdultJob) {
+      const lowJob = heirJobRaw.toLowerCase();
+      const matchedJob = ADULT_JOBS.find((j) =>
+        j.title.toLowerCase() === lowJob
+        || (Array.isArray(j.ladder) && j.ladder.some((l) => l.toLowerCase() === lowJob))
+        || lowJob.includes(j.title.toLowerCase())
+      ) || ADULT_JOBS.find((j) => {
+        if (/dokter|perawat|bidan|apoteker/i.test(heirJobRaw)) return j.sector === 'medis';
+        if (/guru|dosen/i.test(heirJobRaw)) return j.sector === 'pendidikan';
+        if (/pengacara|advokat|hakim|jaksa|notaris/i.test(heirJobRaw)) return j.sector === 'hukum';
+        if (/pns|asn/i.test(heirJobRaw)) return j.sector === 'publik';
+        if (/programmer|developer|engineer|software/i.test(heirJobRaw)) return j.id === 'swe';
+        if (/bank|akuntan|analis|ekonom/i.test(heirJobRaw)) return j.sector === 'bank';
+        return false;
+      }) || ADULT_JOBS.find((j) => j.id === 'admin_swasta') || ADULT_JOBS[0];
+
+      const tenureYears = Math.max(1, Math.min(10, heirAge - 21));
+      const baseSalary = Number(heirNpc.monthlySalary) > 0
+        ? Math.round(Number(heirNpc.monthlySalary))
+        : eraCost(matchedJob?.salary || 5500000, prevDeathYear);
+      next.career.jobId = matchedJob?.id || 'admin_swasta';
+      next.career.title = heirJobRaw;
+      next.career.company = matchedJob?.company || `Perusahaan ${city.name}`;
+      next.career.sector = matchedJob?.sector || 'korporat';
+      next.career.ladder = Array.isArray(matchedJob?.ladder) ? [...matchedJob.ladder] : [heirJobRaw];
+      next.career.promoRules = Array.isArray(matchedJob?.promoRules) ? [...matchedJob.promoRules] : [];
+      next.career.quizCat = matchedJob?.quizCat || 'korporat';
+      next.career.salary = baseSalary;
+      next.career.years = tenureYears;
+      next.career.yearsInLevel = Math.min(2, tenureYears);
+      next.career.postS1WorkYears = isGraduateJob ? Math.max(1, heirAge - 22) : 0;
+      next.career.performance = 70;
+      next.career.history = [{
+        jobId: next.career.jobId,
+        title: heirJobRaw,
+        company: next.career.company,
+        startYear: prevDeathYear - tenureYears,
+        endYear: null,
+        note: 'Karier awal generasi penerus'
+      }];
+    }
     next.stage = { bg: 'rumah_pagi', anim: 'idle', partnerId: null, caption: 'Babak Dewasa', collapsed: false };
   } else if (heirAge >= 15) {
     next.char.licenses.ktp = heirAge >= 17;
@@ -1496,6 +1600,8 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
   } else {
     const assetParts = [];
     if (cashShare > 0) assetParts.push(`dana tunai ${rp(cashShare)}`);
+    if (inheritedStockVal > 0) assetParts.push(`portofolio saham ${rp(inheritedStockVal)}`);
+    if (inheritedCryptoVal > 0) assetParts.push(`aset kripto ${rp(inheritedCryptoVal)}`);
     if (inheritedProps.length > 0) assetParts.push(`${inheritedProps.length} properti (${inheritedProps.map((p) => p.name).join(', ')})`);
     if (inheritedVehicles.length > 0) assetParts.push(`${inheritedVehicles.length} kendaraan (${inheritedVehicles.map((v) => v.name).join(', ')})`);
     if (inheritedGold > 0) assetParts.push(`${inheritedGold} gram emas`);
@@ -1513,6 +1619,64 @@ export function createLegacyChildState(prevState, heirNpc, inheritedNet = 0) {
         { tone: 'normal' }
       );
     }
+  }
+
+  // Warisan nama baik (Elite/Pejabat bersih) atau stigma/koneksi gelap (Dunia Bawah/SKCK kotor)
+  const hadCleanElite = (Number(prevState.elite?.connections || 0) >= 45)
+    || (Boolean(prevState.career?.isPolitik) && prevChar.skckClean !== false && Number(prevState.politics?.ottRisk || 0) < 50 && Number(prevState.politics?.electability || 0) >= 65);
+  const hadDarkStigma = prevChar.skckClean === false
+    || Number(prevState.underworld?.rankIdx || 0) >= 2
+    || Number(prevState.underworld?.darkRep || 0) >= 50;
+
+  if (hadCleanElite) {
+    const inheritedConn = clamp(Math.round(Math.max(20, Number(prevState.elite?.connections || 0) * 0.45)), 20, 45);
+    const inheritedInf = clamp(Math.round(Math.max(18, Number(prevState.elite?.socialInfluence || 0) * 0.4)), 18, 40);
+    next.elite = {
+      connections: inheritedConn,
+      vipEvents: 0,
+      totalPhilanthropy: 0,
+      socialInfluence: inheritedInf,
+      actsThisYear: 0,
+      eliteContactCount: 0
+    };
+    next.meta = { ...(next.meta || {}), legacyConnection: 'elite_bersih' };
+    next.char.stats.repKeluarga = clamp((next.char.stats.repKeluarga ?? 60) + 12, 0, 100);
+    next.char.stats.repKampung = clamp((next.char.stats.repKampung ?? 60) + 10, 0, 100);
+    addLog(
+      next,
+      `Warisan nama bersih ${prevChar.name} membuka banyak pintu! Relasi kalangan elite & pejabat tetap menyambutku hangat (Koneksi Elite awal ${inheritedConn}%, Pengaruh Sosial ${inheritedInf}%).`,
+      { tone: 'good' }
+    );
+  }
+
+  if (hadDarkStigma) {
+    const seedConn = clamp(Math.round(Math.max(12, Number(prevState.underworld?.connections || 0) * 0.4)), 12, 38);
+    const seedRep = clamp(Math.round(Math.max(15, Number(prevState.underworld?.darkRep || 0) * 0.35)), 15, 35);
+    next.char.legacyStigma = true;
+    next.char.flags = Array.isArray(next.char.flags) ? next.char.flags : [];
+    if (!next.char.flags.includes('anak_mafia_stigma')) {
+      next.char.flags.push('anak_mafia_stigma');
+    }
+    next.underworld = {
+      rankIdx: 0,
+      rankLabel: 'Anak Baru',
+      connections: seedConn,
+      territory: 0,
+      heat: 8,
+      darkRep: seedRep,
+      totalEarned: 0,
+      opsThisYear: 0,
+      doubleLifeActive: false,
+      lastRiskMode: 'seimbang',
+      activeBranch: 'jalanan'
+    };
+    next.meta = { ...(next.meta || {}), legacyStigma: true };
+    next.char.stats.repKampung = clamp((next.char.stats.repKampung ?? 60) - 8, 0, 100);
+    addLog(
+      next,
+      `Bayang-bayang masa lalu kelam ${prevChar.name} masih menghantuiku. Tetangga berbisik soal reputasi lama keluarga, sementara kontak jalanan diam-diam menghubungiku (Koneksi Gelap awal ${seedConn}%).`,
+      { tone: 'twist' }
+    );
   }
 
   ensureFitnessState(next);

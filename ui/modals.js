@@ -31,6 +31,7 @@ import { renderFitnessModal, stopFitnessLoops } from './fitness-hub.js?v=v45';
 import { renderLaptopModal, stopLaptopLoops } from './laptop-modal.js?v=v45';
 import { renderSandboxModal } from './sandbox-modals.js?v=v45';
 import { mountOjolRunnerGame, stopOjolRunnerLoop } from './ojol-runner-game.js?v=v45';
+import { mountFishingMinigame, stopFishingLoop } from './fishing-minigame.js?v=v45';
 import { runOjolDriverShift } from '../engine/phone-engine.js?v=v45';
 import { openAvatarCustomizerModal, closeAvatarCustomizerModal } from './avatar-customizer-modal.js?v=v45';
 import { migrateLegacyAvatar, sanitizeAvatarForGender, avatarConfigToLegacy } from '../engine/avatar-v2-engine.js?v=v45';
@@ -73,7 +74,7 @@ import { getParentsMonthlyIncome, PURCHASE_CONSTANTS, defyParentPurchase, canUse
 import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v45';
 import {
   startReadingBook, completeBookQuiz, estimateBookQuizPassChance, autoResolveBookQuiz,
-  runActivityOption, runJoggingSession, runInstrumentSession
+  runActivityOption, runJoggingSession, runInstrumentSession, resolveFishingGalatama
 } from '../engine/activity-engine.js?v=v45';
 import {
   finalizeJobApplication, estimateJobInterviewPassChance, autoResolveJobInterview,
@@ -82,7 +83,7 @@ import {
 } from '../engine/career-assets-engine.js?v=v45';
 import { FREELANCE_GIGS, TEEN_JOBS } from '../data/career-assets-data.js?v=v45';
 import { snapshotMetrics, computeDeltaList } from '../engine/rules.js?v=v45';
-import { triggerDeath } from '../engine/time-loop.js?v=v45';
+import { triggerDeath, getNationalNewsDigest } from '../engine/time-loop.js?v=v45';
 import { clamp, getRng } from '../engine/rng.js?v=v45';
 import { listSlots, getCemetery, deleteSlot } from '../engine/storage.js?v=v45';
 import { drawPixelAvatar } from './pixel-avatar.js?v=v45';
@@ -236,6 +237,7 @@ export function stopAllModalLoops() {
   stopFitnessLoops();
   stopOlympiadLoops();
   stopOjolRunnerLoop();
+  stopFishingLoop();
   stopLaptopLoops();
   closeAvatarCustomizerModal();
 }
@@ -333,6 +335,55 @@ function renderActiveModalBody(root, state, ctx) {
     return;
   }
 
+  // ===== KABAR NASIONAL TAHUN INI (SPRINT 8) =====
+  if (modal.type === 'national_news_modal') {
+    const d = getNationalNewsDigest(state);
+    root.innerHTML = `
+      <div class="modal-backdrop" id="nn-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">📰 Kabar Nasional Tahun Ini</div>
+            <div class="modal-head-actions">
+              <button class="btn-sec" id="nn-close">Tutup</button>
+            </div>
+          </div>
+          <div class="modal-scroll">
+            <div class="panel-card" style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                <strong>Kondisi Ekonomi Makro</strong>
+                <span class="tag-pill ${d.macroCondition === 'boom' ? 'mint' : d.macroCondition === 'recession' ? 'red' : 'cyan'}">${esc(d.macroLabel)}</span>
+              </div>
+              <div class="fin-row"><span>Inflasi Tahunan</span><strong>${esc(d.inflationPct)}</strong></div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;line-height:1.4;">${esc(d.inflationNote)}</div>
+            </div>
+
+            <div class="panel-card" style="margin-bottom:10px;">
+              <div style="font-weight:800;font-size:12.5px;margin-bottom:6px;">Tren Pasar Saham &amp; Kripto</div>
+              <div style="font-size:12px;margin-bottom:4px;">📈 <strong>Bursa IDX:</strong> ${esc(d.stockTrend)}</div>
+              <div style="font-size:12px;">🪙 <strong>KoinLoka (Kripto):</strong> ${esc(d.cryptoTrend)}</div>
+              ${d.marketRumors.length ? `
+                <div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--border);font-size:11.5px;color:var(--text-muted);">
+                  <strong>Sinyal Pasar:</strong>
+                  ${d.marketRumors.map((r) => `<div style="margin-top:3px;">• ${esc(r.headline || r.title || '')}</div>`).join('')}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="panel-card" style="border-color:var(--accent);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+                <span class="tag-pill amber">Berita Nasional</span>
+                <span style="font-size:11px;color:var(--text-muted);">${esc(d.headline.tag)}</span>
+              </div>
+              <div style="font-size:13px;font-weight:800;line-height:1.4;">${esc(d.headline.title)}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    root.querySelector('#nn-close')?.addEventListener('click', closeTemp);
+    return;
+  }
+
   // ===== MINIGAME ARCADE NGOJEK 3-JALUR =====
   if (modal.type === 'ojol_runner_modal') {
     root.innerHTML = `
@@ -360,6 +411,34 @@ function renderActiveModalBody(root, state, ctx) {
         ctx.ngojekTab = 'driver';
         ctx.tempModal = { type: 'phone_ngojek' };
         ctx.refresh();
+      }
+    });
+    return;
+  }
+
+  // ===== SPRINT 8: MICRO-GAME MANCING GALATAMA =====
+  if (modal.type === 'fishing_minigame_modal') {
+    root.innerHTML = `
+      <div class="modal-backdrop" id="fish-bd">
+        <div class="modal-box fishing-modal-box">
+          <div id="fishing-minigame-mount"></div>
+        </div>
+      </div>
+    `;
+    const mountEl = root.querySelector('#fishing-minigame-mount');
+    mountFishingMinigame(mountEl, {
+      state,
+      onCancel: () => {
+        stopFishingLoop();
+        closeTemp();
+      },
+      onFinish: (fishRes) => {
+        stopFishingLoop();
+        const snap = snapshotMetrics(state);
+        const res = resolveFishingGalatama(state, fishRes);
+        ctx.tempModal = null;
+        ctx.save();
+        ctx.showActionOutcome(res, snap);
       }
     });
     return;

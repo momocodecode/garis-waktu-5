@@ -131,7 +131,7 @@ test('Sprint 4.2: Annual business events resolve cleanly and turn processor upda
   const biz = state.career.businesses[0];
 
   assert.equal(BUSINESS_STRATEGIES.length, 3);
-  assert.equal(BUSINESS_ANNUAL_EVENTS.length, 5);
+  assert.ok(BUSINESS_ANNUAL_EVENTS.length >= 12, `Expected >= 12 annual business events, got ${BUSINESS_ANNUAL_EVENTS.length}`);
 
   // Test resolving each non-closing event
   for (const [evId, chId] of [
@@ -139,7 +139,14 @@ test('Sprint 4.2: Annual business events resolve cleanly and turn processor upda
     ['mogok_kerja', 'bonus'],
     ['audit_pajak', 'comply'],
     ['mitra_curang', 'sue'],
-    ['akuisisi', 'reject']
+    ['akuisisi', 'reject'],
+    ['food_vlogger', 'special'],
+    ['supplier_naik', 'negotiate'],
+    ['kompetitor_banting', 'quality'],
+    ['tawaran_franchise', 'accept'],
+    ['karyawan_dibajak', 'counter'],
+    ['audit_bpom', 'certify'],
+    ['kolaborasi_brand', 'collab']
   ]) {
     const r = resolveBusinessAnnualEvent(state, biz.id, evId, chId);
     assert.equal(r.ok, true, `Event ${evId} choice ${chId} should resolve`);

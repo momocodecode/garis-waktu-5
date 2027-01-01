@@ -1695,6 +1695,49 @@ export function createNativeSocialAccount(state, platformId) {
   return res;
 }
 
+const SOCIAL_FAME_MILESTONES = [
+  { followers: 10_000, fame: 6, label: '10rb pengikut' },
+  { followers: 100_000, fame: 12, label: '100rb pengikut' },
+  { followers: 500_000, fame: 16, label: '500rb pengikut' },
+  { followers: 1_000_000, fame: 22, label: '1 juta pengikut' }
+];
+
+function applySocialFameMilestones(state, sm, totalFollowers, { isViral = false, gain = 0, isEndorse = false, platformLabel = 'Medsos', appId = 'x', modalType = 'phone_home' } = {}) {
+  if (!Array.isArray(sm.claimedFameMilestones)) sm.claimedFameMilestones = [];
+  let fameGain = 0;
+  const milestonesHit = [];
+
+  if (isViral) {
+    fameGain += gain >= 5000 ? 12 : 8;
+  } else if (isEndorse) {
+    fameGain += totalFollowers >= 1_000_000 ? 6 : totalFollowers >= 100_000 ? 4 : totalFollowers >= 10_000 ? 2 : 1;
+  }
+
+  for (const ms of SOCIAL_FAME_MILESTONES) {
+    if (totalFollowers >= ms.followers && !sm.claimedFameMilestones.includes(ms.followers)) {
+      sm.claimedFameMilestones.push(ms.followers);
+      fameGain += ms.fame;
+      milestonesHit.push(ms.label);
+      addLog(state, `Tonggak populer! Total pengikut media sosialku tembus ${ms.label} (+${ms.fame} Ketenaran).`, { tone: 'good' });
+      pushPhoneNotification(state, {
+        appId,
+        modalType,
+        title: `Milestone ${ms.label}!`,
+        text: `Selamat! Popularitasmu di ${platformLabel} menembus ${ms.label} (+${ms.fame} Ketenaran).`,
+        tone: 'good'
+      });
+    }
+  }
+
+  if (fameGain > 0) {
+    applyStatDelta(state, { ketenaran: fameGain });
+  }
+  const eliteUnlockedNote = (state.char?.hidden?.ketenaran || 0) >= 65
+    ? ' Popularitasmu kini cukup untuk membuka pintu Lingkar Elite!'
+    : '';
+  return { fameGain, milestonesHit, eliteUnlockedNote };
+}
+
 export function claimNativeSocialEndorse(state, platformId = 'x') {
   const access = getPhoneAccessStatus(state);
   if (!access.allowed) return { ok: false, msg: access.msg };
@@ -1708,6 +1751,12 @@ export function claimNativeSocialEndorse(state, platformId = 'x') {
   if (!res.ok) return res;
 
   const sm = syncSocialMediaState(state);
+  const fameRes = applySocialFameMilestones(state, sm, sm.followers || 0, {
+    isEndorse: true,
+    platformLabel: meta.label,
+    appId: meta.appId,
+    modalType: meta.modalType
+  });
   const rng = getRng(state);
   const captions = SOCIAL_CAPTIONS.x.endorse;
   const card = {
@@ -1731,10 +1780,16 @@ export function claimNativeSocialEndorse(state, platformId = 'x') {
     appId: meta.appId,
     modalType: meta.modalType,
     title: `Endorse ${meta.label} Cair!`,
-    text: res.resultCard?.body || 'Pembayaran kerja sama konten telah masuk.',
+    text: `${res.resultCard?.body || 'Pembayaran kerja sama konten telah masuk.'}${fameRes.fameGain > 0 ? ` (+${fameRes.fameGain} Ketenaran)` : ''}`,
     tone: 'good'
   });
-  return { ...res, feedCard: card, msg: res.resultCard?.body || 'Endorse berhasil dicairkan!' };
+  return {
+    ...res,
+    fameGain: fameRes.fameGain,
+    milestonesHit: fameRes.milestonesHit,
+    feedCard: card,
+    msg: `${res.resultCard?.body || 'Endorse berhasil dicairkan!'}${fameRes.fameGain > 0 ? ` (+${fameRes.fameGain} Ketenaran)` : ''}${fameRes.eliteUnlockedNote}`
+  };
 }
 
 export function publishNativeSocialPost(state, platformId, style = 'keseharian', opts = {}) {
@@ -1788,10 +1843,21 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
     outcome = 'cancel';
   }
 
+  let fameRes = { fameGain: 0, milestonesHit: [], eliteUnlockedNote: '' };
+  if (outcome === 'viral' || outcome === 'normal') {
+    fameRes = applySocialFameMilestones(state, sm, sm.followers || 0, {
+      isViral: outcome === 'viral',
+      gain: Math.max(0, res.gain || 0),
+      platformLabel: meta.label,
+      appId: meta.appId,
+      modalType: meta.modalType
+    });
+  }
+
   if (outcome === 'viral') {
     outcomeLabel = 'Viral!';
     commentKey = 'viral';
-    extraMsg = `Postinganmu di ${meta.label} viral! +${Math.max(0, res.gain || 0).toLocaleString('id-ID')} pengikut.`;
+    extraMsg = `Postinganmu di ${meta.label} viral! +${Math.max(0, res.gain || 0).toLocaleString('id-ID')} pengikut${fameRes.fameGain > 0 ? ` (+${fameRes.fameGain} Ketenaran)` : ''}.${fameRes.eliteUnlockedNote}`;
   } else if (outcome === 'cancel') {
     outcomeLabel = 'Kena Cancel';
     commentKey = 'cancel';
@@ -1837,7 +1903,7 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
     extraMsg = `Cuitanmu dilaporkan melanggar UU ITE! Kena denda ${rp(finePaid)}, doxxing 2 th, & catatan SKCK tercoreng.`;
     addLog(state, `MASALAH HUKUM! Cuitanku di ${meta.label} berujung jerat UU ITE dengan denda ${rp(finePaid)} dan catatan SKCK kotor.`, { tone: 'bad' });
   } else {
-    extraMsg = `Konten berhasil diunggah di ${meta.label} (+${Math.max(0, res.gain || 0).toLocaleString('id-ID')} pengikut${res.hasProGear ? ', bonus perangkat pro!' : ''}).`;
+    extraMsg = `Konten berhasil diunggah di ${meta.label} (+${Math.max(0, res.gain || 0).toLocaleString('id-ID')} pengikut${res.hasProGear ? ', bonus perangkat pro!' : ''}${fameRes.fameGain > 0 ? `, +${fameRes.fameGain} Ketenaran` : ''}).${fameRes.eliteUnlockedNote}`;
   }
 
   const baseLikes = Math.max(12, Math.round((Math.abs(res.gain || 80) * (outcome === 'viral' ? 3.2 : 1.4)) + ((acc?.followers || 0) * 0.03)));
@@ -1877,6 +1943,8 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
     finePaid,
     doxxed: Boolean(sm.doxxed),
     gain: res.gain,
+    fameGain: fameRes.fameGain,
+    milestonesHit: fameRes.milestonesHit,
     accFollowers: acc?.followers || 0,
     totalFollowers: sm.followers,
     hasProGear: Boolean(res.hasProGear),
@@ -2049,7 +2117,66 @@ export function resolveLaptopEmail(state, emailId, action = 'accept') {
   return { ok: true, inline: true, earned: honor, msg: `Honor proyek email ${rp(honor)} masuk kas!` };
 }
 
-export function runLaptopFreelanceProject(state, projectId) {
+export function computeLaptopFreelanceSynergy(state, proj) {
+  const talents = state?.char?.talents || {};
+  const skills = state?.char?.skills || {};
+  const readTalentScore = (t) => {
+    if (t && typeof t === 'object') {
+      const pot = Number(t.potential);
+      const sk = Number(t.skill);
+      if (Number.isFinite(pot) && Number.isFinite(sk)) return Math.round(pot * 0.5 + sk * 0.5);
+      if (Number.isFinite(sk)) return sk;
+      if (Number.isFinite(pot)) return pot;
+      return 50;
+    }
+    const n = Number(t);
+    return Number.isFinite(n) ? n : 50;
+  };
+  const logika = readTalentScore(talents.logika);
+  const keteramp = readTalentScore(talents.keterampilan);
+  const seni = readTalentScore(talents.seni);
+  const bahasa = readTalentScore(talents.bahasa);
+
+  const primaryTalent = proj?.skillFocus === 'kreativitas'
+    ? Math.max(seni, keteramp, Math.round((seni + bahasa) / 2))
+    : Math.max(logika, keteramp, Math.round((logika + keteramp) / 2));
+
+  const safeMax = (obj) => {
+    if (!obj || typeof obj !== 'object') return 0;
+    let m = 0;
+    for (const v of Object.values(obj)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > m) m = n;
+    }
+    return m;
+  };
+  const langMax = Math.max(safeMax(skills.languages), safeMax(state?.char?.languages));
+  const instMax = safeMax(skills.instruments);
+  const cookMax = safeMax(skills.cooking);
+  const relevantSkill = proj?.skillFocus === 'kreativitas'
+    ? Math.max(langMax, instMax, cookMax)
+    : langMax;
+
+  // Pengali bayaran dari bakat genetik, skill, & reputasi freelance lintas perangkat
+  const flRep = clamp(Number(state?.career?.freelanceReputation || 0), 0, 100);
+  const repBonus = Math.min(0.28, (flRep / 100) * 0.28);
+  const talentBonus = Math.max(-0.08, (primaryTalent - 50) * 0.0055);
+  const skillBonus = Math.min(0.20, (relevantSkill / 100) * 0.20);
+  const mult = Math.round(clamp((1 + talentBonus + skillBonus + repBonus) * 100, 90, 176)) / 100;
+  const successPct = clamp(Math.round(74 + (primaryTalent - 50) * 0.32 + (relevantSkill * 0.16) + Math.min(10, flRep / 10)), 60, 99);
+
+  const labelParts = [];
+  if (talentBonus + skillBonus > 0.02) {
+    labelParts.push(talentBonus + skillBonus >= 0.18 ? `Bakat & Skill +${Math.round((talentBonus + skillBonus) * 100)}%` : `Sinergi +${Math.round((talentBonus + skillBonus) * 100)}%`);
+  }
+  if (repBonus > 0.01) {
+    labelParts.push(`Reputasi Freelance +${Math.round(repBonus * 100)}%`);
+  }
+  const label = labelParts.join(' · ');
+  return { mult, successPct, primaryTalent, relevantSkill, freelanceReputation: flRep, label };
+}
+
+export function runLaptopFreelanceProject(state, projectId, opts = {}) {
   if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
   const own = getOwnedLaptopInfo(state);
   if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC terlebih dahulu.' };
@@ -2076,22 +2203,55 @@ export function runLaptopFreelanceProject(state, projectId) {
   const skillVal = proj.skillFocus === 'kreativitas' ? kreativitas : intel;
   const skillMult = 0.85 + (skillVal / 100) * 0.55 + (disiplin / 250);
   const deviceMult = 0.85 + (own.perfScore / 220);
-  const payout = eraCost(Math.round(proj.basePay * skillMult * deviceMult), year);
+  const syn = computeLaptopFreelanceSynergy(state, proj);
+  const rng = getRng(state);
+  const roll = typeof opts.forcedRoll === 'number' ? opts.forcedRoll : rng.int(1, 100);
+  const succeeded = opts.forceSuccess === true || roll <= syn.successPct;
+
+  if (!succeeded) {
+    const partial = eraCost(Math.round(proj.basePay * 0.35), year);
+    addIncome(state, 'Kerja Sampingan', `Uang muka revisi freelance: ${proj.title}`, partial);
+    applyStatDelta(state, { stres: Math.max(2, proj.stress + 2), kecerdasan: 1 });
+    addLog(state, `Proyek "${proj.title}" melewati banyak revisi klien (Peluang sukses ${syn.successPct}%). Aku hanya mengantongi uang muka ${rp(partial)}.`, { tone: 'warn' });
+    return {
+      ok: true,
+      inline: true,
+      succeeded: false,
+      payout: partial,
+      talentSkillMult: syn.mult,
+      successPct: syn.successPct,
+      freelanceReputation: syn.freelanceReputation,
+      synergyLabel: syn.label,
+      msg: `Banyak revisi! Hanya dapat uang muka ${rp(partial)} (peluang ${syn.successPct}%).`
+    };
+  }
+
+  const payout = eraCost(Math.round(proj.basePay * skillMult * deviceMult * syn.mult), year);
 
   addIncome(state, 'Kerja Sampingan', `Freelance Laptop: ${proj.title}`, payout);
   applyStatDelta(state, { kecerdasan: 2, stres: proj.stress, kebahagiaan: 3 });
   lp.freelanceCountTotal += 1;
-  addLog(state, `Aku menuntaskan proyek "${proj.title}" lewat ${own.deviceName} dan dibayar ${rp(payout)} tanpa perlu kerja kantoran!`, { tone: 'good' });
+  if (state.career && typeof state.career === 'object') {
+    state.career.freelanceReputation = clamp(Number(state.career.freelanceReputation || 0) + 6, 0, 100);
+  }
+  const newRep = state.career?.freelanceReputation ?? syn.freelanceReputation;
+  const synNote = syn.label ? ` (${syn.label})` : '';
+  addLog(state, `Aku menuntaskan proyek "${proj.title}" lewat ${own.deviceName} dan dibayar ${rp(payout)}${synNote} · Reputasi Freelance: ${newRep}/100!`, { tone: 'good' });
   return {
     ok: true,
     inline: true,
+    succeeded: true,
     payout,
-    msg: `Proyek selesai! Bayaran ${rp(payout)} masuk kas (+2 Cerdas).`,
+    talentSkillMult: syn.mult,
+    successPct: syn.successPct,
+    freelanceReputation: newRep,
+    synergyLabel: syn.label,
+    msg: `Proyek selesai! Bayaran ${rp(payout)}${synNote} masuk kas (+2 Cerdas · Reputasi Freelance ${newRep}/100).`,
     resultCard: {
       title: 'Proyek Freelance Selesai!',
-      body: `Klien puas dengan hasil "${proj.title}" di ${own.deviceName}. Honor ${rp(payout)} masuk kasmu.`,
-      barLabel: 'Kecerdasan',
-      barValue: state.char.stats.kecerdasan
+      body: `Klien puas dengan hasil "${proj.title}" di ${own.deviceName}. Honor ${rp(payout)}${synNote} masuk kasmu. Reputasi Freelance: ${newRep}/100.`,
+      barLabel: 'Reputasi Freelance',
+      barValue: newRep
     }
   };
 }
@@ -2195,13 +2355,24 @@ export function runLaptopDarkwebOp(state, opId) {
   };
 }
 
-export function completeLaptopMinefield(state, { won = true, cellsCleared = 12 } = {}) {
+export function completeLaptopMinefield(state, arg = { won: true, cellsCleared: 12 }) {
   if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
   const own = getOwnedLaptopInfo(state);
   if (!own.owned) return { ok: false, msg: 'Kamu belum memiliki Laptop atau PC.' };
+  const won = typeof arg === 'boolean' ? arg : (arg?.won !== false);
+  const cellsCleared = typeof arg === 'object' && arg !== null ? (Number(arg.cellsCleared) || 12) : 12;
   const q = getQuotaBucket(state);
-  if ((q.laptopMinefield || 0) >= 3) {
-    return { ok: true, inline: true, rewardCapped: true, msg: 'Sesi Minefield selesai! (Bonus stat maks 3×/tahun sudah tercapai).' };
+  if ((q.laptopMinefield || 0) >= 2) {
+    return {
+      ok: true,
+      inline: true,
+      won,
+      rewardCapped: true,
+      stressDrop: 0,
+      intelGain: 0,
+      happyGain: 0,
+      msg: 'Sesi Minefield selesai! (Bonus stat maks 2×/tahun sudah tercapai; tetap bisa main santai).'
+    };
   }
   q.laptopMinefield = (q.laptopMinefield || 0) + 1;
 
@@ -2219,8 +2390,10 @@ export function completeLaptopMinefield(state, { won = true, cellsCleared = 12 }
     ok: true,
     inline: true,
     won,
+    rewardCapped: false,
     stressDrop,
     intelGain,
+    happyGain,
     msg: won
       ? `Menang Minefield! ${stressDrop} Stres, +${intelGain} Cerdas, +${happyGain} Bahagia.`
       : `Sesi Minefield selesai (${stressDrop} Stres${intelGain ? `, +${intelGain} Cerdas` : ''}).`

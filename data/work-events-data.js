@@ -174,6 +174,62 @@ export const SECTOR_WORK_SITUATIONS = {
           effects: { capaian: 6, pengaruh: 6, stres: 3 }
         }
       ]
+    },
+    {
+      id: 'sit_corp_titip_absen',
+      title: 'Rekan Titip Absen & Klaim Slide',
+      body: 'Rekan semeja chat jam 08.01: "Bro tolong taruh tas gue di kursi biar kelihatan udah masuk." Siangnya, dia ikut nimbrung klaim presentasimu di depan VP.',
+      choices: [
+        {
+          label: 'Tolak titip absen & presentasikan bagianmu secara tegas',
+          outcomes: [
+            { story: 'Rekanmu sempat cemberut, tapi VP langsung mencatat namamu sebagai otak proyek dan menghargai kejujuranmu.', effects: { integritas: 8, capaian: 7, pengaruh: 4, stres: 3 } },
+            { story: 'HRD kebetulan lewat tepat saat kamu menolak titip absen. Skor kedisiplinanmu naik tajam di mata manajemen.', effects: { integritas: 10, industryReputation: 4, kebahagiaan: 3 } }
+          ]
+        },
+        {
+          label: 'Pasang foto selfie-nya di layar proyektor dengan gaya bercanda',
+          outcomes: [
+            { story: 'Satu ruang rapat ngakak, rekanmu langsung kicep dan buru-buru mengaku kontribusinya cuma bikin judul slide.', effects: { pengaruh: 9, capaian: 5, kebahagiaan: 6, stres: 1 } },
+            { story: 'VP tersenyum tipis lalu menyuruhmu menutup rapat lebih cepat karena presentasimu sudah jelas tanpa basa-basi.', effects: { pengaruh: 5, capaian: 6, stres: 3 } }
+          ]
+        },
+        {
+          label: 'Balas jahil: taruh galon kosong di kursinya pakai nametag',
+          outcomes: [
+            { story: 'Divisi sebelah mengira galon itu karyawan magang baru yang super tenang. Manajer cuma geleng-geleng lalu ikut ketawa.', effects: { kebahagiaan: 9, pengaruh: 4, integritas: -2, stres: -3 } },
+            { story: 'Sialnya VP lagi bad mood! Keduanya kena ceramah 20 menit soal etika ruang kerja, meski hatimu puas bukan main.', effects: { kebahagiaan: 4, capaian: -5, stres: 6, addSp: 1 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_corp_arisan_kantor',
+      title: 'Todongan Iuran Kado Ultah Bos',
+      body: 'Tanggal tua belum gajian, panitia divisi sudah keliling bawa kotak iuran: "Minimal 150 ribu ya, biar kelihatan kompak."',
+      choices: [
+        {
+          label: 'Patungan wajar sesuai kemampuan & simpan bukti kas',
+          outcomes: [
+            { story: 'Panitia puas, namamu tertulis rapi di kartu ucapan, dan bos menepuk bahumu saat potong tumpeng.', effects: { pengaruh: 6, integritas: 4, kebahagiaan: 2, stres: 1 } },
+            { story: 'Ternyata bos justru mentraktir makan siang satu lantai sebagai balasan. Lumayan, balik modal!', effects: { pengaruh: 5, kebahagiaan: 7, stres: -2 } }
+          ]
+        },
+        {
+          label: 'Tawarkan kontribusi desain kartu ucapan & video kompilasi gratis',
+          outcomes: [
+            { story: 'Video editanmu bikin bos terharu sampai lupa siapa yang nyumbang paling sedikit. Dompet aman, reputasi naik!', effects: { pengaruh: 8, capaian: 4, kebahagiaan: 6 } },
+            { story: 'Panitia malah menagihmu bikin poster acara kantor berikutnya juga, tapi minimal posisimu makin strategis.', effects: { pengaruh: 7, stres: 4, capaian: 5 } }
+          ]
+        },
+        {
+          label: 'Balas di grup: "Boleh bayar pakai voucher parkir & doa?"',
+          outcomes: [
+            { story: 'Grup langsung hening 10 detik lalu meledak stiker ngakak. Panitia akhirnya menurunkan nominal iuran jadi sukarela.', effects: { kebahagiaan: 8, pengaruh: 5, stres: -2 } },
+            { story: 'Admin panitia baper dan menyindir di status WA. Suasana makan siang bareng jadi agak canggung seminggu.', effects: { pengaruh: -6, kebahagiaan: 2, stres: 5 } }
+          ]
+        }
+      ]
     }
   ],
 
@@ -252,6 +308,90 @@ export const SECTOR_WORK_SITUATIONS = {
           delayed: { callbackId: 'cb_work_vendor_kickback', years: 2, summary: 'Mengerjakan proyek pesaing tanpa izin kantor' }
         }
       ]
+    },
+    {
+      id: 'sit_tech_fitur_besok',
+      title: 'Bos Minta Fitur "Besok Jadi"',
+      body: 'Jam 17.15, founder startup menepuk mejamu sambil tersenyum: "Bro, tambahin sistem AI rekomendasi ya, kan cuma nambah satu tombol doang. Besok pagi demo investor."',
+      choices: [
+        {
+          label: 'Jelaskan scope teknis & tawarkan versi MVP yang realistis',
+          outcomes: [
+            { story: 'Founder akhirnya paham bedanya tombol UI dan backend AI. Demo besok pakai MVP rapi dan investor tetap terkesan.', effects: { capaian: 9, pengaruh: 7, industryReputation: 3, stres: 4 } },
+            { story: 'Dia sempat menghela napas panjang, tapi menghargai kejujuranmu daripada janji palsu yang bikin server meledak saat demo.', effects: { integritas: 7, capaian: 6, stres: 3 } }
+          ]
+        },
+        {
+          label: 'Rakit tombol pintar pakai rule-based logic & kopi 3 gelas',
+          outcomes: [
+            { story: 'Investor terpukau lihat "kecerdasan" aplikasi padahal di balik layar isinya cuma 14 baris if-else rapi. Bonus lembur cair!', effects: { cash: 4000000, capaian: 8, pengaruh: 6, stres: 7 } },
+            { story: 'Demo sukses mulus, tapi kamu harus begadang dua malam lagi untuk mengganti logika sementara jadi versi sungguhan.', effects: { capaian: 7, stres: 9, kesehatan: -3 } }
+          ]
+        },
+        {
+          label: 'Tantang balik: "Kalau 1 tombol, Bapak aja yang koding sekarang"',
+          outcomes: [
+            { story: 'Founder terdiam, coba buka editor kode 30 detik, langsung salah pencet terminal, lalu buru-buru menggeser deadline seminggu.', effects: { kebahagiaan: 10, pengaruh: 5, stres: -4 } },
+            { story: 'Candaanmu dinilai terlalu pedas di depan PM baru. Deadline memang mundur, tapi kamu dapat catatan keras soal komunikasi.', effects: { kebahagiaan: 3, pengaruh: -6, stres: 6, addSp: 1 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_tech_revisi_9',
+      title: 'Brief Klien Revisi ke-9 ("Balik ke Awal")',
+      body: 'Klien agensi mengirim VN 4 menit: "Kurang nendang ya, coba dibikin lebih pop tapi minimalis, warnanya merah tapi kalem. Eh kayaknya bagusan versi 1 deh."',
+      choices: [
+        {
+          label: 'Kirim kembali file Versi 1 & rujuk batas revisi di kontrak',
+          outcomes: [
+            { story: 'Klien membalas: "Nah gini dong, ini baru jenius!" Tanpa sadar dia memuji karya pertamamu sendiri dan tagihan lunas cepat.', effects: { cash: 3000000, capaian: 8, kebahagiaan: 6, stres: 2 } },
+            { story: 'Klien setuju membayar biaya revisi tambahan untuk permintaan di luar brief awal. Profesionalisme menang telak!', effects: { cash: 4500000, integritas: 6, industryReputation: 4 } }
+          ]
+        },
+        {
+          label: 'Ganti nama file jadi "Final_Revisi_Fix_Banget_V9.psd" & naikkan saturasi 3%',
+          outcomes: [
+            { story: 'Trik psikologi desain bekerja sempurna! Klien merasa didengar dan langsung klik setuju tanpa komentar lagi.', effects: { capaian: 6, kebahagiaan: 8, stres: -3 } },
+            { story: 'Klien sadar perubahannya tipis banget, tapi malah salut sama "detail halus" dan mengundangmu ke proyek berikutnya.', effects: { industryReputation: 5, pengaruh: 5, capaian: 5 } }
+          ]
+        },
+        {
+          label: 'Jawab jujur: "Merah kalem itu namanya pink, Pak"',
+          outcomes: [
+            { story: 'Klien tertawa ngakak di telepon dan akhirnya berhenti ikut campur urusan palet warna. Revisi kelar dalam 5 menit!', effects: { kebahagiaan: 9, pengaruh: 4, stres: -4 } },
+            { story: 'Klien tersinggung dan pindah ke tim sebelah, tapi kesehatan mentalmu langsung membaik drastis minggu itu.', effects: { capaian: -5, stres: -6, kebahagiaan: 4 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_tech_prod_jumat',
+      title: 'Deploy Jumat Sore Jam 16.59',
+      body: 'Satu klik tombol merge lagi dan weekend-mu dimulai—tapi ada perubahan database yang belum sempat dites di staging.',
+      choices: [
+        {
+          label: 'Tahan merge sampai Senin pagi & tulis catatan rapi',
+          outcomes: [
+            { story: 'Weekend-mu damai sentosa tanpa bunyi notifikasi pager. Senin pagi deploy mulus dan Tech Lead mengacungkan jempol.', effects: { integritas: 8, capaian: 7, kebahagiaan: 5, stres: -4 } },
+            { story: 'Sempat dicap terlalu hati-hati oleh PM, tapi pas tahu ada bug kecil di PR-mu Senin pagi, semua langsung berterima kasih.', effects: { integritas: 9, industryReputation: 5, pengaruh: 5 } }
+          ]
+        },
+        {
+          label: 'Deploy bertahap 5% pengguna dulu sambil pantau 15 menit',
+          outcomes: [
+            { story: 'Data canary bersih dan kamu tetap keburu nongkrong sore. Jam terbang teknis yang sangat matang!', effects: { capaian: 9, industryReputation: 4, stres: 3 } },
+            { story: 'Terdeteksi error kecil di 5% traffic, langsung kamu rollback sebelum ada yang sadar. Hero senyap tim engineering!', effects: { capaian: 6, integritas: 6, stres: 5 } }
+          ]
+        },
+        {
+          label: 'Gas merge langsung lalu matikan notif Slack sampai Senin!',
+          outcomes: [
+            { story: 'Mukjizat nyata: tidak ada satu pun error sepanjang akhir pekan! Rekan tim menyebutmu punya hoki tingkat dewa.', effects: { kebahagiaan: 10, capaian: 6, stres: -5 } },
+            { story: 'Bencana! Jam 19.00 checkout error nasional. Sabtu minggu-mu habis ditemani mi instan dan telepon darurat CTO.', effects: { capaian: -9, stres: 12, kesehatan: -4, addSp: 1 } }
+          ]
+        }
+      ]
     }
   ],
 
@@ -323,6 +463,62 @@ export const SECTOR_WORK_SITUATIONS = {
           label: 'Ajukan keberatan dengan alasan keluarga',
           story: 'Permintaanmu dikabulkan, tetapi peluang masuk daftar promosi prioritas sedikit tertahan.',
           effects: { kebahagiaan: 3, pengaruh: -5 }
+        }
+      ]
+    },
+    {
+      id: 'sit_asn_rapat_spanduk',
+      title: 'Rapat Tanpa Ujung & Spanduk Salah Cetak',
+      body: 'Setelah rapat 4 jam cuma bahas konsumsi snack box, kamu sadar spanduk raksasa acara besok salah eja jabatan pimpinan jadi "Kepala Dinar".',
+      choices: [
+        {
+          label: 'Cetak ulang kilat & lapor jujur ke koordinator acara',
+          outcomes: [
+            { story: 'Spanduk baru tiba subuh pas sebelum tamu datang. Pimpinan memuji ketelitian dan tanggung jawabmu.', effects: { integritas: 8, capaian: 8, stres: 5 } },
+            { story: 'Koordinator ikut lega dan mencatat namamu di evaluasi SKP sebagai pegawai paling siaga di seksi.', effects: { capaian: 9, pengaruh: 6, stres: 4 } }
+          ]
+        },
+        {
+          label: 'Sulap huruf "R" jadi "S" pakai lakban hitam rapi & bunga hias',
+          outcomes: [
+            { story: 'Dari jarak 3 meter tidak ada yang sadar sama sekali. Foto dokumentasi lolos tanpa revisi dan anggaran tetap hemat!', effects: { capaian: 7, kebahagiaan: 7, pengaruh: 4 } },
+            { story: 'Tiba-tiba angin kencang menerbangkan lakban pas foto bareng, untung ketutupan kepala tamu paling depan.', effects: { capaian: 5, kebahagiaan: 5, stres: 5 } }
+          ]
+        },
+        {
+          label: 'Biarkan terpasang & usulkan sekalian bikin rapat evaluasi logo',
+          outcomes: [
+            { story: 'Rapat malah nambah 2 jam lagi bahas font spanduk, tapi snack box gelombang kedua mendarat hangat di mejamu.', effects: { kebahagiaan: 6, capaian: -3, stres: 2 } },
+            { story: 'Foto spanduk "Kepala Dinar" viral di grup lintas dinas. Kamu kena sindiran halus saat apel Senin pagi.', effects: { capaian: -6, pengaruh: -5, stres: 6, addSp: 1 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_asn_grup_dinas',
+      title: 'Stiker Salah Kirim di Grup Dinas',
+      body: 'Niatnya kirim stiker kucing ngantuk bertuliskan "Kapan Pulang Woi" ke grup teman—malah nyasar ke grup resmi berisi Pak Kepala Dinas.',
+      choices: [
+        {
+          label: 'Tarik pesan cepat & sampaikan permohonan maaf sopan',
+          outcomes: [
+            { story: 'Ternyata Pak Kadis baru buka HP sorenya dan tidak sempat lihat. Jantungmu aman, reputasimu tetap bersih.', effects: { integritas: 6, capaian: 4, stres: 3 } },
+            { story: 'Pak Kadis terlanjur lihat tapi menghargai sikap sportifmu minta maaf langsung tanpa alasan berbelit.', effects: { integritas: 7, pengaruh: 3, stres: 2 } }
+          ]
+        },
+        {
+          label: 'Timpali dengan pesan laporan progres kerja rapi di bawahnya',
+          outcomes: [
+            { story: 'Pengalihan isu mulus! Staf lain ikut menimpali stiker lucu sambil setor laporan, suasana grup jadi cair banget.', effects: { pengaruh: 8, kebahagiaan: 7, capaian: 4 } },
+            { story: 'Pak Kadis membalas singkat: "Lanjutkan laporannya, jangan ngantuk dulu." Lolos maut dengan gaya elegan!', effects: { pengaruh: 5, capaian: 5, kebahagiaan: 4 } }
+          ]
+        },
+        {
+          label: 'Gas kirim stiker kedua: "Maaf kepencet, semangat lembur!"',
+          outcomes: [
+            { story: 'Plot twist: Pak Kadis ikut kirim stiker jempol dan mengizinkan seluruh ruangan pulang 30 menit lebih awal!', effects: { kebahagiaan: 10, pengaruh: 7, stres: -5 } },
+            { story: 'Sunyi mencekam sampai jam 16.00. Besoknya kamu langsung kebagian tugas mencatat notulen rapat bulanan sendirian.', effects: { pengaruh: -5, stres: 7, capaian: -2 } }
+          ]
         }
       ]
     }
@@ -399,6 +595,62 @@ export const SECTOR_WORK_SITUATIONS = {
           effects: { capaian: 4, stres: 2 }
         }
       ]
+    },
+    {
+      id: 'sit_mil_apel_hujan',
+      title: 'Inspeksi Dadakan & Kopi Pos Jaga',
+      body: 'Baru saja kamu menyeduh kopi tubruk dan membuka gorengan hangat di pos piket, deru mobil komandan masuk gerbang 15 menit lebih cepat.',
+      choices: [
+        {
+          label: 'Berdiri sigap, lapor situasi lengkap apa adanya sesuai SOP',
+          outcomes: [
+            { story: 'Komandan menghargai kesiapan laporanmu dan malah berpesan jangan lupa jaga stamina saat piket malam.', effects: { integritas: 8, capaian: 7, stres: 3 } },
+            { story: 'Komandan melirik gorengan lalu tertawa kecil: "Bereskan nanti, yang penting mata tetap awas."', effects: { integritas: 6, pengaruh: 5, kebahagiaan: 4 } }
+          ]
+        },
+        {
+          label: 'Sembunyikan rapi di balik map arsip & sambut seolah baru selesai patroli',
+          outcomes: [
+            { story: 'Operasi senyap 100% sukses! Aroma kopi tersamar parfum ruangan, inspeksi berlalu dengan nilai sangat baik.', effects: { capaian: 7, kebahagiaan: 6, stres: 2 } },
+            { story: 'Komandan bilang, "Wah harum sekali pos ini," lalu tersenyum misterius sebelum balik badan.', effects: { pengaruh: 4, stres: 4, kebahagiaan: 3 } }
+          ]
+        },
+        {
+          label: 'Spontan tawarkan secangkir kopi hangat & pisang goreng ke komandan',
+          outcomes: [
+            { story: 'Ternyata komandan belum sempat sarapan! Obrolan santai 10 menit itu membuat namamu langsung diingat secara positif.', effects: { pengaruh: 10, kebahagiaan: 9, stres: -3 } },
+            { story: 'Komandan menolak tegas dan memerintahkan push-up 30 kali plus bersih-bersih pos sampai mengilap.', effects: { kesehatan: 2, capaian: -4, stres: 6 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_mil_salah_sapa',
+      title: 'Salah Sebut Pangkat Senior di Lorong',
+      body: 'Di koridor gedung utama, seorang perwira senior berpakaian sipil santai berpapasan denganmu dan menyapamu lebih dulu.',
+      choices: [
+        {
+          label: 'Berikan sikap hormat sempurna & koreksi sapaan dengan tegas',
+          outcomes: [
+            { story: 'Beliau tersenyum ramah dan memuji kecepatanmu menguasai tata krama korps.', effects: { integritas: 7, pengaruh: 6, kebahagiaan: 3 } },
+            { story: 'Momen canggung berubah hangat setelah beliau justru menepuk bahumu dan bertanya kabar satuanmu.', effects: { pengaruh: 7, capaian: 4, stres: 1 } }
+          ]
+        },
+        {
+          label: 'Ubah kesalahan jadi sapaan akrab & lanjut bantu bawakan mapnya',
+          outcomes: [
+            { story: 'Inisiatif cepatmu menyelamatkan situasi. Sepanjang lorong beliau bercerita soal pengalaman dinas lamanya.', effects: { pengaruh: 9, industryReputation: 4, kebahagiaan: 5 } },
+            { story: 'Map ternyata agak berat, tapi setidaknya namamu selamat dari daftar teguran kedisiplinan hari ini.', effects: { pengaruh: 5, stres: 2 } }
+          ]
+        },
+        {
+          label: 'Pura-pura menerima telepon penting & belok tajam ke tangga darurat',
+          outcomes: [
+            { story: 'Manuver ninja sukses! Beliau lanjut berjalan santai tanpa curiga, walau napasmu ngos-ngosan di lantai 3.', effects: { kebahagiaan: 6, stres: 2 } },
+            { story: 'Ponselmu tiba-tiba bunyi keras tepat saat kamu menempelkannya ke telinga. Satu lorong langsung menoleh!', effects: { pengaruh: -6, stres: 7, kebahagiaan: -2 } }
+          ]
+        }
+      ]
     }
   ],
 
@@ -468,6 +720,62 @@ export const SECTOR_WORK_SITUATIONS = {
           label: 'Observasi dulu dengan pemantauan ketat',
           story: 'Kondisi pasien stabil setelah pemeriksaan tambahan, memberi pelajaran klinis berharga.',
           effects: { capaian: 5, stres: 4 }
+        }
+      ]
+    },
+    {
+      id: 'sit_med_diagnosis_google',
+      title: 'Pasien IGD Diagnosis Mandiri Google',
+      body: 'Pasien datang membawa ponsel dengan 12 tab browser terbuka: "Dok, saya yakin ini sindrom langka Eropa! Padahal baru bersin dua kali."',
+      choices: [
+        {
+          label: 'Periksa tenang & edukasi pasien dengan bahasa membumi',
+          outcomes: [
+            { story: 'Setelah dicek tensi dan suhu, pasien akhirnya tertawa lega karena ternyata cuma kelelahan dan kurang minum.', effects: { integritas: 8, pengaruh: 7, kebahagiaan: 4, stres: 2 } },
+            { story: 'Pasien sangat puas dengan penjelasanmu lalu menulis ulasan bintang 5 tentang keramahan rumah sakit.', effects: { industryReputation: 6, capaian: 6, kebahagiaan: 5 } }
+          ]
+        },
+        {
+          label: 'Beri resep "tutup tab browser, minum air hangat, & tidur 8 jam"',
+          outcomes: [
+            { story: 'Pasien ngakak lalu mengakui semalam begadang maraton serial sampai jam 3 pagi. IGD langsung cair!', effects: { kebahagiaan: 9, pengaruh: 6, stres: -3 } },
+            { story: 'Perawat di belakang meja mati-matian menahan tawa, sementara pasien pulang dengan wajah jauh lebih rileks.', effects: { kebahagiaan: 7, capaian: 5, stres: -2 } }
+          ]
+        },
+        {
+          label: 'Ikut akting serius: "Coba saya cek dulu di tab ke-13..."',
+          outcomes: [
+            { story: 'Candaan keringmu kena telak! Pasien akhirnya sadar betapa lebaynya artikel internet dan berterima kasih.', effects: { kebahagiaan: 8, pengaruh: 4, stres: -2 } },
+            { story: 'Keluarga pasien yang lagi tegang kurang paham sarkasme dan melapor ke bagian pengaduan karena dikira bercanda.', effects: { pengaruh: -6, stres: 6, integritas: -2 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_med_resep_herbal',
+      title: 'Keluarga Bawa Ramuan Ajaib Misterius',
+      body: 'Menunggu di bangsal, bibi pasien menyodorkan botol kaca berwarna hijau pekat: "Dok, boleh ini dicampur langsung ke selang infus biar cepat sembuh?"',
+      choices: [
+        {
+          label: 'Hentikan lembut & jelaskan bahaya infeksi bila masuk infus',
+          outcomes: [
+            { story: 'Bibi pasien langsung pucat dan buru-buru menyimpan botol itu ke tas. Kamu berhasil mencegah komplikasi serius.', effects: { integritas: 9, capaian: 7, industryReputation: 4 } },
+            { story: 'Keluarga sangat berterima kasih atas kesabaranmu menjelaskan ilmu medis tanpa menghakimi tradisi mereka.', effects: { pengaruh: 7, integritas: 6, kebahagiaan: 3 } }
+          ]
+        },
+        {
+          label: 'Arahkan kompromi aman: cukup diminum sesudah sembuh & izin dokter',
+          outcomes: [
+            { story: 'Keluarga merasa dihargai dan berjanji patuh sepenuhnya pada prosedur perawatan rumah sakit.', effects: { pengaruh: 8, capaian: 5, stres: 1 } },
+            { story: 'Bibi pasien akhirnya menawari jamu itu ke satpam depan? Untung satpamnya cuma ambil kerupuknya saja.', effects: { kebahagiaan: 6, pengaruh: 5, stres: -1 } }
+          ]
+        },
+        {
+          label: 'Balas spontan: "Bu, infus ini bukan blender jus!"',
+          outcomes: [
+            { story: 'Keponakan pasien meledak tertawa dan langsung mengambil alih botol dari tangan bibinya. Masalah selesai cepat!', effects: { kebahagiaan: 7, capaian: 4, stres: -2 } },
+            { story: 'Bibi pasien cemberut seharian dan mengomel di lorong, tapi setidaknya cairan infus pasien 100% aman.', effects: { integritas: 4, pengaruh: -5, stres: 5 } }
+          ]
         }
       ]
     }
@@ -540,6 +848,62 @@ export const SECTOR_WORK_SITUATIONS = {
           label: 'Sarankan terima agar perkara cepat tutup',
           story: 'Perkara selesai lebih singkat, namun kepuasan profesionalmu terasa hambar.',
           effects: { capaian: 2, integritas: -6, stres: -2 }
+        }
+      ]
+    },
+    {
+      id: 'sit_law_grup_wali',
+      title: 'Drama Grup WA Wali Murid / Mahasiswa',
+      body: 'Pukul 22.30, ponselmu bergetar 87 kali. Debat panas di grup hanya gara-gara bingung apakah sampul makalah pakai kertas warna biru tua atau biru langit.',
+      choices: [
+        {
+          label: 'Kirim panduan tegas & tetapkan jam layanan komunikasi resmi',
+          outcomes: [
+            { story: 'Grup langsung tertib kembali! Besok pagi sebagian besar anggota grup berterima kasih atas kejelasanmu.', effects: { integritas: 8, pengaruh: 7, stres: -3 } },
+            { story: 'Debat berhenti seketika dan tidak ada lagi chat tengah malam selama satu semester penuh.', effects: { capaian: 6, kebahagiaan: 6, stres: -4 } }
+          ]
+        },
+        {
+          label: 'Ubah setelan grup jadi "Hanya Admin" lalu lanjut tidur nyenyak',
+          outcomes: [
+            { story: 'Tidurmu paling nyenyak tahun ini. Paginya mereka sudah damai sendiri setelah sadar warna sampul tak memengaruhi nilai.', effects: { kebahagiaan: 9, kesehatan: 2, stres: -5 } },
+            { story: 'Beberapa orang sempat pindah bikin grup tandingan, tapi untungnya materi kelasmu tetap dipatuhi penuh.', effects: { pengaruh: 2, kebahagiaan: 5, stres: -2 } }
+          ]
+        },
+        {
+          label: 'Kirim pesan singkat: "Yang penting isinya bener, bukan warnanya!"',
+          outcomes: [
+            { story: 'Ternyata banyak yang diam-diam setuju! Komentar pujian mengalir dan wibawamu justru naik sebagai pengajar santai.', effects: { pengaruh: 8, kebahagiaan: 7, stres: -3 } },
+            { story: 'Salah satu koordinator merasa kurang dihargai dan membalas panjang lebar 4 paragraf sampai tengah malam.', effects: { pengaruh: -4, stres: 7, kebahagiaan: -2 } }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'sit_law_skripsi_chatgpt',
+      title: 'Naskah "Terlalu Sempurna" Mendadak',
+      body: 'Seorang mahasiswa atau asisten hukum menyerahkan draf super rapi—sayangnya di paragraf terakhir masih tertinggal kalimat: "Tentu! Berikut penjelasan sebagai model bahasa AI..."',
+      choices: [
+        {
+          label: 'Panggil empat mata & minta uji pemahaman lisan ulang',
+          outcomes: [
+            { story: 'Wajahnya memerah total lalu berjanji menulis ulang dengan riset sungguhan. Pendekatanmu mendidik tanpa mempermalukan.', effects: { integritas: 9, pengaruh: 6, capaian: 6 } },
+            { story: 'Hasil revisinya dua pekan kemudian justru sangat tajam dan jujur. Satu keberhasilan pembinaan nyata!', effects: { integritas: 8, industryReputation: 4, kebahagiaan: 4 } }
+          ]
+        },
+        {
+          label: 'Lingkari kalimat itu pakai stabilo kuning & kembalikan tanpa kata',
+          outcomes: [
+            { story: 'Dia tidak berani menatap matamu selama dua minggu, tapi naskah perbaikannya jadi 100% orisinal dan bebas typo!', effects: { capaian: 7, kebahagiaan: 8, pengaruh: 5 } },
+            { story: 'Cerita stabilo kuning jadi legenda bisik-bisik di koridor. Semua orang kini jauh lebih teliti saat mengirim draf kepadamu.', effects: { industryReputation: 5, pengaruh: 7, kebahagiaan: 5 } }
+          ]
+        },
+        {
+          label: 'Balas pakai email bergaya robotik juga: "Sebagai penguji manusia..."',
+          outcomes: [
+            { story: 'Satu ruang dosen ngakak baca balasanmu saat istirahat kopi. Mahasiswa itu pun belajar etika akademik dengan cara tak terlupakan.', effects: { kebahagiaan: 10, pengaruh: 5, stres: -3 } },
+            { story: 'Emailmu bocor ke medsos dan sempat jadi bahan perbincangan ringan warganet, meski sebagian besar justru mendukungmu.', effects: { industryReputation: 3, pengaruh: -2, stres: 4 } }
+          ]
         }
       ]
     }
@@ -629,6 +993,34 @@ export const SECTOR_WORK_SITUATIONS = {
           label: 'Ambil sebagian saja agar stamina terjaga',
           story: 'Kamu tetap berkontribusi dan menerima bonus wajar tanpa kelelahan berlebihan.',
           effects: { cash: 1500000, capaian: 5, stres: 3 }
+        }
+      ]
+    },
+    {
+      id: 'sit_ops_pelanggan_bintang1',
+      title: 'Ancaman Review Bintang 1 Selebgram Lokal',
+      body: 'Pelanggan menolak bayar penuh dan berbisik lantang: "Follower saya 1.200 lho, kalau nggak dikasih gratis saya viralkan bintang 1!"',
+      choices: [
+        {
+          label: 'Tolak halus sesuai aturan & simpan bukti nota/CCTV',
+          outcomes: [
+            { story: 'Pelanggan akhirnya membayar normal sambil menggerutu pelan. Manajer memuji keteguhanmu melindungi pendapatan gerai.', effects: { integritas: 8, capaian: 7, industryReputation: 3 } },
+            { story: 'Dia sempat unggah keluhan, tapi warganet justru membela staf gerai setelah bukti transaksi jelas. Penjualan malah naik!', effects: { capaian: 8, industryReputation: 6, kebahagiaan: 5 } }
+          ]
+        },
+        {
+          label: 'Tawarkan diskon promo umum & ajak foto bareng di booth resmi',
+          outcomes: [
+            { story: 'Egonya terpenuhi tanpa merusak harga standar. Ia akhirnya tetap bayar dan memuji pelayananmu yang ramah.', effects: { pengaruh: 7, capaian: 6, kebahagiaan: 3 } },
+            { story: 'Unggahan ceritanya ternyata mendatangkan beberapa pelanggan baru keesokan harinya.', effects: { capaian: 7, industryReputation: 4, cash: 1200000 } }
+          ]
+        },
+        {
+          label: 'Balas senyum lebar: "Kebetulan kucing gerai kami juga 2.000 follower, Kak"',
+          outcomes: [
+            { story: 'Antrean di belakang pecah tertawa! Pelanggan itu langsung malu sendiri, bayar tunai, lalu kabur tanpa bilang apa-apa.', effects: { kebahagiaan: 10, pengaruh: 5, stres: -4 } },
+            { story: 'Dia benar-benar memberi bintang 1 di ulasan, tapi atasanmu ikutan ngakak baca alasan komplainnya dan tidak menyalahkanmu.', effects: { kebahagiaan: 6, pengaruh: -2, stres: 2 } }
+          ]
         }
       ]
     }
@@ -1341,3 +1733,431 @@ export const WORK_CHALLENGES = {
     }
   ]
 };
+
+// =====================================================================
+// SPRINT 8: 12 EVENT KOMEDI PROFESI & KESEHARIAN (MULTI-OUTCOME VARIATION)
+// Setiap pilihan memiliki minimal 2 variasi hasil singkat acak (outcomes[])
+// =====================================================================
+export const COMEDY_PROFESSION_EVENTS = [
+  {
+    id: 'com_asn_zoom_mute',
+    professionTag: 'ASN',
+    sectorKeys: ['pemerintahan', 'korporat'],
+    title: 'Rapat Zoom Lupa Mute Mic',
+    body: 'Saat rapat daring dinas sedang serius membahas serapan anggaran, tukang tahu bulat lewat depan rumah sambil teriak kencang—dan indikator mikrofonmu ternyata masih hijau menyala.',
+    choices: [
+      {
+        label: 'Langsung mute cepat lalu pura-pura sinyal putus',
+        outcomes: [
+          {
+            story: 'Kepala dinas malah tertawa dan nyeletuk, "Tahu bulatnya digoreng dadakan, ya?" Suasana rapat yang kaku mendadak cair dan semua jadi lebih santai.',
+            effects: { kebahagiaan: 5, pengaruh: 4, stres: -3 }
+          },
+          {
+            story: 'Kasubbag sempat melirik kamera sambil berdeham keras, tapi beruntung semua peserta mengira suara itu berasal dari ruang sebelah.',
+            effects: { capaian: 2, stres: 2 }
+          }
+        ]
+      },
+      {
+        label: 'Minta maaf lugas dan langsung paparkan poin rapat',
+        outcomes: [
+          {
+            story: 'Ketegasanmu memotong rasa canggung menuai pujian pimpinan. Materimu justru jadi bagian paling diperhatikan di rapat hari ini.',
+            effects: { capaian: 6, integritas: 5, pengaruh: 3 }
+          },
+          {
+            story: 'Semua mengangguk maklum, meski di grup WA kantor fotomu sempat jadi stiker "Tahu Bulat 500-an" sampai sore.',
+            effects: { kebahagiaan: 4, pengaruh: 2, stres: -2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_asn_stempel_basah',
+    professionTag: 'ASN',
+    sectorKeys: ['pemerintahan'],
+    title: 'Misteri Stempel Dinas Hilang',
+    body: 'Tumpukan 40 surat izin warga harus ditandatangani sebelum jam pulang, tapi satu-satunya stempel basah instansi mendadak lenyap dari meja pelayanan.',
+    choices: [
+      {
+        label: 'Bentuk tim pencarian dadakan sampai ke ruang pantry',
+        outcomes: [
+          {
+            story: 'Stempel ditemukan terselip manis di samping toples kerupuk dapur! Surat selesai tepat waktu dan warga pulang dengan senyum lebar.',
+            effects: { capaian: 5, kebahagiaan: 4, stres: -2 }
+          },
+          {
+            story: 'Ternyata stempel terbawa di saku baju staf magang yang panik. Berkas baru beres lewat jam kantor, tapi integritas layanan tetap terjaga.',
+            effects: { integritas: 5, capaian: 3, stres: 3 }
+          }
+        ]
+      },
+      {
+        label: 'Usulkan tanda tangan elektronik & QR resmi ke pimpinan',
+        outcomes: [
+          {
+            story: 'Pimpinan kagum dengan inisiatif digitalisasimu! Kamu ditunjuk memimpin proyek percontohan arsip tanpa kertas.',
+            effects: { pengaruh: 7, capaian: 6, kecerdasan: 2 }
+          },
+          {
+            story: 'Usulanmu disetujui untuk bulan depan—namun hari ini kamu tetap harus pinjam stempel bidang sebelah sambil senyum kecut.',
+            effects: { capaian: 3, integritas: 3, stres: 1 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_startup_pitch_dadakan',
+    professionTag: 'Startup',
+    sectorKeys: ['teknologi', 'kreatif'],
+    title: 'Demo Aplikasi Macet di Depan Investor',
+    body: 'Tiga menit sebelum presentasi ke calon investor, server staging mendadak menampilkan layar putih polos bertuliskan "Error 500: Kopi Habis".',
+    choices: [
+      {
+        label: 'Sulap jadi demo rekaman cadangan sambil improv santai',
+        outcomes: [
+          {
+            story: 'Investor tidak sadar sedikit pun dan malah memuji alur aplikasi yang terasa "sangat mulus tanpa jeda". Tim teknik menghela napas lega di belakang layar.',
+            effects: { capaian: 7, pengaruh: 6, stres: -2 }
+          },
+          {
+            story: 'Satu investor jeli melihat jam di layar demo beda dua jam, tapi ia justru mengapresiasi persiapan cadanganmu yang matang.',
+            effects: { capaian: 4, integritas: 2, stres: 2 }
+          }
+        ]
+      },
+      {
+        label: 'Jujur bilang server lagi ngambek & buka papan tulis arsitektur',
+        outcomes: [
+          {
+            story: 'Investor malah terpukau melihat kejujuran dan penguasaan teknismu di papan tulis! Undangan rapat lanjutan langsung meluncur.',
+            effects: { integritas: 7, pengaruh: 6, kebahagiaan: 4 }
+          },
+          {
+            story: 'Ruangan sempat hening canggung selama sepuluh detik, tapi begitu server hidup lagi lima menit kemudian, suasana langsung cair dengan tawa.',
+            effects: { capaian: 3, integritas: 4, stres: 3 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_startup_standup_panjang',
+    professionTag: 'Startup',
+    sectorKeys: ['teknologi', 'korporat'],
+    title: 'Daily Standup 15 Menit Jadi 2 Jam',
+    body: 'Rapat pagi yang seharusnya cuma 15 menit sambil berdiri berubah jadi sesi curhat fitur, debat warna tombol biru, sampai bahas makan siang.',
+    choices: [
+      {
+        label: 'Pasang timer besar di layar & potong halus ke poin aksi',
+        outcomes: [
+          {
+            story: 'Semua tim diam-diam bersorak dalam hati! Rapat tuntas 10 menit kemudian dan kamu dijuluki "Penyelamat Pagi".',
+            effects: { pengaruh: 6, capaian: 5, kebahagiaan: 4 }
+          },
+          {
+            story: 'Manajer produk sempat tersinggung tipis, namun ia mengaku jadwal kerjanya juga jadi jauh lebih tertolong.',
+            effects: { capaian: 4, pengaruh: 2, stres: 1 }
+          }
+        ]
+      },
+      {
+        label: 'Ikut nimbrung sambil diam-diam nyicil kerjaan di laptop',
+        outcomes: [
+          {
+            story: 'Dua tiket bug kelar tepat saat rapat bubar! Multitasking kelas dewa tanpa ketahuan siapa pun.',
+            effects: { capaian: 5, stres: -1 }
+          },
+          {
+            story: 'Tiba-tiba namamu dipanggil buat berpendapat soal warna tombol—kamu jawab "setuju banget!" padahal mereka baru saja menanyakan pilihan A atau B.',
+            effects: { kebahagiaan: 2, stres: 3, pengaruh: -1 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_dokter_google',
+    professionTag: 'Dokter',
+    sectorKeys: ['kesehatan'],
+    title: 'Pasien Bawa Diagnosis Hasil Pencarian Internet',
+    body: 'Seorang pasien masuk ruang praktik dengan wajah panik membawa catatan 4 halaman: "Dok, saya batuk dua hari, kata internet ini sindrom langka kutub utara!"',
+    choices: [
+      {
+        label: 'Jelaskan tenang pakai analogi sehari-hari yang jenaka',
+        outcomes: [
+          {
+            story: 'Pasien langsung tertawa lega mendengar bahwa ia cuma kebanyakan minum es sirup. Ulasan bintang 5 untuk klinikmu langsung masuk sore itu!',
+            effects: { kebahagiaan: 6, pengaruh: 5, capaian: 5 }
+          },
+          {
+            story: 'Pasien mengangguk puas, meski sebelum keluar pintu masih sempat bertanya apakah suplemen viral di medsos boleh diminum sekalian.',
+            effects: { capaian: 4, stres: 1, kebahagiaan: 2 }
+          }
+        ]
+      },
+      {
+        label: 'Periksa teliti dulu lalu tunjukkan hasil stetoskop secara medis',
+        outcomes: [
+          {
+            story: 'Pendekatan profesional dan sabarmu bikin pasien percaya penuh. Ia berjanji tidak akan mendiagnosis diri sendiri lagi tengah malam.',
+            effects: { integritas: 6, capaian: 6, pengaruh: 3 }
+          },
+          {
+            story: 'Pemeriksaan makan waktu lebih lama dari jadwal antrean, tapi setidaknya pasien pulang dengan resep yang tepat dan hati tenang.',
+            effects: { integritas: 4, capaian: 3, stres: 2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_dokter_kopi_igd',
+    professionTag: 'Dokter',
+    sectorKeys: ['kesehatan'],
+    title: 'Mitos "Malam Ini Sepi" di Ruang Jaga',
+    body: 'Perawat junior tanpa sengaja mengucapkan kalimat terlarang di ruang jaga malam: "Wah, malam ini kayaknya sepi banget ya, Dok."',
+    choices: [
+      {
+        label: 'Langsung siap siaga & cek ulang stok obat sebelum sirine bunyi',
+        outcomes: [
+          {
+            story: 'Benar saja! Lima menit kemudian tiga pasien masuk berbarengan, dan kesiapanmu membuat penanganan berjalan super cepat tanpa panik.',
+            effects: { capaian: 7, integritas: 5, stres: 2 }
+          },
+          {
+            story: 'Ajaibnya malam benar-benar tenang sampai subuh! Kamu dan tim akhirnya bisa makan mie hangat dengan damai.',
+            effects: { kebahagiaan: 6, kesehatan: 3, stres: -4 }
+          }
+        ]
+      },
+      {
+        label: 'Canda balik dan ajak tim seduh kopi hangat bareng',
+        outcomes: [
+          {
+            story: 'Tawa ringan mencairkan kantuk seluruh tim jaga. Kerja sama shift malam terasa kompak luar biasa.',
+            effects: { kebahagiaan: 5, pengaruh: 4, stres: -3 }
+          },
+          {
+            story: 'Baru saja air panas dituang, bel triase langsung berbunyi tiga kali! Kopimu baru sempat diminum dalam kondisi dingin dua jam kemudian.',
+            effects: { capaian: 4, stres: 4, kebahagiaan: 1 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_guru_grup_wa',
+    professionTag: 'Guru',
+    sectorKeys: ['pendidikan'],
+    title: 'Notifikasi Grup WA Wali Murid Jam 23.45',
+    body: 'Menjelang tengah malam, ponselmu bergetar 27 kali berturut-turut: wali murid berdebat panjang soal seragam besok pakai dasi merah atau batik.',
+    choices: [
+      {
+        label: 'Kirim 1 pesan pengumuman singkat & jelas lalu aktifkan mode senyap',
+        outcomes: [
+          {
+            story: 'Seluruh grup langsung membalas "Siap, terima kasih Bu/Pak Guru!" dengan stiker bunga mawar. Tidurmu nyenyak sampai pagi.',
+            effects: { pengaruh: 5, kebahagiaan: 4, stres: -3 }
+          },
+          {
+            story: 'Masalah seragam selesai, tapi pagi harinya ada satu orang tua yang tetap kirim pesan pribadi nanya warna kaos kaki.',
+            effects: { capaian: 3, stres: 2, kebahagiaan: 1 }
+          }
+        ]
+      },
+      {
+        label: 'Jawab sabar satu per satu dengan tambahan jadwal pekanan',
+        outcomes: [
+          {
+            story: 'Para orang tua sangat menghargai perhatianmu. Keesokan harinya kamu mendapat kiriman bolu hangat dari komite kelas!',
+            effects: { kebahagiaan: 6, pengaruh: 6, integritas: 4 }
+          },
+          {
+            story: 'Matamu agak mengantuk saat mengajar jam pertama, tapi tidak ada satu pun murid yang salah kostum hari ini.',
+            effects: { capaian: 5, kesehatan: -2, stres: 2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_guru_pr_ayah',
+    professionTag: 'Guru',
+    sectorKeys: ['pendidikan'],
+    title: 'PR Menggambar Murid Terlalu Estetik',
+    body: 'Saat menilai tugas prakarya siswa, kamu menemukan satu karya lukisan arsitektur perspektif tiga titik yang jelas-jelas terlalu rapi untuk ukuran anak sekolah.',
+    choices: [
+      {
+        label: 'Puji sambil minta murid menggambar ulang versi bebas di kelas',
+        outcomes: [
+          {
+            story: 'Murid itu nyengir malu mengaku dibantu ayahnya, lalu menggambar versi lucunya sendiri yang justru bikin sekelas tertawa ceria.',
+            effects: { kebahagiaan: 5, integritas: 5, capaian: 4 }
+          },
+          {
+            story: 'Ternyata anak itu memang berbakat seni luar biasa! Kamu baru saja menemukan calon juara lomba lukis sekolah.',
+            effects: { kebahagiaan: 7, capaian: 6, pengaruh: 4 }
+          }
+        ]
+      },
+      {
+        label: 'Beri catatan jenaka "Nilai 90 untuk Ayah, 85 untuk kerja samanya"',
+        outcomes: [
+          {
+            story: 'Besoknya sang ayah datang mengantar anak sambil tertawa malu dan membawakan kopi sebagai tanda maaf.',
+            effects: { kebahagiaan: 6, pengaruh: 5, stres: -3 }
+          },
+          {
+            story: 'Catatanmu jadi cerita lucu di ruang guru sepanjang istirahat siang.',
+            effects: { kebahagiaan: 4, stres: -2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_ojol_titik_sawah',
+    professionTag: 'Driver Ojol',
+    sectorKeys: ['lapangan', 'korporat', 'umum'],
+    title: 'Titik Jemput Aplikasi di Tengah Sawah',
+    body: 'Peta navigasi orderan ojol mengarahkanmu ke jalan setapak berbatu. Di titik pin cuma ada dua ekor bebek dan sebuah gubuk kosong, sementara pelanggan chat: "Saya di depan minimarket ya Mas!"',
+    choices: [
+      {
+        label: 'Telepon sopan & minta patokan warung terdekat sambil kirim foto bebek',
+        outcomes: [
+          {
+            story: 'Pelanggan ngakak melihat foto bebek dan sadar titik GPS-nya meleset 400 meter! Ia langsung kasih tip ekstra dan bintang 5.',
+            effects: { kebahagiaan: 6, cash: 25000, stres: -2 }
+          },
+          {
+            story: 'Sempat mutar balik melewati gang sempit, tapi orderan selesai aman tanpa drama dan pelanggan berterima kasih berkali-kali.',
+            effects: { capaian: 4, kebahagiaan: 3, cash: 10000 }
+          }
+        ]
+      },
+      {
+        label: 'Gunakan naluri jalan tikus lokal mencari minimarket terdekat',
+        outcomes: [
+          {
+            story: 'Hafalan jalurmu menyelamatkan hari! Kurang dari 3 menit kamu sudah sampai di depan pelanggan yang keheranan kok bisa cepat banget.',
+            effects: { capaian: 6, kebahagiaan: 5, cash: 20000 }
+          },
+          {
+            story: 'Minimarketnya ada dua di jalan yang sama—kamu sempat mampir ke yang salah dulu sebelum akhirnya ketemu sambil tertawa bareng.',
+            effects: { kebahagiaan: 3, stres: 2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_kreator_kucing_fyp',
+    professionTag: 'Kreator',
+    sectorKeys: ['kreatif', 'teknologi', 'umum'],
+    title: 'Video Serius Sepi, Kucing Lewat Malah Viral',
+    body: 'Video edukasi yang kamu edit 14 jam cuma ditonton 200 orang, sedangkan klip 6 detik saat kucing tetangga menjatuhkan gelas kopimu di belakang kamera mendadak tembus ratusan ribu tayangan!',
+    choices: [
+      {
+        label: 'Bikin sekuel lucu bareng si kucing lalu selipkan topik utamamu',
+        outcomes: [
+          {
+            story: 'Strategi jitu! Penonton datang demi si kucing, lalu betah menyimak konten utamamu. Tawaran endorsement pakan hewan langsung masuk DM!',
+            effects: { kebahagiaan: 7, pengaruh: 7, cash: 750000 }
+          },
+          {
+            story: 'Si kucing mendadak jual mahal dan tidur sepanjang rekaman, tapi komentar netizen tetap ramai menyebutnya "bos besar studio".',
+            effects: { kebahagiaan: 5, pengaruh: 4, stres: -2 }
+          }
+        ]
+      },
+      {
+        label: 'Tertawa pasrah & jadikan bahan refleksi algoritma',
+        outcomes: [
+          {
+            story: 'Utas jujurmu soal kerasnya algoritma justru banyak dibagikan kreator lain dan menambah pengikut setia baru.',
+            effects: { pengaruh: 5, kebahagiaan: 4, stres: -3 }
+          },
+          {
+            story: 'Setidaknya jam tayangmu naik drastis minggu ini, meski reputasimu sementara berubah jadi "akun penggemar kucing".',
+            effects: { kebahagiaan: 3, pengaruh: 2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_kos_kulkas_bersama',
+    professionTag: 'Pemilik Kos',
+    sectorKeys: ['umum', 'korporat', 'bisnis'],
+    title: 'Kasus Pudding Hilang di Kulkas Bersama Kos',
+    body: 'Grup penghuni kos mendadak panas karena puding cokelat milik anak kamar 04 hilang misterius dari kulkas bersama, menyisakan sendok bersih dan catatan "enak banget, makasih".',
+    choices: [
+      {
+        label: 'Pasang aturan label nama + traktir jajanan pasar untuk mencairkan suasana',
+        outcomes: [
+          {
+            story: 'Suasana kos langsung adem lagi! Penghuni kos memujimu sebagai ibu/bapak kos paling pengertian dan semua bayar sewa tepat waktu.',
+            effects: { kebahagiaan: 6, pengaruh: 5, stres: -3 }
+          },
+          {
+            story: 'Ternyata pelakunya teman main yang menginap—ia langsung mengganti dua kotak puding baru sambil minta maaf di grup.',
+            effects: { kebahagiaan: 5, integritas: 4, stres: -2 }
+          }
+        ]
+      },
+      {
+        label: 'Pasang stiker peringatan jenaka "CCTV Aktif & Doa Pemilik Puding Tajam"',
+        outcomes: [
+          {
+            story: 'Stikermu difoto penghuni dan viral kecil-kecilan di medsos! Keesokan harinya ada dua calon penyewa baru menanyakan kamar kosong.',
+            effects: { kebahagiaan: 6, pengaruh: 4, cash: 350000 }
+          },
+          {
+            story: 'Sejak hari itu kulkas bersama selalu rapi dan tidak ada lagi makanan yang raib tanpa izin.',
+            effects: { capaian: 4, stres: -2 }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'com_kantor_rapat_email',
+    professionTag: 'Kantor',
+    sectorKeys: ['korporat', 'teknologi', 'pemerintahan', 'umum'],
+    title: 'Undangan Rapat 1 Jam yang Isinya 1 Kalimat',
+    body: 'Kalender kerjamu penuh undangan "Sinkronisasi Strategis Darurat" pukul 16.30 Jumat sore. Begitu dimulai, intinya ternyata cuma menanyakan warna tema acara ulang tahun kantor.',
+    choices: [
+      {
+        label: 'Usulkan voting cepat 2 menit di grup agar semua bisa pulang tepat waktu',
+        outcomes: [
+          {
+            story: 'Rekan satu lantai menatapmu bak pahlawan kemerdekaan! Rapat bubar dalam 5 menit dan suasana akhir pekan terselamatkan.',
+            effects: { kebahagiaan: 6, pengaruh: 6, stres: -4 }
+          },
+          {
+            story: 'Voting berjalan mulus meski kamu otomatis ditunjuk jadi panitia konsumsi karena dianggap "paling gercep".',
+            effects: { pengaruh: 4, capaian: 3, stres: 2 }
+          }
+        ]
+      },
+      {
+        label: 'Nikmati gorengan rapat sambil tersenyum khidmat sampai selesai',
+        outcomes: [
+          {
+            story: 'Tiga risoles dan secangkir teh manis hangat sukses mengobati rasa lelahmu. Bos bahkan memuji kesabaranmu mengikuti rapat.',
+            effects: { kebahagiaan: 4, kesehatan: 1, pengaruh: 2 }
+          },
+          {
+            story: 'Rapat molor 20 menit karena debat jenis kue kotak, tapi setidaknya kamu jadi tahu gosip proyek baru duluan.',
+            effects: { pengaruh: 3, stres: 2 }
+          }
+        ]
+      }
+    ]
+  }
+];
+
