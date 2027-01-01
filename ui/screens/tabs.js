@@ -677,7 +677,7 @@ export function renderActivitiesTab(el, state, ctx) {
   const year = currentYear(state);
   const cat = ctx.actCat || 'semua';
   const imprisoned = isInPrison(state);
-  const PRISON_ALLOWED_ACTS = new Set(['doctor', 'fitness', 'pray', 'mind_body', 'will', 'surrender', 'time_machine']);
+  const PRISON_ALLOWED_ACTS = new Set(['doctor', 'pray', 'mind_body', 'will', 'surrender', 'time_machine']);
 
   const isLockedAct = (a) => {
     if (imprisoned && !PRISON_ALLOWED_ACTS.has(a.id)) return 'Di Lapas';

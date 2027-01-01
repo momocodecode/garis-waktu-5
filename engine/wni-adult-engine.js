@@ -249,6 +249,20 @@ export function accrueAnnualJht(state, annualGrossSalary) {
   return add;
 }
 
+export function computeFormalPayrollDeductions(annualGrossSalary, closedYear = 2024, { hasBpjsPpu = true } = {}) {
+  const gross = Math.max(0, Math.round(Number(annualGrossSalary) || 0));
+  if (gross <= 0) return { jhtEmployee: 0, bpjsEmployee: 0, total: 0 };
+  // Iuran pekerja: JHT 2% + BPJS Kesehatan PPU 1% (batas atas upah Rp 12 jt/bln sesuai era)
+  const jhtEmployee = Math.round(gross * 0.02);
+  const bpjsAnnualCap = eraCost(12_000_000, closedYear) * 12;
+  const bpjsEmployee = hasBpjsPpu ? Math.round(Math.min(gross, bpjsAnnualCap) * 0.01) : 0;
+  return {
+    jhtEmployee,
+    bpjsEmployee,
+    total: jhtEmployee + bpjsEmployee
+  };
+}
+
 export function claimJhtBalance(state, reason = 'resign') {
   ensureWniAdultState(state);
   const bal = Math.max(0, Math.round(state.finance?.jhtBalance || 0));

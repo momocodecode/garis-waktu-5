@@ -73,7 +73,67 @@ export const SCHOOLS_SD = [
   { id: 'sd_klb_kalibening1', name: 'SDN 1 Kalibening', cities: ['desa_jateng'], group: 'negeri', tier: 3, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri di pusat Kecamatan Kalibening.', altTracks: [] },
   { id: 'sd_klb_majatengah1', name: 'SDN 1 Majatengah Kalibening', cities: ['desa_jateng'], group: 'negeri', tier: 3, jenis: 'negeri', akreditasi: 'B', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri desa di Kalibening.', altTracks: [] },
   { id: 'sd_klb_sembawa1', name: 'SDN 1 Sembawa Kalibening', cities: ['desa_jateng'], group: 'negeri', tier: 3, jenis: 'negeri', akreditasi: 'B', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri desa di Kalibening.', altTracks: [] },
-  { id: 'sd_klb_mim', name: 'MI Muhammadiyah Kalibening', cities: ['desa_jateng'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 1500000, minAge: 6, minIntel: 0, minRapor: 0, note: 'Madrasah ibtidaiyah di Kalibening.', altTracks: [{ id: 'beasiswa_yayasan', label: 'Daftar Beasiswa Prasejahtera', kind: 'beasiswa', freeTuition: true, reqStrata: ['miskin', 'menengah_bawah'], reqIntel: 65, desc: 'Bebas biaya bagi keluarga prasejahtera.' }] }
+  { id: 'sd_klb_mim', name: 'MI Muhammadiyah Kalibening', cities: ['desa_jateng'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 1500000, minAge: 6, minIntel: 0, minRapor: 0, note: 'Madrasah ibtidaiyah di Kalibening.', altTracks: [{ id: 'beasiswa_yayasan', label: 'Daftar Beasiswa Prasejahtera', kind: 'beasiswa', freeTuition: true, reqStrata: ['miskin', 'menengah_bawah'], reqIntel: 65, desc: 'Bebas biaya bagi keluarga prasejahtera.' }] },
+
+  // Malang
+  { id: 'sd_mlg_kauman1', name: 'SDN Kauman 1 Malang', cities: ['malang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di pusat Kota Malang.', altTracks: [] },
+  { id: 'sd_mlg_model', name: 'SDN Model Kota Malang', cities: ['malang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 45, minRapor: 0, note: 'SD negeri rujukan modern di Malang.', altTracks: [] },
+  { id: 'sd_mlg_sabilillah', name: 'SD Islam Sabilillah Malang', cities: ['malang'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 14000000, minAge: 6, minIntel: 42, minRapor: 0, note: 'SD swasta unggulan di Malang.', altTracks: [] },
+
+  // Padang
+  { id: 'sd_pdg_01', name: 'SDN 01 Padang', cities: ['padang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di pusat Kota Padang.', altTracks: [] },
+  { id: 'sd_pdg_05', name: 'SDN 05 Sawahan Padang', cities: ['padang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Padang.', altTracks: [] },
+  { id: 'sd_pdg_adzkia', name: 'SDIT Adzkia Padang', cities: ['padang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 9500000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta unggulan di Kota Padang.', altTracks: [] },
+
+  // Palembang
+  { id: 'sd_plg_1', name: 'SDN 1 Palembang', cities: ['palembang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di pusat Palembang.', altTracks: [] },
+  { id: 'sd_plg_24', name: 'SDN 24 Palembang', cities: ['palembang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Palembang.', altTracks: [] },
+  { id: 'sd_plg_xaverius1', name: 'SD Xaverius 1 Palembang', cities: ['palembang'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 13000000, minAge: 6, minIntel: 42, minRapor: 0, note: 'SD swasta berprestasi di Palembang.', altTracks: [] },
+
+  // Batam
+  { id: 'sd_btm_001', name: 'SDN 001 Batam Kota', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri utama di Batam Kota.', altTracks: [] },
+  { id: 'sd_btm_006', name: 'SDN 006 Sekupang Batam', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di Batam.', altTracks: [] },
+  { id: 'sd_btm_yossudarso', name: 'SD Yos Sudarso Batam', cities: ['batam'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 15000000, minAge: 6, minIntel: 42, minRapor: 0, note: 'SD swasta unggulan di Kota Batam.', altTracks: [] },
+
+  // Mataram
+  { id: 'sd_mtr_2', name: 'SDN 2 Cakranegara Mataram', cities: ['mataram'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Mataram.', altTracks: [] },
+  { id: 'sd_mtr_7', name: 'SDN 7 Mataram', cities: ['mataram'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di pusat Mataram.', altTracks: [] },
+  { id: 'sd_mtr_alazhar', name: 'SD Islam Al-Azhar Mataram', cities: ['mataram'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 9500000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta modern di Mataram.', altTracks: [] },
+
+  // Kupang
+  { id: 'sd_kpg_1', name: 'SD Inpres Oebobo 1 Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Kota Kupang.', altTracks: [] },
+  { id: 'sd_kpg_bonipoi', name: 'SDN Bonipoi Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di Kupang.', altTracks: [] },
+  { id: 'sd_kpg_styoseph', name: 'SD Katolik St. Yoseph Kupang', cities: ['kupang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 7800000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta unggulan di Kupang.', altTracks: [] },
+
+  // Balikpapan
+  { id: 'sd_bpp_001', name: 'SDN 001 Balikpapan Kota', cities: ['balikpapan'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di pusat Balikpapan.', altTracks: [] },
+  { id: 'sd_bpp_003', name: 'SDN 003 Balikpapan Selatan', cities: ['balikpapan'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Balikpapan.', altTracks: [] },
+  { id: 'sd_bpp_patra', name: 'SD Patra Dharma Balikpapan', cities: ['balikpapan'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 14500000, minAge: 6, minIntel: 42, minRapor: 0, note: 'SD swasta unggulan di Balikpapan.', altTracks: [] },
+
+  // Banjarmasin
+  { id: 'sd_bjm_sn', name: 'SDN SN Pasar Lama 1 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri unggulan di Banjarmasin.', altTracks: [] },
+  { id: 'sd_bjm_melayu', name: 'SDN Melayu 2 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di Banjarmasin.', altTracks: [] },
+  { id: 'sd_bjm_ukhuwah', name: 'SDIT Ukhuwah Banjarmasin', cities: ['banjarmasin'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 10500000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta terpadu favorit di Banjarmasin.', altTracks: [] },
+
+  // Pontianak
+  { id: 'sd_ptk_03', name: 'SDN 03 Pontianak Selatan', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Pontianak.', altTracks: [] },
+  { id: 'sd_ptk_14', name: 'SDN 14 Pontianak Kota', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di Pontianak.', altTracks: [] },
+  { id: 'sd_ptk_bruder', name: 'SD Bruder Melati Pontianak', cities: ['pontianak'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 10000000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta unggulan di Pontianak.', altTracks: [] },
+
+  // Manado
+  { id: 'sd_mnd_06', name: 'SDN 06 Manado', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di pusat Kota Manado.', altTracks: [] },
+  { id: 'sd_mnd_11', name: 'SDN 11 Manado', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di Manado.', altTracks: [] },
+  { id: 'sd_mnd_eben', name: 'SD Kristen Eben Haezar Manado', cities: ['manado'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 13500000, minAge: 6, minIntel: 40, minRapor: 0, note: 'SD swasta unggulan di Manado.', altTracks: [] },
+
+  // Ambon
+  { id: 'sd_amb_1', name: 'SDN 1 Ambon', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di pusat Kota Ambon.', altTracks: [] },
+  { id: 'sd_amb_6', name: 'SDN 6 Ambon', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Ambon.', altTracks: [] },
+  { id: 'sd_amb_xaverius', name: 'SD Xaverius Ambon', cities: ['ambon'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 9000000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta bersejarah di Kota Ambon.', altTracks: [] },
+
+  // Jayapura
+  { id: 'sd_jyp_inpres', name: 'SD Inpres Dok V Jayapura', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri rujukan di Kota Jayapura.', altTracks: [] },
+  { id: 'sd_jyp_1', name: 'SDN 1 Jayapura', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD negeri favorit di Jayapura.', altTracks: [] },
+  { id: 'sd_jyp_yppk', name: 'SD YPPK Gembala Baik Jayapura', cities: ['jayapura'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 10500000, minAge: 6, minIntel: 0, minRapor: 0, note: 'SD swasta unggulan di Jayapura.', altTracks: [] }
 ];
 
 export const SCHOOLS_SMP = [
@@ -148,7 +208,67 @@ export const SCHOOLS_SMP = [
   { id: 'smp_klb_1', name: 'SMPN 1 Kalibening', cities: ['desa_jateng'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri utama di Kecamatan Kalibening.', altTracks: [] },
   { id: 'smp_klb_2', name: 'SMPN 2 Kalibening', cities: ['desa_jateng'], group: 'negeri', tier: 3, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri di Kecamatan Kalibening.', altTracks: [] },
   { id: 'smp_klb_3', name: 'SMPN 3 Kalibening', cities: ['desa_jateng'], group: 'negeri', tier: 3, jenis: 'negeri', akreditasi: 'B', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri di Kecamatan Kalibening.', altTracks: [] },
-  { id: 'smp_klb_mtsmuh1', name: 'MTs Muhammadiyah 1 Kalibening', cities: ['desa_jateng'], group: 'swasta', tier: 3, jenis: 'pesantren', akreditasi: 'B', biaya: 2200000, minAge: 12, minIntel: 0, minRapor: 0, note: 'MTs swasta di Kalibening.', altTracks: [{ id: 'beasiswa_santri', label: 'Daftar Beasiswa Santri', kind: 'beasiswa', freeTuition: true, reqRapor: 80, desc: 'Bebas SPP untuk rapor ≥ 80.' }] }
+  { id: 'smp_klb_mtsmuh1', name: 'MTs Muhammadiyah 1 Kalibening', cities: ['desa_jateng'], group: 'swasta', tier: 3, jenis: 'pesantren', akreditasi: 'B', biaya: 2200000, minAge: 12, minIntel: 0, minRapor: 0, note: 'MTs swasta di Kalibening.', altTracks: [{ id: 'beasiswa_santri', label: 'Daftar Beasiswa Santri', kind: 'beasiswa', freeTuition: true, reqRapor: 80, desc: 'Bebas SPP untuk rapor ≥ 80.' }] },
+
+  // Malang
+  { id: 'smp_mlg_1', name: 'SMPN 1 Malang', cities: ['malang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 56, minRapor: 80, note: 'SMP negeri favorit di Kota Malang.', altTracks: [] },
+  { id: 'smp_mlg_3', name: 'SMPN 3 Malang', cities: ['malang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri unggulan di Malang.', altTracks: [] },
+  { id: 'smp_mlg_sabilillah', name: 'SMP Islam Sabilillah Malang', cities: ['malang'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 16000000, minAge: 12, minIntel: 48, minRapor: 72, note: 'SMP swasta favorit di Malang.', altTracks: [] },
+
+  // Padang
+  { id: 'smp_pdg_1', name: 'SMPN 1 Padang', cities: ['padang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 54, minRapor: 78, note: 'SMP negeri favorit di Kota Padang.', altTracks: [] },
+  { id: 'smp_pdg_8', name: 'SMPN 8 Padang', cities: ['padang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Padang.', altTracks: [] },
+  { id: 'smp_pdg_maria', name: 'SMP Maria Padang', cities: ['padang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 11000000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta unggulan di Padang.', altTracks: [] },
+
+  // Palembang
+  { id: 'smp_plg_1', name: 'SMPN 1 Palembang', cities: ['palembang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 54, minRapor: 78, note: 'SMP negeri favorit di Palembang.', altTracks: [] },
+  { id: 'smp_plg_9', name: 'SMPN 9 Palembang', cities: ['palembang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Palembang.', altTracks: [] },
+  { id: 'smp_plg_kumbang', name: 'SMP Kusuma Bangsa Palembang', cities: ['palembang'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 16500000, minAge: 12, minIntel: 46, minRapor: 72, note: 'SMP swasta unggulan di Palembang.', altTracks: [] },
+
+  // Batam
+  { id: 'smp_btm_3', name: 'SMPN 3 Batam', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 50, minRapor: 74, note: 'SMP negeri favorit di Kota Batam.', altTracks: [] },
+  { id: 'smp_btm_6', name: 'SMPN 6 Batam', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Batam.', altTracks: [] },
+  { id: 'smp_btm_harapan', name: 'SMP Harapan Utama Batam', cities: ['batam'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 17000000, minAge: 12, minIntel: 45, minRapor: 70, note: 'SMP swasta unggulan di Batam.', altTracks: [] },
+
+  // Mataram
+  { id: 'smp_mtr_1', name: 'SMPN 1 Mataram', cities: ['mataram'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 52, minRapor: 76, note: 'SMP negeri favorit di Mataram.', altTracks: [] },
+  { id: 'smp_mtr_2', name: 'SMPN 2 Mataram', cities: ['mataram'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Mataram.', altTracks: [] },
+  { id: 'smp_mtr_kesuma', name: 'SMPK Kesuma Mataram', cities: ['mataram'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 10500000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta unggulan di Mataram.', altTracks: [] },
+
+  // Kupang
+  { id: 'smp_kpg_1', name: 'SMPN 1 Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 48, minRapor: 72, note: 'SMP negeri favorit di Kupang.', altTracks: [] },
+  { id: 'smp_kpg_2', name: 'SMPN 2 Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Kupang.', altTracks: [] },
+  { id: 'smp_kpg_theresia', name: 'SMPK St. Theresia Kupang', cities: ['kupang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 9000000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta berprestasi di Kupang.', altTracks: [] },
+
+  // Balikpapan
+  { id: 'smp_bpp_1', name: 'SMPN 1 Balikpapan', cities: ['balikpapan'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 54, minRapor: 76, note: 'SMP negeri favorit di Balikpapan.', altTracks: [] },
+  { id: 'smp_bpp_2', name: 'SMPN 2 Balikpapan', cities: ['balikpapan'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri unggulan di Balikpapan.', altTracks: [] },
+  { id: 'smp_bpp_patra', name: 'SMP Patra Dharma Balikpapan', cities: ['balikpapan'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 15500000, minAge: 12, minIntel: 44, minRapor: 70, note: 'SMP swasta unggulan di Balikpapan.', altTracks: [] },
+
+  // Banjarmasin
+  { id: 'smp_bjm_1', name: 'SMPN 1 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 52, minRapor: 76, note: 'SMP negeri favorit di Banjarmasin.', altTracks: [] },
+  { id: 'smp_bjm_6', name: 'SMPN 6 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Banjarmasin.', altTracks: [] },
+  { id: 'smp_bjm_santa', name: 'SMP Santa Maria Banjarmasin', cities: ['banjarmasin'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 11500000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta unggulan di Banjarmasin.', altTracks: [] },
+
+  // Pontianak
+  { id: 'smp_ptk_1', name: 'SMPN 1 Pontianak', cities: ['pontianak'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 52, minRapor: 76, note: 'SMP negeri favorit di Pontianak.', altTracks: [] },
+  { id: 'smp_ptk_3', name: 'SMPN 3 Pontianak', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Pontianak.', altTracks: [] },
+  { id: 'smp_ptk_bruder', name: 'SMP Bruder Pontianak', cities: ['pontianak'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 11500000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta unggulan di Pontianak.', altTracks: [] },
+
+  // Manado
+  { id: 'smp_mnd_1', name: 'SMPN 1 Manado', cities: ['manado'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 52, minRapor: 76, note: 'SMP negeri favorit di Kota Manado.', altTracks: [] },
+  { id: 'smp_mnd_8', name: 'SMPN 8 Manado', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Manado.', altTracks: [] },
+  { id: 'smp_mnd_eben', name: 'SMP Kristen Eben Haezar Manado', cities: ['manado'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 15000000, minAge: 12, minIntel: 44, minRapor: 70, note: 'SMP swasta unggulan di Manado.', altTracks: [] },
+
+  // Ambon
+  { id: 'smp_amb_2', name: 'SMPN 2 Ambon', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 48, minRapor: 72, note: 'SMP negeri favorit di Kota Ambon.', altTracks: [] },
+  { id: 'smp_amb_6', name: 'SMPN 6 Ambon', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Ambon.', altTracks: [] },
+  { id: 'smp_amb_xaverius', name: 'SMP Xaverius Ambon', cities: ['ambon'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 10000000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta unggulan di Ambon.', altTracks: [] },
+
+  // Jayapura
+  { id: 'smp_jyp_1', name: 'SMPN 1 Jayapura', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 48, minRapor: 72, note: 'SMP negeri favorit di Kota Jayapura.', altTracks: [] },
+  { id: 'smp_jyp_2', name: 'SMPN 2 Jayapura', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP negeri rujukan di Jayapura.', altTracks: [] },
+  { id: 'smp_jyp_kalamkudus', name: 'SMP Kalam Kudus Jayapura', cities: ['jayapura'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 11500000, minAge: 12, minIntel: 0, minRapor: 0, note: 'SMP swasta unggulan di Jayapura.', altTracks: [] }
 ];
 
 export const SCHOOLS_SMA = [
@@ -241,6 +361,78 @@ export const SCHOOLS_SMA = [
   { id: 'sma_klb_muh4', name: 'SMAS Muhammadiyah 4 Banjarnegara', cities: ['desa_jateng'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 3200000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 20, note: 'SMA swasta rujukan terdekat kawasan Kalibening.', altTracks: [] },
   { id: 'smk_klb_maarif', name: "SMK Ma'arif NU 01 Al Mubarok", cities: ['desa_jateng'], group: 'swasta', tier: 3, jenis: 'smk', akreditasi: 'B', biaya: 3400000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 20, note: 'SMK swasta rujukan di Kalibening.', altTracks: [] },
 
+  // Malang
+  { id: 'sma_mlg_1', name: 'SMAN 1 Malang', cities: ['malang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 62, minRapor: 82, kuotaEligible: 52, note: 'SMA negeri favorit di kawasan Tugu Malang.', altTracks: [] },
+  { id: 'sma_mlg_3', name: 'SMAN 3 Malang', cities: ['malang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 64, minRapor: 83, kuotaEligible: 55, note: 'SMA negeri unggulan olimpiade di Malang.', altTracks: [] },
+  { id: 'smk_mlg_4', name: 'SMKN 4 Malang', cities: ['malang'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 26, note: 'SMK negeri grafika dan teknologi di Malang.', altTracks: [] },
+  { id: 'sma_mlg_dempo', name: 'SMA Katolik St. Albertus Malang', cities: ['malang'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 17000000, minAge: 15, minIntel: 56, minRapor: 76, kuotaEligible: 48, note: 'SMA swasta bersejarah di Malang.', altTracks: [] },
+
+  // Padang
+  { id: 'sma_pdg_1', name: 'SMAN 1 Padang', cities: ['padang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 60, minRapor: 80, kuotaEligible: 50, note: 'SMA negeri favorit utama di Padang.', altTracks: [] },
+  { id: 'sma_pdg_10', name: 'SMAN 10 Padang', cities: ['padang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 56, minRapor: 78, kuotaEligible: 46, note: 'SMA negeri unggulan di Kota Padang.', altTracks: [] },
+  { id: 'smk_pdg_1', name: 'SMKN 1 Padang', cities: ['padang'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 24, note: 'SMK negeri rujukan di Padang.', altTracks: [] },
+  { id: 'sma_pdg_donbosco', name: 'SMA Don Bosco Padang', cities: ['padang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 12000000, minAge: 15, minIntel: 46, minRapor: 70, kuotaEligible: 36, note: 'SMA swasta favorit di Padang.', altTracks: [] },
+
+  // Palembang
+  { id: 'sma_plg_1', name: 'SMAN 1 Palembang', cities: ['palembang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 58, minRapor: 78, kuotaEligible: 46, note: 'SMA negeri favorit di Palembang.', altTracks: [] },
+  { id: 'sma_plg_17', name: 'SMAN 17 Palembang', cities: ['palembang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 62, minRapor: 82, kuotaEligible: 52, note: 'SMA negeri unggulan di Palembang.', altTracks: [] },
+  { id: 'smk_plg_2', name: 'SMKN 2 Palembang', cities: ['palembang'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 24, note: 'SMK negeri teknik di Palembang.', altTracks: [] },
+  { id: 'sma_plg_xaverius1', name: 'SMA Xaverius 1 Palembang', cities: ['palembang'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 15500000, minAge: 15, minIntel: 54, minRapor: 76, kuotaEligible: 46, note: 'SMA swasta unggulan di Palembang.', altTracks: [] },
+
+  // Batam
+  { id: 'sma_btm_1', name: 'SMAN 1 Batam', cities: ['batam'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 58, minRapor: 78, kuotaEligible: 46, note: 'SMA negeri favorit di Kota Batam.', altTracks: [] },
+  { id: 'sma_btm_3', name: 'SMAN 3 Batam', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 36, note: 'SMA negeri unggulan di Batam.', altTracks: [] },
+  { id: 'smk_btm_1', name: 'SMKN 1 Batam', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 28, note: 'SMK negeri manufaktur dan teknik di Batam.', altTracks: [] },
+  { id: 'sma_btm_kartini', name: 'SMA Kartini Batam', cities: ['batam'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 14500000, minAge: 15, minIntel: 44, minRapor: 68, kuotaEligible: 34, note: 'SMA swasta favorit di Batam.', altTracks: [] },
+
+  // Mataram
+  { id: 'sma_mtr_1', name: 'SMAN 1 Mataram', cities: ['mataram'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 56, minRapor: 78, kuotaEligible: 44, note: 'SMA negeri favorit di Mataram.', altTracks: [] },
+  { id: 'sma_mtr_5', name: 'SMAN 5 Mataram', cities: ['mataram'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 34, note: 'SMA negeri rujukan di Mataram.', altTracks: [] },
+  { id: 'smk_mtr_1', name: 'SMKN 1 Mataram', cities: ['mataram'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 22, note: 'SMK negeri vokasi di Mataram.', altTracks: [] },
+  { id: 'sma_mtr_kesuma', name: 'SMAK Kesuma Mataram', cities: ['mataram'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 11000000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 32, note: 'SMA swasta unggulan di Mataram.', altTracks: [] },
+
+  // Kupang
+  { id: 'sma_kpg_1', name: 'SMAN 1 Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 52, minRapor: 74, kuotaEligible: 40, note: 'SMA negeri favorit di Kota Kupang.', altTracks: [] },
+  { id: 'sma_kpg_3', name: 'SMAN 3 Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 34, note: 'SMA negeri unggulan di Kupang.', altTracks: [] },
+  { id: 'smk_kpg_1', name: 'SMKN 1 Kupang', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 22, note: 'SMK negeri utama di Kupang.', altTracks: [] },
+  { id: 'sma_kpg_giovanni', name: 'SMAK Giovanni Kupang', cities: ['kupang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 9500000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 34, note: 'SMA swasta berprestasi di Kupang.', altTracks: [] },
+
+  // Balikpapan
+  { id: 'sma_bpp_1', name: 'SMAN 1 Balikpapan', cities: ['balikpapan'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 58, minRapor: 78, kuotaEligible: 46, note: 'SMA negeri favorit di Balikpapan.', altTracks: [] },
+  { id: 'sma_bpp_2', name: 'SMAN 2 Balikpapan', cities: ['balikpapan'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 36, note: 'SMA negeri unggulan di Balikpapan.', altTracks: [] },
+  { id: 'smk_bpp_1', name: 'SMKN 1 Balikpapan', cities: ['balikpapan'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 26, note: 'SMK negeri teknik di Balikpapan.', altTracks: [] },
+  { id: 'sma_bpp_patra', name: 'SMA Patra Dharma Balikpapan', cities: ['balikpapan'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 15500000, minAge: 15, minIntel: 48, minRapor: 72, kuotaEligible: 42, note: 'SMA swasta unggulan di Balikpapan.', altTracks: [] },
+
+  // Banjarmasin
+  { id: 'sma_bjm_1', name: 'SMAN 1 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 56, minRapor: 78, kuotaEligible: 44, note: 'SMA negeri favorit di Banjarmasin.', altTracks: [] },
+  { id: 'sma_bjm_7', name: 'SMAN 7 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 38, note: 'SMA negeri unggulan di Banjarmasin.', altTracks: [] },
+  { id: 'smk_bjm_1', name: 'SMKN 1 Banjarmasin', cities: ['banjarmasin'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 24, note: 'SMK negeri bisnis di Banjarmasin.', altTracks: [] },
+  { id: 'sma_bjm_donbosco', name: 'SMAK Frater Don Bosco Banjarmasin', cities: ['banjarmasin'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 12000000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 36, note: 'SMA swasta unggulan di Banjarmasin.', altTracks: [] },
+
+  // Pontianak
+  { id: 'sma_ptk_1', name: 'SMAN 1 Pontianak', cities: ['pontianak'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 56, minRapor: 78, kuotaEligible: 44, note: 'SMA negeri favorit di Pontianak.', altTracks: [] },
+  { id: 'sma_ptk_3', name: 'SMAN 3 Pontianak', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 36, note: 'SMA negeri unggulan di Pontianak.', altTracks: [] },
+  { id: 'smk_ptk_1', name: 'SMKN 1 Pontianak', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 24, note: 'SMK negeri utama di Pontianak.', altTracks: [] },
+  { id: 'sma_ptk_paulus', name: 'SMA Santo Paulus Pontianak', cities: ['pontianak'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 12500000, minAge: 15, minIntel: 46, minRapor: 70, kuotaEligible: 38, note: 'SMA swasta favorit di Pontianak.', altTracks: [] },
+
+  // Manado
+  { id: 'sma_mnd_1', name: 'SMAN 1 Manado', cities: ['manado'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 56, minRapor: 78, kuotaEligible: 46, note: 'SMA negeri favorit di Manado.', altTracks: [] },
+  { id: 'sma_mnd_9', name: 'SMAN 9 Manado', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 38, note: 'SMA negeri unggulan di Manado.', altTracks: [] },
+  { id: 'smk_mnd_1', name: 'SMKN 1 Manado', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 24, note: 'SMK negeri utama di Manado.', altTracks: [] },
+  { id: 'sma_mnd_rexmundi', name: 'SMA Katolik Rex Mundi Manado', cities: ['manado'], group: 'swasta', tier: 1, jenis: 'swasta', akreditasi: 'A', biaya: 14500000, minAge: 15, minIntel: 48, minRapor: 72, kuotaEligible: 40, note: 'SMA swasta berprestasi di Manado.', altTracks: [] },
+
+  // Ambon
+  { id: 'sma_amb_1', name: 'SMAN 1 Ambon', cities: ['ambon'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 54, minRapor: 76, kuotaEligible: 42, note: 'SMA negeri favorit di Kota Ambon.', altTracks: [] },
+  { id: 'sma_amb_2', name: 'SMAN 2 Ambon', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 34, note: 'SMA negeri rujukan di Ambon.', altTracks: [] },
+  { id: 'smk_amb_1', name: 'SMKN 1 Ambon', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 22, note: 'SMK negeri utama di Ambon.', altTracks: [] },
+  { id: 'sma_amb_xaverius', name: 'SMA Xaverius Ambon', cities: ['ambon'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 10500000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 34, note: 'SMA swasta unggulan di Ambon.', altTracks: [] },
+
+  // Jayapura
+  { id: 'sma_jyp_1', name: 'SMAN 1 Jayapura', cities: ['jayapura'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 54, minRapor: 76, kuotaEligible: 42, note: 'SMA negeri favorit di Jayapura.', altTracks: [] },
+  { id: 'sma_jyp_4', name: 'SMAN 4 Jayapura', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 36, note: 'SMA negeri unggulan di Jayapura.', altTracks: [] },
+  { id: 'smk_jyp_1', name: 'SMKN 1 Jayapura', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'smk', akreditasi: 'A', biaya: 0, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 22, note: 'SMK negeri utama di Jayapura.', altTracks: [] },
+  { id: 'sma_jyp_tarunabakti', name: 'SMA YPPK Taruna Bakti Jayapura', cities: ['jayapura'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 12000000, minAge: 15, minIntel: 0, minRapor: 0, kuotaEligible: 34, note: 'SMA swasta favorit di Jayapura.', altTracks: [] },
+
   // Luar Negeri (semua kota)
   { id: 'sma_sg_raffles', name: 'Raffles Institution (Singapura)', cities: ['all'], group: 'luar_negeri', tier: 1, jenis: 'luar_negeri', akreditasi: 'A', isAbroad: true, country: 'Singapura', abroadCity: 'Singapura', langReq: { inggris: 55 }, livingCostYearly: 135000000, biaya: 140000000, minAge: 15, minIntel: 80, minRapor: 88, kuotaEligible: 85, note: 'Sekolah menengah papan atas di Singapura.', altTracks: [{ id: 'beasiswa_asean', label: 'Daftar ASEAN Scholarship (Penuh)', kind: 'beasiswa', fundingType: 'beasiswa_lain', bondRule: 'bebas', freeTuition: true, livingAllowanceRatio: 0.7, reqMedalOrRapor: 92, desc: 'Beasiswa penuh untuk peraih medali atau rapor ≥ 92 (tanpa ikatan pulang).' }] },
   { id: 'sma_sg_hwachong', name: 'Hwa Chong Institution (Singapura)', cities: ['all'], group: 'luar_negeri', tier: 1, jenis: 'luar_negeri', akreditasi: 'A', isAbroad: true, country: 'Singapura', abroadCity: 'Singapura', langReq: { inggris: 52 }, livingCostYearly: 135000000, biaya: 135000000, minAge: 15, minIntel: 76, minRapor: 86, kuotaEligible: 82, note: 'Sekolah menengah unggulan di Singapura.', altTracks: [{ id: 'beasiswa_asean', label: 'Daftar ASEAN Scholarship (Penuh)', kind: 'beasiswa', fundingType: 'beasiswa_lain', bondRule: 'bebas', freeTuition: true, livingAllowanceRatio: 0.7, reqMedalOrRapor: 91, desc: 'Beasiswa penuh untuk peraih medali atau rapor ≥ 91 (tanpa ikatan pulang).' }] }
@@ -318,6 +510,56 @@ export const UNIVERSITIES = [
 
   // PT Regional tambahan untuk Desa Sumberrejo & Umum (UT tersedia di semua kota!)
   { id: 'pt_ub', name: 'Universitas Brawijaya (UB)', cities: ['desa_jatim'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 7500000, minAge: 18, minIntel: 64, minRapor: 78, note: 'PTN unggulan Jawa Timur.', altTracks: [{ id: 'kip_kuliah', label: 'Daftar KIP-Kuliah', kind: 'beasiswa', freeTuition: true, reqStrata: ['miskin', 'menengah_bawah'], reqRapor: 76, desc: 'Bebas UKT untuk keluarga prasejahtera.' }] },
+
+  // Malang (selain UB yang terdaftar nasional)
+  { id: 'pt_um_mlg', name: 'Universitas Negeri Malang (UM)', cities: ['malang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 6200000, minAge: 18, minIntel: 56, minRapor: 74, note: 'PTN pendidikan dan sains ternama di Malang.', altTracks: [{ id: 'kip_kuliah', label: 'Daftar KIP-Kuliah', kind: 'beasiswa', freeTuition: true, reqStrata: ['miskin', 'menengah_bawah'], reqRapor: 74, desc: 'Bebas UKT untuk keluarga prasejahtera.' }] },
+  { id: 'pt_umm', name: 'Universitas Muhammadiyah Malang (UMM)', cities: ['malang'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 13000000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS unggulan di Kota Malang.', altTracks: [] },
+
+  // Padang (selain Unand yang terdaftar nasional)
+  { id: 'pt_unp', name: 'Universitas Negeri Padang (UNP)', cities: ['padang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5400000, minAge: 18, minIntel: 50, minRapor: 70, note: 'PTN pendidikan dan teknik unggulan di Padang.', altTracks: [] },
+  { id: 'pt_ubh', name: 'Universitas Bung Hatta Padang', cities: ['padang'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 9000000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS terkemuka di Kota Padang.', altTracks: [] },
+
+  // Palembang
+  { id: 'pt_unsri', name: 'Universitas Sriwijaya (Unsri)', cities: ['palembang'], group: 'negeri', tier: 1, jenis: 'negeri', akreditasi: 'A', biaya: 6800000, minAge: 18, minIntel: 60, minRapor: 78, note: 'PTN utama Sumatera Selatan di Palembang.', altTracks: [] },
+  { id: 'pt_uin_rf', name: 'UIN Raden Fatah Palembang', cities: ['palembang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 4600000, minAge: 18, minIntel: 44, minRapor: 68, note: 'PTKIN unggulan di Palembang.', altTracks: [] },
+  { id: 'pt_ump_plg', name: 'Universitas Muhammadiyah Palembang', cities: ['palembang'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 9500000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS favorit di Palembang.', altTracks: [] },
+
+  // Batam
+  { id: 'pt_polibatam', name: 'Politeknik Negeri Batam', cities: ['batam'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 6000000, minAge: 18, minIntel: 50, minRapor: 72, note: 'Politeknik vokasi industri unggulan di Batam.', altTracks: [] },
+  { id: 'pt_uib', name: 'Universitas Internasional Batam (UIB)', cities: ['batam'], group: 'swasta', tier: 2, jenis: 'swasta', akreditasi: 'A', biaya: 14000000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS bisnis dan teknologi terkemuka di Batam.', altTracks: [] },
+
+  // Mataram
+  { id: 'pt_unram', name: 'Universitas Mataram (Unram)', cities: ['mataram'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5500000, minAge: 18, minIntel: 52, minRapor: 72, note: 'PTN utama di Nusa Tenggara Barat.', altTracks: [] },
+  { id: 'pt_ummat', name: 'Universitas Muhammadiyah Mataram', cities: ['mataram'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 8500000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS favorit di Mataram.', altTracks: [] },
+
+  // Kupang
+  { id: 'pt_undana', name: 'Universitas Nusa Cendana (Undana)', cities: ['kupang'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5000000, minAge: 18, minIntel: 48, minRapor: 70, note: 'PTN utama di Nusa Tenggara Timur.', altTracks: [] },
+  { id: 'pt_unwira', name: 'Universitas Katolik Widya Mandira Kupang', cities: ['kupang'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 8000000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS unggulan di Kupang.', altTracks: [] },
+
+  // Balikpapan
+  { id: 'pt_itk', name: 'Institut Teknologi Kalimantan (ITK)', cities: ['balikpapan'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 6500000, minAge: 18, minIntel: 58, minRapor: 76, note: 'PTN teknik dan sains di Balikpapan.', altTracks: [] },
+  { id: 'pt_uniba', name: 'Universitas Balikpapan (Uniba)', cities: ['balikpapan'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 10500000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS lokal utama di Balikpapan.', altTracks: [] },
+
+  // Banjarmasin
+  { id: 'pt_ulm', name: 'Universitas Lambung Mangkurat (ULM)', cities: ['banjarmasin'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5800000, minAge: 18, minIntel: 54, minRapor: 74, note: 'PTN utama Kalimantan Selatan di Banjarmasin.', altTracks: [] },
+  { id: 'pt_uniska', name: 'Universitas Islam Kalimantan Banjarmasin', cities: ['banjarmasin'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 9000000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS besar di Banjarmasin.', altTracks: [] },
+
+  // Pontianak
+  { id: 'pt_untan', name: 'Universitas Tanjungpura (Untan)', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5600000, minAge: 18, minIntel: 52, minRapor: 72, note: 'PTN utama Kalimantan Barat di Pontianak.', altTracks: [] },
+  { id: 'pt_polnep', name: 'Politeknik Negeri Pontianak', cities: ['pontianak'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'B', biaya: 4800000, minAge: 18, minIntel: 0, minRapor: 0, note: 'Politeknik vokasi negeri di Pontianak.', altTracks: [] },
+
+  // Manado
+  { id: 'pt_unsrat', name: 'Universitas Sam Ratulangi (Unsrat)', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 6000000, minAge: 18, minIntel: 56, minRapor: 74, note: 'PTN utama Sulawesi Utara di Manado.', altTracks: [] },
+  { id: 'pt_polimdo', name: 'Politeknik Negeri Manado', cities: ['manado'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'B', biaya: 5000000, minAge: 18, minIntel: 0, minRapor: 0, note: 'Politeknik vokasi negeri di Manado.', altTracks: [] },
+
+  // Ambon
+  { id: 'pt_unpatti', name: 'Universitas Pattimura (Unpatti)', cities: ['ambon'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5200000, minAge: 18, minIntel: 50, minRapor: 70, note: 'PTN utama Provinsi Maluku di Ambon.', altTracks: [] },
+  { id: 'pt_ukim', name: 'Universitas Kristen Indonesia Maluku', cities: ['ambon'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 8500000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS unggulan di Kota Ambon.', altTracks: [] },
+
+  // Jayapura
+  { id: 'pt_uncen', name: 'Universitas Cenderawasih (Uncen)', cities: ['jayapura'], group: 'negeri', tier: 2, jenis: 'negeri', akreditasi: 'A', biaya: 5400000, minAge: 18, minIntel: 48, minRapor: 70, note: 'PTN utama Provinsi Papua di Jayapura.', altTracks: [] },
+  { id: 'pt_ustj', name: 'Universitas Sains dan Teknologi Jayapura', cities: ['jayapura'], group: 'swasta', tier: 3, jenis: 'swasta', akreditasi: 'B', biaya: 9500000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTS teknik dan sains di Jayapura.', altTracks: [] },
+
   { id: 'pt_ut', name: 'Universitas Terbuka (UT)', cities: ['all'], group: 'negeri', tier: 4, jenis: 'ut', akreditasi: 'A', biaya: 2600000, minAge: 18, minIntel: 0, minRapor: 0, note: 'PTN jarak jauh fleksibel dan hemat biaya.', altTracks: [] },
 
   // Ikatan Dinas (Nasional — semua kota; prodi asli sesuai institusi, tanpa Kedokteran/umum)

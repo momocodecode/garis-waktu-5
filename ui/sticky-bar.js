@@ -37,6 +37,7 @@ export function renderModalStickyStatusHtml(state) {
   const miniPortrait = renderPolaroidCard(c, {
     size: 'xs',
     stageKey: stageInfo.key,
+    isWorking: Boolean(state.career?.jobId || state.career?.title),
     isAsn: Boolean(state.career?.isAsn),
     jobCat: state.career?.cat,
     jobTitle: state.career?.title,

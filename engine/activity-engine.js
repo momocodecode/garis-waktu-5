@@ -24,10 +24,11 @@ import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
 import { markActivityDone, ensureLifestyleState } from './lifestyle-decay.js?v=v45';
 import { createNpc } from './state.js?v=v45';
-import { issueKtp, issueKia, activateIkd } from './license-engine.js?v=v45';
+import { issueKtp, issueKia, activateIkd, rehabilitateSkck } from './license-engine.js?v=v45';
 import {
   syncSocialMediaState, registerNpwpCoretax, switchBpjsSegment, resolveDtsenMisclassification
 } from './wni-adult-engine.js?v=v45';
+import { ensureWeeklySchedule } from './schedule-engine.js?v=v45';
 
 
 function ensureSkills(state) {
@@ -301,7 +302,16 @@ export function getActivitySubOptions(state, actId) {
         { id: 'ikd', label: lic.ikdNeedsReverify ? 'Verifikasi Ulang IKD' : 'Aktivasi IKD Digital', tag: ikdTag, cost: 0, locked: ikdLocked },
         { id: 'npwp', label: 'Aktivasi NPWP Coretax', tag: npwpTag, cost: 0, locked: npwpLocked },
         { id: 'open_sim_hub', label: 'Kelola SIM (11 Golongan)', tag: `${ownedSimsCount} dari 11 Dimiliki`, cost: 0, directModal: true, locked: age < 17 },
-        { id: 'paspor', label: 'Buat Paspor Imigrasi', tag: pasporTag, cost: eraCost(650000, year), locked: pasporLocked }
+        { id: 'paspor', label: 'Buat Paspor Imigrasi', tag: pasporTag, cost: eraCost(650000, year), locked: pasporLocked },
+        ...(state.char.skckClean === false ? [
+          {
+            id: 'rehabilitate_skck',
+            label: 'Ajukan Pemulihan SKCK',
+            tag: !lic.ktp ? `Wajib ${ktpLabel}` : 'Syarat 10+ th Bersih',
+            cost: 0,
+            locked: !lic.ktp || isInPrison(state)
+          }
+        ] : [])
       ];
     }
     case 'lawsuit':
@@ -408,10 +418,10 @@ export function getActivitySubOptions(state, actId) {
       ];
     case 'crime':
       return [
-        { id: 'mengutil', label: 'Mengutil di Warung / Minimarket', tag: '8+ th', cost: 0 },
-        { id: 'copet', label: 'Mencopet di Pasar / Terminal', tag: age < 13 ? 'Min 13 th' : '13+ th', cost: 0, locked: age < 13 },
+        { id: 'mengutil', label: 'Mengutil di Warung atau Minimarket', tag: '8+ th', cost: 0 },
+        { id: 'copet', label: 'Mencopet di Pasar atau Terminal', tag: age < 13 ? 'Min 13 th' : '13+ th', cost: 0, locked: age < 13 },
         { id: 'curanmor', label: 'Curanmor (Curi Motor)', tag: age < 15 ? 'Min 15 th' : '15+ th', cost: 0, locked: age < 15 },
-        { id: 'korupsi', label: 'Penggelapan Kas / Korupsi', tag: age < 18 || !state.career.jobId ? '18+ & Kerja' : 'Berat', cost: 0, locked: age < 18 || !state.career.jobId }
+        { id: 'korupsi', label: 'Penggelapan Kas dan Korupsi', tag: age < 18 || !state.career.jobId ? '18+ & Kerja' : 'Berat', cost: 0, locked: age < 18 || !state.career.jobId }
       ];
     case 'time_machine':
       return [
@@ -426,14 +436,12 @@ export function getActivitySubOptions(state, actId) {
 }
 
 export function runActivityOption(state, actId, optId, payment = {}) {
+  if (!state?.char?.alive) {
+    return { ok: false, msg: 'Karakter sudah wafat dan tidak dapat melakukan aktivitas.' };
+  }
   ensureLifestyleState(state);
-  const PRISON_BLOCKED_ACTIVITIES = new Set([
-    'shopping', 'vacation', 'movie', 'zoo', 'nightlife', 'salon', 'plastic_surgery',
-    'race', 'cfd', 'gym', 'pets', 'emigrate', 'gamble', 'animal_race', 'lottery',
-    'sweepstakes', 'love', 'adoption', 'social_media', 'fame', 'royalty', 'crime', 'licences',
-    'fertility', 'rehab', 'identity', 'accessories', 'jogging', 'meditation', 'lawsuit'
-  ]);
-  if (isInPrison(state) && PRISON_BLOCKED_ACTIVITIES.has(actId)) {
+  const PRISON_ALLOWED_ACTIVITIES = new Set(['doctor', 'pray', 'mind_body', 'will', 'time_machine', 'surrender']);
+  if (isInPrison(state) && !PRISON_ALLOWED_ACTIVITIES.has(actId)) {
     return { ok: false, msg: 'Aktivitas ini tidak tersedia selama menjalani masa tahanan di lapas.' };
   }
   if (isInPrison(state) && actId === 'doctor' && !['mcu', 'puskesmas', 'swasta', 'igd'].includes(optId)) {
@@ -445,6 +453,10 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   if (isInPrison(state) && actId === 'mind_body' && !['perpus', 'memory_game'].includes(optId)) {
     return { ok: false, msg: 'Hanya perpustakaan dan tes daya ingat yang tersedia selama masa tahanan.' };
   }
+  if (actId === 'social_media') {
+    return { ok: false, msg: 'Semua media sosial (Twt, Instagram, TikTok) diakses langsung melalui Menu HP.' };
+  }
+
   const rng = getRng(state);
   const year = currentYear(state);
   const era = getEraInfo(year);
@@ -454,7 +466,32 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     const rAlias = getCountryRule(optId.replace('emi_', ''));
     if (rAlias) metaOpt = opts.find((o) => o.id === `emi_${rAlias.id}`);
   }
-  metaOpt = metaOpt || { label: optId, cost: 0 };
+  if (!metaOpt && actId === 'emigrate' && optId.startsWith('move_')) {
+    const targetCity = CITIES.find((c) => c.id === optId.replace('move_', ''));
+    if (targetCity) {
+      metaOpt = {
+        id: optId,
+        label: isCharacterAbroad(state) ? `Pulang ke ${targetCity.name}` : `Merantau ke ${targetCity.name}`,
+        cost: eraCost(1800000, year)
+      };
+    }
+  }
+  if (!metaOpt && actId === 'mind_body' && optId.startsWith('book_')) {
+    const bk = BOOK_CATALOG.find((b) => `book_${b.id}` === optId);
+    if (bk) {
+      metaOpt = { id: optId, label: bk.name, cost: scaledActCost(state, bk.cost || 0) };
+    }
+  }
+  if (!metaOpt && actId === 'identity' && optId === 'pindah_agama') {
+    metaOpt = { id: 'pindah_agama', label: 'Pindah Agama Resmi', tag: (state.char.age || 0) < 17 ? 'Min 17 th' : '', cost: 0, locked: (state.char.age || 0) < 17 };
+  }
+  if (!metaOpt) {
+    return { ok: false, msg: 'Aktivitas atau pilihan tidak valid.' };
+  }
+  if (metaOpt.locked) {
+    const reason = metaOpt.tag ? ` (${metaOpt.tag})` : '';
+    return { ok: false, msg: `Pilihan "${metaOpt.label || optId}" masih terkunci${reason}.` };
+  }
 
   // Special direct modal triggers (enforce underage gates before opening modal)
   if (actId === 'gamble' && optId === 'slot_judol' && state.char.age < 18) {
@@ -584,6 +621,11 @@ export function runActivityOption(state, actId, optId, payment = {}) {
 
     if (optId === 'optik') {
       state.char.avatar.glasses = true;
+      if (state.char.avatarConfig?.v === 2 && state.char.avatarConfig.style) {
+        if (!state.char.avatarConfig.style.eyewear || state.char.avatarConfig.style.eyewear === 'none') {
+          state.char.avatarConfig.style.eyewear = 'kotak';
+        }
+      }
       applyStatDelta(state, { kecerdasan: 2, kesehatan: 3 });
       addLog(state, `Aku memeriksakan mata di optik (${coveredLabel}) dan memilih bingkai kacamata baru.`, { tone: 'good' });
       return { ok: true, msg: 'Kacamata terpasang!', resultCard: { title: 'Kacamata Baru', body: `Pemeriksaan mata selesai (${coveredLabel}) dan kacamata langsung terpasang di avatarmu.`, barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
@@ -1203,6 +1245,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
       }
       applyStatDelta(state, { kesehatan: -18 });
       state.char.skckClean = false;
+      state.char.lastCrimeYear = year;
       addLog(state, 'Balap liar berakhir kacau! Aku terjatuh lalu kena razia polisi.', { tone: 'bad' });
       return { ok: true, msg: 'Kecelakaan & razia!', resultCard: { title: 'Kecelakaan & Razia!', body: 'Kamu terjatuh dan diamankan polisi (SKCK kotor).', barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
     }
@@ -1241,12 +1284,17 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     if (optId === 'npwp') {
       const r = registerNpwpCoretax(state);
       if (!r.ok) return r;
-      return { ok: true, msg: `Pajak terdaftar: ${r.label}.`, resultCard: { title: 'NPWP / Coretax Aktif!', body: r.label, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin } };
+      return { ok: true, msg: `Pajak terdaftar: ${r.label}.`, resultCard: { title: 'NPWP dan Coretax Aktif!', body: r.label, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin } };
     }
     if (optId === 'paspor') {
       state.char.licenses.paspor = true;
       addLog(state, `Aku mengurus wawancara imigrasi (${payRes.label}) dan resmi mengantongi Paspor RI.`, { tone: 'good' });
       return { ok: true, msg: 'Paspor terbit!', resultCard: { title: 'Paspor RI Terbit!', body: 'Pintu liburan luar negeri dan emigrasi kini terbuka.', barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+    }
+    if (optId === 'rehabilitate_skck') {
+      const r = rehabilitateSkck(state);
+      if (!r.ok) return r;
+      return { ok: true, msg: r.msg, resultCard: { title: 'SKCK Dipulihkan!', body: 'Catatan SKCK kamu resmi kembali bersih setelah bertahun-tahun berkelakuan baik.', barLabel: 'Reputasi Kampung', barValue: state.char.reputation.kampung } };
     }
   }
 
@@ -1270,19 +1318,69 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   if (actId === 'emigrate') {
     if (optId.startsWith('move_')) {
       const cid = optId.replace('move_', '');
+      const prevCityId = state.char.cityId;
       const wasAbroad = isCharacterAbroad(state);
       state.char.cityId = cid;
+      const c = CITIES.find((x) => x.id === cid);
+      let relocNote = '';
       if (wasAbroad) {
         returnCharacterToIndonesia(state, { tone: 'good' });
       } else {
         state.char.country = 'Indonesia';
+        if (cid !== prevCityId) {
+          // Jika sebelumnya tinggal bersama orang tua di kota asal, merantau ke kota lain otomatis pisah rumah
+          if (state.char.livingWithParents) {
+            const parentInTarget = getParents(state).some((p) => (p.cityId || prevCityId) === cid);
+            if (!parentInTarget) {
+              state.char.livingWithParents = false;
+              getParents(state).forEach((p) => {
+                if ((p.cityId || prevCityId) !== cid) p.inHousehold = false;
+              });
+            }
+          }
+          // Pekerjaan domestik non-remote terdampak pindah kota: ASN/Mil mutasi dinas, swasta non-remote mengundurkan diri
+          if (state.career?.jobId && !state.career.isRemote && !state.career.isAbroadJob) {
+            if (state.career.isAsn || state.career.isMil) {
+              applyStatDelta(state, { stres: 4 });
+              relocNote = ` Surat mutasi dinas ${state.career.title} ke ${c?.name || cid} turut diproses.`;
+            } else {
+              const oldTitle = state.career.title || 'pekerjaan lama';
+              const oldComp = state.career.company || 'perusahaan lama';
+              if (!Array.isArray(state.career.history)) state.career.history = [];
+              state.career.history.push({
+                title: state.career.title,
+                company: state.career.company,
+                years: state.career.years || 0,
+                relocated: true
+              });
+              state.career.jobId = null;
+              state.career.title = null;
+              state.career.company = null;
+              state.career.salary = 0;
+              state.career.isAsn = null;
+              state.career.asnProbation = false;
+              state.career.isMil = null;
+              state.career.isPolitik = false;
+              state.career.coworkers = [];
+              state.career.spKantor = 0;
+              state.career.spCount = 0;
+              state.career.pendingSituation = null;
+              state.career.pendingChallenge = null;
+              state.career.poachOffer = null;
+              if (state.char.bpjsStatus === 'ppu') {
+                state.char.bpjsStatus = 'mandiri_aktif';
+              }
+              ensureWeeklySchedule(state);
+              relocNote = ` Karena kantor tidak mendukung kerja jarak jauh, aku mengundurkan diri dari ${oldTitle} di ${oldComp}.`;
+            }
+          }
+        }
       }
-      const c = CITIES.find((x) => x.id === cid);
       setStage(state, 'alun_alun', 'happy', `Merantau ke ${c?.name}`);
       addLog(state, wasAbroad
         ? `Aku pulang dari luar negeri dan menetap di ${c?.name} (${payRes.label}).`
-        : `Aku merantau ke ${c?.name} (${payRes.label}).`, { tone: 'good' });
-      return { ok: true, msg: `Pindah ke ${c?.name}!`, resultCard: { title: `Selamat Datang di ${c?.name}!`, body: `Perjalanan ${wasAbroad ? 'kepulanganmu' : 'merantaumu'} resmi dimulai (${payRes.label}).`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+        : `Aku merantau ke ${c?.name} (${payRes.label}).${relocNote}`, { tone: 'good' });
+      return { ok: true, msg: `Pindah ke ${c?.name}!`, resultCard: { title: `Selamat Datang di ${c?.name}!`, body: `Perjalanan ${wasAbroad ? 'kepulanganmu' : 'merantaumu'} resmi dimulai (${payRes.label}).${relocNote}`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
     }
     if (optId === 'abroad_ppi') {
       if (state.edu) state.edu.homesick = Math.max(0, (state.edu.homesick || 0) - 25);
@@ -1422,6 +1520,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     const illegal = ['gaple', 'sabung_ayam', 'togel'].includes(optId);
     if (illegal && rng.chance(0.16)) {
       state.char.skckClean = false;
+      state.char.lastCrimeYear = year;
       applyStatDelta(state, { repKampung: -15, keimanan: -8 });
       addLog(state, 'Arena taruhan digerebek aparat! Aku diamankan dan catatan SKCK-ku kotor.', { tone: 'bad' });
       return { ok: true, msg: 'Digerebek polisi!', resultCard: { title: 'Digerebek Aparat!', body: 'Catatan SKCK-mu kini tercoreng.', barLabel: 'Reputasi Kampung', barValue: state.char.reputation.kampung } };
@@ -1433,7 +1532,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
       addIncome(state, 'Hadiah Lomba', `Hadiah ${metaOpt.label}`, prize);
       applyStatDelta(state, { kebahagiaan: 12 });
       addLog(state, `Keberuntungan memihakku! Aku memenangkan hadiah ${rp(prize)} dari ${metaOpt.label}.`, { tone: 'good' });
-      return { ok: true, msg: `Menang ${rp(prize)}!`, resultCard: { title: 'Menang Undian / Taruhan!', body: `Kamu mengantongi hadiah ${rp(prize)}!`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+      return { ok: true, msg: `Menang ${rp(prize)}!`, resultCard: { title: 'Menang Undian dan Taruhan!', body: `Kamu mengantongi hadiah ${rp(prize)}!`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
     }
     if (illegal) applyStatDelta(state, { keimanan: -5, stres: 4 });
     addLog(state, `Belum beruntung pada ${metaOpt.label} kali ini.`);
@@ -1466,11 +1565,12 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     return { ok: true, rewindSteps: steps };
   }
 
-  return { ok: true, msg: 'Aksi selesai.', resultCard: { title: metaOpt.label, body: 'Kegiatan telah diselesaikan.', barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  return { ok: false, msg: 'Aktivitas atau pilihan tidak didukung.' };
 }
 
 
 export function startReadingBook(state, bk, sourceLabel = 'Perpustakaan Gratis', opts = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   ensureLifestyleState(state);
   if (!opts.isNewPurchase) {
     if (getQuotaCount(state.quotas.act, 'book_read') >= 3) {
@@ -1522,6 +1622,7 @@ export function startReadingBook(state, bk, sourceLabel = 'Perpustakaan Gratis',
 }
 
 export function completeBookQuiz(state, bookId, correct, total, sourceLabel = '') {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   const bk = BOOK_CATALOG.find((b) => b.id === bookId);
   if (!bk) return { ok: false, msg: 'Buku tidak ditemukan.' };
   markActivityDone(state, 'studyOrRead');
@@ -1599,6 +1700,7 @@ export function completeBookQuiz(state, bookId, correct, total, sourceLabel = ''
 
 
 export function runJoggingSession(state, paceId, durationId) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (isInPrison(state)) {
     return { ok: false, msg: 'Jogging tidak tersedia selama masa tahanan. Gunakan Olahraga di Halaman Lapas.' };
   }
@@ -1665,6 +1767,10 @@ export function runJoggingSession(state, paceId, durationId) {
 }
 
 export function runInstrumentSession(state, instId, payment = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
+  if (isInPrison(state)) {
+    return { ok: false, msg: 'Latihan alat musik tidak tersedia selama menjalani masa tahanan.' };
+  }
   const used = state.quotas.musicPractice || 0;
   if (used >= 3) {
     return { ok: false, msg: 'Batas latihan alat musik maksimal 3 kali per tahun sudah tercapai (3/3).' };
@@ -1733,6 +1839,7 @@ export const PRISON_ACTIONS = [
 ];
 
 export function runPrisonAction(state, actionId) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (!isInPrison(state)) {
     return { ok: false, msg: 'Aksi ini hanya tersedia saat sedang menjalani masa tahanan.' };
   }

@@ -3,7 +3,7 @@ import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
 import { clamp } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
 import { currentYear, applyStatDelta, getParents, isInPrison, getNpcCallName } from './rules.js?v=v45';
-import { ensureFinanceState, addIncome, spendMoney, getLiquidFunds, spendLiquidMoney } from './finance-engine.js?v=v45';
+import { ensureFinanceState, addIncome, spendMoney, getLiquidFunds, spendLiquidMoney, withdrawFromBank } from './finance-engine.js?v=v45';
 import { addHabitSignal } from './causal-engine.js?v=v45';
 import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
 
@@ -14,6 +14,7 @@ export function ensureCreditState(state) {
   if (typeof fin.slikCol !== 'number' || Number.isNaN(fin.slikCol)) fin.slikCol = 1;
   fin.slikCol = clamp(Math.round(fin.slikCol), 1, 5);
   if (typeof fin.slikCleanYears !== 'number' || Number.isNaN(fin.slikCleanYears)) fin.slikCleanYears = 0;
+  if (typeof fin.autoDebtYears !== 'number' || Number.isNaN(fin.autoDebtYears)) fin.autoDebtYears = 0;
 
   if (!Array.isArray(fin.possessions)) fin.possessions = [];
   if (!Array.isArray(fin.vipPerks)) fin.vipPerks = [];
@@ -34,6 +35,8 @@ export function ensureCreditState(state) {
     fin.investments.sbn = 0;
   }
 
+  if (fin.rentedHome === undefined) fin.rentedHome = null;
+
   // Migrasi ringan aset & pinjaman dari save lama
   for (const v of fin.vehicles) {
     if (typeof v.condition !== 'number' || Number.isNaN(v.condition)) v.condition = 96;
@@ -44,6 +47,12 @@ export function ensureCreditState(state) {
     if (typeof p.rented !== 'boolean') p.rented = (p.monthlyRent || 0) > 0 && !p.isLand;
     if (typeof p.pbbArrears !== 'number' || Number.isNaN(p.pbbArrears)) p.pbbArrears = 0;
     if (typeof p.pbbMissedYears !== 'number' || Number.isNaN(p.pbbMissedYears)) p.pbbMissedYears = 0;
+    if (!Array.isArray(p.upgrades)) p.upgrades = [];
+    if (typeof p.insured !== 'boolean') p.insured = false;
+    if (!p.rentStrategy || !['murah', 'standar', 'premium'].includes(p.rentStrategy)) p.rentStrategy = 'standar';
+    if (typeof p.isPrimaryHome !== 'boolean') p.isPrimaryHome = false;
+    if (typeof p.housewarmingDone !== 'boolean') p.housewarmingDone = false;
+    if (p.kprScheme === undefined) p.kprScheme = p.isFlpp ? 'flpp' : null;
   }
   for (const item of fin.possessions) {
     if (typeof item.condition !== 'number' || Number.isNaN(item.condition)) item.condition = 96;
@@ -72,9 +81,54 @@ export function ensureCreditState(state) {
   return fin;
 }
 
+export function estimateAnnualBorrowerIncome(state) {
+  const career = state?.career || {};
+  const fin = state?.finance || {};
+  let total = 0;
+  if ((career.salary || 0) > 0) {
+    total += Math.round(career.salary * 13);
+  }
+  if (career.partTime && (career.partTime.salary || 0) > 0) {
+    total += Math.round(career.partTime.salary * 12);
+  }
+  if ((career.pension || 0) > 0) {
+    total += Math.round(career.pension * 12);
+  }
+  for (const biz of career.businesses || []) {
+    if (biz && (biz.monthlyNet || 0) > 0) {
+      total += Math.round(biz.monthlyNet * 9);
+    }
+  }
+  for (const p of fin.properties || []) {
+    if (p && !p.isLand && p.rented !== false && (p.monthlyRent || 0) > 0) {
+      total += Math.round(p.monthlyRent * 12);
+    }
+  }
+  const marriedHome = (state?.npcs || []).find((n) => (
+    n && n.alive && n.group === 'partner' && (n.role === 'Suami' || n.role === 'Istri') && n.inHousehold && (n.monthlySalary || 0) > 0
+  ));
+  if (marriedHome) {
+    total += Math.round(marriedHome.monthlySalary * 12 * 0.35);
+  }
+  return Math.max(0, Math.round(total));
+}
+
+export function computeExistingAnnualInstallments(state) {
+  const fin = ensureCreditState(state);
+  let total = 0;
+  for (const ln of fin.loans || []) {
+    if (!ln || (ln.amount || 0) <= 0) continue;
+    if (ln.kind === 'pinjol_ilegal' && ln.reportedOjk) continue;
+    total += Math.max(0, Math.round(ln.annualInstallment || 0));
+  }
+  if ((fin.debt || 0) > 0) {
+    total += Math.round(fin.debt * 0.25);
+  }
+  return total;
+}
+
 export function canApproveOfficialCredit(state, maxCol = 3, opts = {}) {
   const fin = ensureCreditState(state);
-  const year = currentYear(state);
   if (state.char.age < 18) {
     return { ok: false, reason: 'Kredit & cicilan resmi baru terbuka mulai usia 18 tahun.' };
   }
@@ -94,6 +148,24 @@ export function canApproveOfficialCredit(state, maxCol = 3, opts = {}) {
       ok: false,
       reason: `Ditolak SLIK OJK (${meta.label})! Lunasi tunggakan kredit resmi terlebih dahulu untuk memulihkan kolektibilitas.`
     };
+  }
+  // Evaluasi rasio cicilan terhadap penghasilan (DSR <= 55%) kecuali memiliki cadangan dana likuid memadai
+  const newInstallment = Math.max(0, Math.round(Number(opts.newAnnualInstallment) || 0));
+  if (newInstallment > 0) {
+    const annualIncome = estimateAnnualBorrowerIncome(state);
+    const existingAnnual = computeExistingAnnualInstallments(state);
+    const projectedDebtService = existingAnnual + newInstallment;
+    const newPrincipal = Math.max(newInstallment, Math.round(Number(opts.newPrincipal) || 0));
+    const liquidBackstop = getLiquidFunds(state).total + Math.round((fin.investments?.deposito || 0) * 0.8);
+    if (projectedDebtService > annualIncome * 0.55 && liquidBackstop < newPrincipal * 1.1) {
+      return {
+        ok: false,
+        dsrRejected: true,
+        reason: annualIncome <= 0
+          ? 'Ditolak analisis kemampuan bayar (DSR): belum memiliki penghasilan tetap atau cadangan tabungan yang mencukupi untuk cicilan ini.'
+          : `Ditolak analisis kemampuan bayar (DSR): total cicilan tahunan (${rp(projectedDebtService)}) melebihi 55% penghasilan tahunan (${rp(annualIncome)}).`
+      };
+    }
   }
   return { ok: true };
 }
@@ -160,11 +232,21 @@ export function takeLoanProduct(state, productId) {
   if (isPinjolProd && fin.lastPinjolYear === year) {
     return { ok: false, msg: 'Batas maksimal 1 pinjaman online (pinjol) baru per tahun.' };
   }
+  if (prod.kind === 'pinjol_ilegal' && (fin.loans || []).some((l) => l.kind === 'pinjol_ilegal' && l.reportedOjk && (l.amount || 0) > 0)) {
+    return { ok: false, msg: 'Nomor dan data perangkatmu sudah diblokir jaringan pinjol ilegal setelah laporan ke Satgas Pasti OJK.' };
+  }
   if (prod.requireJob && !state.career.jobId) {
     return { ok: false, msg: `${prod.name} mensyaratkan pekerjaan tetap & slip gaji aktif.` };
   }
+  const principal = eraCost(prod.amount, year);
+  const estTenor = Math.max(1, Math.round(prod.tenorYears || 2));
+  const estAnnualInstallment = Math.max(100000, Math.round((principal * (1 + (prod.rate || 0.14) * Math.min(2, estTenor * 0.45))) / estTenor));
   if (prod.reportsSlik) {
-    const check = canApproveOfficialCredit(state, prod.slikMaxCol || 3, { kind: prod.kind });
+    const check = canApproveOfficialCredit(state, prod.slikMaxCol || 3, {
+      kind: prod.kind,
+      newAnnualInstallment: estAnnualInstallment,
+      newPrincipal: principal
+    });
     if (!check.ok) {
       const isSlikReject = fin.slikCol > (prod.slikMaxCol || 3);
       addLog(
@@ -176,14 +258,14 @@ export function takeLoanProduct(state, productId) {
           tone: 'warn',
           originSummary: isSlikReject
             ? 'Riwayat kredit SLIK OJK memengaruhi persetujuan pinjaman resmi'
-            : 'Persyaratan administrasi (e-KTP, rekening bank, atau batas pinjaman) belum terpenuhi'
+            : check.dsrRejected
+              ? 'Rasio cicilan terhadap penghasilan (DSR) melebihi batas aman kredit'
+              : 'Persyaratan administrasi (e-KTP, rekening bank, atau batas pinjaman) belum terpenuhi'
         }
       );
       return { ok: false, msg: check.reason };
     }
   }
-
-  const principal = eraCost(prod.amount, year);
   const loan = createInstallmentLoan(state, {
     kind: prod.kind,
     label: prod.name,
@@ -339,6 +421,9 @@ export function reportIllegalPinjol(state, loanId) {
   if (ln.reportedOjk) {
     return { ok: false, msg: 'Pinjol ilegal ini sudah dilaporkan ke Satgas Pasti OJK & Polisi.' };
   }
+  if ((ln.missedCount || 0) <= 0 && !ln.harassmentLogged) {
+    return { ok: false, msg: 'Laporan Satgas Pasti OJK membutuhkan bukti pelanggaran atau teror penagihan (belum ada insiden penagihan ilegal yang tercatat).' };
+  }
   ln.reportedOjk = true;
   ln.missedCount = 0;
   // Penghentian teror & penghapusan bunga liar yang membengkak; pokok masih tersisa jika ingin diselesaikan damai, atau dianggap diblokir
@@ -363,6 +448,7 @@ export function reportIllegalPinjol(state, loanId) {
 
 function applyIllegalDoxxingDamage(state, ln) {
   const fin = ensureCreditState(state);
+  ln.harassmentLogged = true;
   const sm = syncSocialMediaState(state);
   sm.doxxed = true;
   sm.doxxedUntilYear = currentYear(state) + 2;
@@ -554,6 +640,73 @@ export function processAnnualLoansAndCredit(state, closedYear) {
       addLog(state, `Pembayaran cicilan lancar selama 2 tahun! Status SLIK OJK membaik ke ${getSlikMeta(fin.slikCol).label}.`, { tone: 'good' });
     }
   }
+}
+
+export function processAnnualAutoDebt(state, closedYear = currentYear(state)) {
+  const fin = ensureCreditState(state);
+  if ((fin.debt || 0) <= 0) {
+    fin.autoDebtYears = 0;
+    return { paidFromBank: 0, interestAdded: 0, remaining: 0, slikDegraded: false };
+  }
+
+  // Upayakan pelunasan otomatis dari saldo rekening bank reguler dewasa agar tidak menumpuk bunga
+  let paidFromBank = 0;
+  const age = Number(state?.char?.age || 0);
+  const acc = fin.bankAccount;
+  if (age >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant && (acc.balance || 0) > 0) {
+    const pull = Math.min(Math.round(acc.balance), Math.round(fin.debt));
+    if (pull > 0) {
+      const wd = withdrawFromBank(state, pull, { desc: 'Autodebet pelunasan Utang berjalan', year: closedYear });
+      if (wd.ok) {
+        const sp = spendMoney(state, 'Lainnya', 'Pelunasan otomatis Utang berjalan dari rekening', pull, {
+          mandatory: false,
+          isManualDebtRepay: true,
+          year: closedYear
+        });
+        if (sp.ok) {
+          fin.debt = Math.max(0, Math.round(fin.debt - pull));
+          paidFromBank = pull;
+        }
+      }
+    }
+  }
+
+  if (fin.debt <= 0) {
+    fin.autoDebtYears = 0;
+    if (paidFromBank > 0) {
+      addLog(state, `Utang berjalan sebesar ${rp(paidFromBank)} otomatis dilunasi dari saldo rekening bank.`, { tone: 'good' });
+    }
+    return { paidFromBank, interestAdded: 0, remaining: 0, slikDegraded: false };
+  }
+
+  // Sisa utang darurat/tagihan wajib yang belum terbayar dikenai bunga keterlambatan 10%/tahun
+  fin.autoDebtYears = (fin.autoDebtYears || 0) + 1;
+  const interestAdded = Math.max(1000, Math.round(fin.debt * 0.10));
+  fin.debt = Math.round(fin.debt + interestAdded);
+
+  let slikDegraded = false;
+  const chronicThreshold = eraCost(2_000_000, closedYear);
+  if (fin.autoDebtYears >= 2 && fin.debt >= chronicThreshold) {
+    if ((fin.slikCol || 1) < 4) {
+      fin.slikCol = Math.min(4, (fin.slikCol || 1) + 1);
+      fin.slikCleanYears = 0;
+      slikDegraded = true;
+    }
+    applyStatDelta(state, { stres: 6 });
+  } else {
+    applyStatDelta(state, { stres: 3 });
+  }
+
+  addLog(
+    state,
+    `Utang tagihan belum lunas (${fin.autoDebtYears} th) dikenai bunga keterlambatan 10% (+${rp(interestAdded)}, total ${rp(fin.debt)}).${slikDegraded ? ` Catatan SLIK OJK turun ke ${getSlikMeta(fin.slikCol).label}!` : ''}`,
+    {
+      tone: 'bad',
+      originSummary: 'Utang tagihan yang menunggak bertahun-tahun berbunga dan menekan kesehatan kredit'
+    }
+  );
+
+  return { paidFromBank, interestAdded, remaining: fin.debt, slikDegraded };
 }
 
 export function resolveCreditIncident(state, incidentType, loanId, choice) {

@@ -47,6 +47,48 @@ export const PURCHASE_CONSTANTS = {
   DEFY_HAPPY_PENALTY: -5    // [default] Bahagia -5 saat nekat tetap beli
 };
 
+const HIGHER_ED_DEGREE_RE = /\b(D3|D4|S1|S2|S3|Profesi|Kedinasan|Sarjana|Magister|Doktor)\b/i;
+
+export function hasGraduatedCollege(state) {
+  const edu = state?.edu;
+  if (!edu) return false;
+  if (Array.isArray(edu.degreeHistory) && edu.degreeHistory.length > 0) return true;
+  if (HIGHER_ED_DEGREE_RE.test(String(edu.ijazahTertinggi || ''))) return true;
+  if (Array.isArray(edu.ijazahList) && edu.ijazahList.some((x) => HIGHER_ED_DEGREE_RE.test(String(x || '')))) {
+    return true;
+  }
+  return false;
+}
+
+export function isMarriedAdult(state) {
+  return (state?.npcs || []).some((n) => (
+    n && n.alive && n.group === 'partner' && (n.role === 'Suami' || n.role === 'Istri')
+  ));
+}
+
+export function canUseParentFunding(state) {
+  const parents = getParents(state);
+  if (!parents.length) {
+    return { allowed: false, reason: 'Orang tua sudah tiada.' };
+  }
+  if (state?.char?.kkStatus === 'dicoret') {
+    return { allowed: false, reason: 'Statusmu masih dicoret dari KK sehingga orang tua tidak menanggung biayamu.' };
+  }
+  if (hasGraduatedCollege(state)) {
+    return {
+      allowed: false,
+      reason: 'Setelah lulus kuliah, kamu sudah mandiri secara finansial sehingga opsi dibayari atau bagi dua dengan orang tua tidak lagi tersedia.'
+    };
+  }
+  if (isMarriedAdult(state)) {
+    return {
+      allowed: false,
+      reason: 'Setelah berumah tangga, kamu mandiri secara finansial dan tidak lagi menggunakan opsi dibayari atau bagi dua dengan orang tua.'
+    };
+  }
+  return { allowed: true, reason: null };
+}
+
 export function inferExpenseCategory(label = '') {
   const s = String(label).toLowerCase();
   if (/tilang|denda lalu/.test(s)) return 'Tilang';
@@ -139,6 +181,15 @@ export function processPayment(state, cost, mode, selfAmount = 0, requestLabel =
       paidEwallet: sp.paidEwallet || 0,
       label: `Bayar sendiri (${rp(cost)})`
     };
+  }
+
+  // Kloter 6: Lulusan kuliah & dewasa menikah mandiri finansial (blokir dibayari / bagi dua dengan orang tua)
+  const isParentFundingMode = effectiveMode === 'parent_full' || effectiveMode === 'parent' || effectiveMode === 'split';
+  if (isParentFundingMode) {
+    const parentGate = canUseParentFunding(state);
+    if (!parentGate.allowed && (hasGraduatedCollege(state) || isMarriedAdult(state))) {
+      return { ok: false, msg: parentGate.reason };
+    }
   }
 
   // Cek ketersediaan orang tua

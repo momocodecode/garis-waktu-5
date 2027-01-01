@@ -1,6 +1,8 @@
 // Katalog Sekolah & Kampus Nasional Berperingkat (SD -> Kuliah) + Normalisasi Metadata Seragam
 // Tidak mengganti/menghapus daftar lama atau 17 negara luar negeri.
 
+import { getCity } from './cities-data.js?v=v45';
+
 const CITY_LABELS = {
   jakarta: 'Jakarta',
   surabaya: 'Surabaya',
@@ -8,24 +10,37 @@ const CITY_LABELS = {
   yogyakarta: 'Yogyakarta',
   semarang: 'Semarang',
   madiun: 'Madiun',
+  malang: 'Malang',
   denpasar: 'Denpasar',
+  mataram: 'Mataram',
+  kupang: 'Kupang',
   medan: 'Medan',
+  palembang: 'Palembang',
+  padang: 'Padang',
+  batam: 'Batam',
+  balikpapan: 'Balikpapan',
+  banjarmasin: 'Banjarmasin',
+  pontianak: 'Pontianak',
   makassar: 'Makassar',
+  manado: 'Manado',
+  ambon: 'Ambon',
+  jayapura: 'Jayapura',
   desa_jatim: 'Sumberrejo, Jatim',
   desa_jateng: 'Kalibening, Jateng',
   serpong: 'Serpong',
   bogor: 'Bogor',
-  solo: 'Boyolali / Solo',
+  solo: 'Boyolali & Solo',
   magelang: 'Magelang',
-  malang: 'Malang',
-  padang: 'Padang',
   ponorogo: 'Ponorogo',
   toba: 'Toba',
   local: 'Lokal'
 };
 
 export function getSchoolCityLabel(cityId) {
-  return CITY_LABELS[cityId] || 'Lokal';
+  if (!cityId || cityId === 'local') return 'Lokal';
+  if (CITY_LABELS[cityId]) return CITY_LABELS[cityId];
+  const found = getCity(cityId);
+  return found && found.id === cityId ? found.name : 'Lokal';
 }
 
 export const TIER_DEFAULTS = {

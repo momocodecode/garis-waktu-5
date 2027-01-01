@@ -20,7 +20,7 @@ import {
   runYearTurnAnimation, runTabSlideAnimation, bindGlobalTactileAndSkip
 } from './album-animator.js?v=v45';
 import { UI_DEFAULTS, esc } from './ui-config.js?v=v45';
-import { renderBirthScreen } from './screens/birth.js?v=v45';
+import { renderBirthScreen, cleanupBirthScreen } from './screens/birth.js?v=v45';
 import { renderJournalTab, renderSchoolCareerTab, renderAssetsTab, renderRelTab, renderActivitiesTab } from './screens/tabs.js?v=v45';
 import { renderActiveModal, isMandatoryModal } from './modals.js?v=v45';
 import { renderPhoneModal } from './phone-modals.js?v=v45';
@@ -35,7 +35,8 @@ const toastRoot = document.getElementById('toast-root');
 function makeDefaultBirthDraft() {
   return {
     name: '', gender: 'L', birthYear: 2026, cityId: 'madiun', startStage: 'birth',
-    strata: '', religion: '', mode: 'santai', orientation: 'alami',
+    strata: '', familyDynamic: '', religion: '', mode: 'santai', orientation: 'alami',
+    avatarConfig: null,
     avatar: { skin: 'sawo_muda', hairColor: 'hitam', hairStyle: 'lurus', headgear: 'none', glasses: false }
   };
 }
@@ -375,6 +376,7 @@ const ctx = {
       birthYear: prev.char.birthYear + prev.char.age - heir.age,
       cityId: prev.char.cityId,
       strata: prev.char.strata,
+      familyDynamic: prev.char.familyDynamic || '',
       religion: prev.char.religion,
       mode: prev.meta.mode,
       generation: prev.meta.generation + 1,
@@ -435,6 +437,7 @@ function render() {
       return;
     }
 
+    cleanupBirthScreen();
     appEl.classList.remove('is-birth');
     const prevVp = appEl.querySelector('#main-vp');
     const prevScrollTop = prevVp ? prevVp.scrollTop : 0;
@@ -460,6 +463,7 @@ function render() {
     const portraitHtml = renderPolaroidCard(c, {
       size: 'xs',
       stageKey: stageInfo.key,
+      isWorking: Boolean(s.career?.jobId || s.career?.title),
       isAsn: Boolean(s.career.isAsn),
       jobCat: s.career.cat,
       jobTitle: s.career.title,

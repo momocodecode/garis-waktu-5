@@ -287,7 +287,12 @@ function getPartnerNpcOrFail(state, npcId) {
 
 export function getPartnerActionMenu(state, npc) {
   ensurePartnerState(state);
-  if (!npc || npc.group !== 'partner' || !npc.alive) return { mode: 'none', status: null, items: [] };
+  if (!state?.char?.alive || !npc || npc.group !== 'partner' || !npc.alive) {
+    return { mode: 'none', status: null, items: [] };
+  }
+  if (isInPrison(state)) {
+    return { mode: 'none', status: getPartnerLocationStatus(state, npc), items: [], blockedByPrison: true };
+  }
   ensurePartnerNpcFields(state, npc);
   const status = getPartnerLocationStatus(state, npc);
   const age = state.char?.age || 0;
@@ -376,6 +381,7 @@ export function getRelocationMoveCost(state, npc) {
 
 export function bookPartnerReunion(state, npcId, activityChoice = 'dinner') {
   ensurePartnerState(state);
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (isInPrison(state)) {
     return { ok: false, msg: 'Tidak bisa membeli tiket kunjungan saat sedang menjalani masa tahanan.' };
   }
@@ -424,6 +430,7 @@ export function bookPartnerReunion(state, npcId, activityChoice = 'dinner') {
 
 export function runPartnerLdrAction(state, npcId, actionId, payload = {}) {
   ensurePartnerState(state);
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (isInPrison(state)) {
     return { ok: false, msg: 'Aksi LDR dibatasi selama menjalani masa tahanan.' };
   }
@@ -524,8 +531,39 @@ export function runPartnerLdrAction(state, npcId, actionId, payload = {}) {
   return { ok: false, msg: 'Aksi LDR tidak didukung.' };
 }
 
+export function evaluateBiologicalFertility(state, partner) {
+  if (!state?.char || !partner) {
+    return { fertile: false, menopause: false, reason: 'Data pasangan tidak lengkap.', femaleAge: 0, maleAge: 0, ageMult: 0 };
+  }
+  const sameSex = partner.gender === state.char.gender;
+  if (sameSex) {
+    return { fertile: false, menopause: false, reason: 'Kehamilan alami tidak dimungkinkan untuk pasangan sesama jenis.', femaleAge: 0, maleAge: 0, ageMult: 0 };
+  }
+  if (state.char.sterilized) {
+    return { fertile: false, menopause: false, reason: 'Kamu sudah menjalani prosedur sterilisasi permanen.', femaleAge: 0, maleAge: 0, ageMult: 0 };
+  }
+  const femaleAge = state.char.gender === 'P' ? (Number(state.char.age) || 0) : (Number(partner.age) || 0);
+  const maleAge = state.char.gender === 'L' ? (Number(state.char.age) || 0) : (Number(partner.age) || 0);
+  if (femaleAge < 16 || maleAge < 16) {
+    return { fertile: false, menopause: false, reason: 'Usia biologis belum mencukupi untuk kehamilan.', femaleAge, maleAge, ageMult: 0 };
+  }
+  if (femaleAge > 45) {
+    return {
+      fertile: false,
+      menopause: true,
+      reason: `Di usia ${femaleAge} tahun, peluang kehamilan alami sudah sangat kecil karena memasuki masa menopause.`,
+      femaleAge,
+      maleAge,
+      ageMult: 0
+    };
+  }
+  const ageMult = femaleAge <= 34 ? 1.0 : femaleAge <= 39 ? 0.62 : 0.25;
+  return { fertile: true, menopause: false, reason: null, femaleAge, maleAge, ageMult };
+}
+
 export function runPartnerLocalAction(state, npcId, actionId, payload = {}) {
   ensurePartnerState(state);
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (isInPrison(state)) {
     return { ok: false, msg: 'Aktivitas pasangan tidak tersedia selama menjalani masa tahanan.' };
   }
@@ -683,11 +721,18 @@ export function runPartnerLocalAction(state, npcId, actionId, payload = {}) {
       addLog(state, `Diskusi soal rencana anak dengan ${pCall} ditunda hingga hubungan lebih mantap.`, { tone: 'warn' });
       return { ok: false, msg: body, resultCard: partnerCard(state, npc, 'Belum Siap', body, { ribbonTone: 'amber', ico: 'baby' }) };
     }
+    const fert = evaluateBiologicalFertility(state, npc);
+    if (fert.menopause) {
+      npc.closeness = clamp((npc.closeness ?? 50) + 4);
+      const body = `Kalian berdiskusi dari hati ke hati. ${fert.reason} Kalian sepakat menikmati kebersamaan atau mempertimbangkan adopsi jika menginginkan anak.`;
+      addLog(state, `Aku dan ${pCall} membicarakan rencana anak, namun usia biologis sudah melewati masa subur alami.`, { tone: 'normal' });
+      return { ok: true, pregnant: false, menopauseBlocked: true, msg: body, resultCard: partnerCard(state, npc, 'Pertimbangan Usia', body, { ribbonTone: 'amber', ico: 'baby' }) };
+    }
     state.char.birthControl = false;
     npc.closeness = clamp((npc.closeness ?? 50) + 10);
     applyStatDelta(state, { kebahagiaan: 10 });
-    const sameSex = npc.gender === state.char.gender;
-    if (!sameSex && !state.char.sterilized && !state.char.pregnant && rng.chance(0.42)) {
+    const chance = fert.fertile ? 0.42 * fert.ageMult : 0;
+    if (fert.fertile && !state.char.pregnant && rng.chance(chance)) {
       state.char.pregnant = true;
       state.char.pregnantPartnerId = npc.id;
       const body = `Diskusi hangat tentang masa depan keluarga berujung kabar bahagia: kalian menantikan buah hati tahun depan!`;
@@ -758,6 +803,7 @@ export function computePartnerRelocationChance(state, npc) {
 
 export function relocatePartnerToPlayer(state, npcId, opts = {}) {
   ensurePartnerState(state);
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (isInPrison(state)) {
     return { ok: false, msg: 'Tidak bisa memboyong pasangan saat sedang di tahanan.' };
   }
@@ -909,6 +955,7 @@ export function handlePartnerOnPlayerRelocate(state, decision = 'bring', targetL
  */
 export function attemptCheating(state, opts = {}) {
   ensurePartnerState(state);
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   const partner = getPartner(state);
   if (!partner) return { ok: false, msg: 'Kamu belum memiliki pasangan aktif.' };
   ensurePartnerNpcFields(state, partner);
@@ -1001,19 +1048,77 @@ export function attemptCheating(state, opts = {}) {
   };
 }
 
-function splitDivorceAssets(state, partnerName) {
-  const cashNow = Math.max(0, Math.round(state.finance.cash || 0));
-  const acc = state.finance.bankAccount;
-  const bankNow = ((state.char.age || 0) >= 17 && acc?.opened && acc.type === 'reguler')
+export function setupChildSupportOnDivorce(state, exNpc) {
+  if (!state || !exNpc) return { active: false, count: 0 };
+  const minorKids = (state.npcs || []).filter((n) => (
+    n && n.alive && n.group === 'children'
+    && (Number(n.age) || 0) < 18
+    && !n.abandoned
+    && n.acknowledged !== false
+    && (!n.otherParentId || n.otherParentId === exNpc.id)
+  ));
+  if (minorKids.length > 0) {
+    exNpc.childSupportActive = true;
+    exNpc.childSupportChildIds = minorKids.map((k) => k.id);
+    return { active: true, count: minorKids.length, childIds: exNpc.childSupportChildIds };
+  }
+  exNpc.childSupportActive = false;
+  exNpc.childSupportChildIds = [];
+  return { active: false, count: 0, childIds: [] };
+}
+
+export function splitDivorceAssets(state, partnerName, opts = {}) {
+  const fin = state.finance;
+  const year = currentYear(state);
+  const ratio = typeof opts.ratio === 'number'
+    ? opts.ratio
+    : (opts.fault === 'player' ? 0.40 : opts.fault === 'partner' ? 0.25 : 0.35);
+
+  const cashNow = Math.max(0, Math.round(fin.cash || 0));
+  const acc = fin.bankAccount;
+  const bankNow = ((state.char.age || 0) >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant)
     ? Math.max(0, Math.round(acc.balance || 0))
     : 0;
-  const split = Math.round((cashNow + bankNow) * 0.35);
-  if (split > cashNow && bankNow > 0) {
-    withdrawFromBank(state, Math.min(bankNow, split - cashNow));
+
+  const inv = fin.investments || {};
+  const invKeys = ['deposito', 'reksadana', 'saham', 'sbn'];
+  const invTotal = invKeys.reduce((s, k) => s + Math.max(0, Math.round(inv[k] || 0)), 0);
+  const goldUnit = eraCost(1450000, year);
+  const goldGramsNow = Math.max(0, Number(fin.goldGrams || 0));
+  const goldValNow = Math.round(goldGramsNow * goldUnit);
+
+  const totalDivisible = cashNow + bankNow + invTotal + goldValNow;
+  const split = Math.round(totalDivisible * ratio);
+  if (split <= 0) return 0;
+
+  // 1. Potong dulu dari kas + rekening bank reguler aktif (hormati rekening dormant!)
+  const liquidTarget = Math.min(split, cashNow + bankNow);
+  if (liquidTarget > cashNow && bankNow > 0) {
+    withdrawFromBank(state, Math.min(bankNow, liquidTarget - cashNow));
   }
-  if (split > 0) {
-    spendMoney(state, 'Lainnya', `Pembagian harta gana-gini cerai (${partnerName})`, split, { mandatory: true });
+  if (liquidTarget > 0) {
+    spendMoney(state, 'Lainnya', `Pembagian harta gana-gini cerai (${partnerName})`, liquidTarget, { mandatory: true });
   }
+
+  // 2. Bila masih ada sisa kewajiban gana-gini, cairkan sebagian investasi dan emas agar aset tidak bisa disembunyikan
+  let rem = split - liquidTarget;
+  if (rem > 0 && inv) {
+    for (const k of invKeys) {
+      if (rem <= 0) break;
+      const cur = Math.max(0, Math.round(inv[k] || 0));
+      if (cur <= 0) continue;
+      const take = Math.min(cur, rem);
+      inv[k] = cur - take;
+      rem -= take;
+    }
+  }
+  if (rem > 0 && goldGramsNow > 0 && goldUnit > 0) {
+    const gramsNeeded = Math.min(goldGramsNow, Number((rem / goldUnit).toFixed(2)));
+    const takenVal = Math.min(rem, Math.round(gramsNeeded * goldUnit));
+    fin.goldGrams = Math.max(0, Number((goldGramsNow - gramsNeeded).toFixed(2)));
+    rem -= takenVal;
+  }
+
   return split;
 }
 
@@ -1050,12 +1155,15 @@ export function resolveCheatingConfrontation(state, choice, affairMeta = {}) {
       addLog(state, body, { tone: 'warn' });
       return { ok: true, outcome: 'forgiven_scarred', msg: body, resultCard: partnerCard(state, partner, 'Kesempatan Kedua yang Berat', body, { ribbonTone: 'amber', ico: 'alert', barLabel: 'Kepercayaan', barValue: partner.trust }) };
     }
-    const split = married ? splitDivorceAssets(state, partner.name) : 0;
+    const split = married ? splitDivorceAssets(state, partner.name, { fault: 'player' }) : 0;
     partner.group = 'exes';
     partner.role = married ? 'Mantan Pasangan' : 'Mantan Pacar';
     partner.inHousehold = false;
+    partner.financeShared = false;
+    const cs = married ? setupChildSupportOnDivorce(state, partner) : { active: false, count: 0 };
     applyStatDelta(state, { kebahagiaan: -14, stres: 12 });
-    const body = `Permintaan maafmu tak cukup menghapus luka. ${partner.name} memilih mengakhiri hubungan${married ? ` (pembagian harta: ${rp(split)})` : ''}.`;
+    const csNote = cs.active ? ` Kewajiban nafkah untuk ${cs.count} anak aktif hingga dewasa.` : '';
+    const body = `Permintaan maafmu tak cukup menghapus luka. ${partner.name} memilih mengakhiri hubungan${married ? ` (pembagian harta: ${rp(split)})` : ''}.${csNote}`;
     addLog(state, body, { tone: 'bad' });
     return { ok: true, outcome: 'dumped', split, msg: body, resultCard: partnerCard(state, partner, married ? 'Resmi Bercerai' : 'Diputus!', body, { ribbonTone: 'red', ico: 'rel' }) };
   }
@@ -1073,20 +1181,25 @@ export function resolveCheatingConfrontation(state, choice, affairMeta = {}) {
     partner.trust = 0;
     partner.closeness = clamp((partner.closeness ?? 50) - 45);
     applyStatDelta(state, { repKeluarga: -10, repKampung: -10, stres: 12 });
-    const split = married ? splitDivorceAssets(state, partner.name) : 0;
+    const split = married ? splitDivorceAssets(state, partner.name, { fault: 'player' }) : 0;
     partner.group = 'exes';
     partner.role = married ? 'Mantan Pasangan' : 'Mantan Pacar';
     partner.inHousehold = false;
-    const body = `Bukti terlalu kuat! ${partner.name} murka karena merasa dibohongi, membeberkan masalah ke keluarga/lingkungan, dan langsung mengakhiri hubungan${married ? ` (pembagian harta: ${rp(split)})` : ''}.`;
+    partner.financeShared = false;
+    const cs = married ? setupChildSupportOnDivorce(state, partner) : { active: false, count: 0 };
+    const csNote = cs.active ? ` Kewajiban nafkah untuk ${cs.count} anak aktif hingga dewasa.` : '';
+    const body = `Bukti terlalu kuat! ${partner.name} murka karena merasa dibohongi, membeberkan masalah ke keluarga dan lingkungan, lalu langsung mengakhiri hubungan${married ? ` (pembagian harta: ${rp(split)})` : ''}.${csNote}`;
     addLog(state, body, { tone: 'bad' });
     return { ok: true, outcome: 'busted_hard', split, msg: body, resultCard: partnerCard(state, partner, 'Skandal Terbongkar!', body, { ribbonTone: 'red', ico: 'bolt' }) };
   }
 
   if (choice === 'leave_for_affair') {
-    const split = married ? splitDivorceAssets(state, partner.name) : 0;
+    const split = married ? splitDivorceAssets(state, partner.name, { fault: 'player' }) : 0;
     partner.group = 'exes';
     partner.role = married ? 'Mantan Pasangan' : 'Mantan Pacar';
     partner.inHousehold = false;
+    partner.financeShared = false;
+    if (married) setupChildSupportOnDivorce(state, partner);
     partner.trust = 0;
     partner.closeness = 0;
 
@@ -1251,14 +1364,17 @@ export function resolvePartnerAffairEvent(state, choice) {
   }
 
   if (choice === 'break_up_divorce') {
-    const split = married ? splitDivorceAssets(state, partner.name) : 0;
+    const split = married ? splitDivorceAssets(state, partner.name, { fault: 'partner' }) : 0;
     partner.group = 'exes';
     partner.role = married ? 'Mantan Pasangan' : 'Mantan Pacar';
     partner.inHousehold = false;
+    partner.financeShared = false;
     partner.partnerCheatingActive = false;
     partner.partnerCheatingDiscovered = false;
+    const cs = married ? setupChildSupportOnDivorce(state, partner) : { active: false, count: 0 };
     applyStatDelta(state, { kebahagiaan: -10, stres: 8 });
-    const body = `Cukup sudah! Kamu resmi ${married ? `bercerai dari ${partner.name} (pembagian harta: ${rp(split)})` : `memutus hubungan dengan ${partner.name}`}.`;
+    const csNote = cs.active ? ` Kewajiban nafkah untuk ${cs.count} anak tetap berjalan.` : '';
+    const body = `Cukup sudah! Kamu resmi ${married ? `bercerai dari ${partner.name} (pembagian harta lebih ringan 25%: ${rp(split)})` : `memutus hubungan dengan ${partner.name}`}.${csNote}`;
     addLog(state, body, { tone: 'bad' });
     return { ok: true, outcome: 'ended', split, msg: body, resultCard: partnerCard(state, partner, married ? 'Resmi Bercerai' : 'Hubungan Berakhir', body, { ribbonTone: 'red', ico: 'rel' }) };
   }
@@ -1358,9 +1474,12 @@ export function resolveFlirtConfrontation(state, choice, meta = {}) {
     partner.exKind = married ? 'mantan_pasangan' : 'mantan_pacar';
     partner.role = married ? 'Mantan Pasangan' : 'Mantan Pacar';
     partner.inHousehold = false;
+    partner.financeShared = false;
+    const cs = married ? setupChildSupportOnDivorce(state, partner) : { active: false, count: 0 };
     applyStatDelta(state, { kebahagiaan: -8, stres: 8 });
+    const csNote = cs.active ? ` Kewajiban nafkah untuk ${cs.count} anak aktif hingga dewasa.` : '';
     const body = married
-      ? `Kamu memilih berpisah dari ${partner.name} setelah pertengkaran soal ${targetName} (pembagian harta: ${rp(split)}).`
+      ? `Kamu memilih berpisah dari ${partner.name} setelah pertengkaran soal ${targetName} (pembagian harta: ${rp(split)}).${csNote}`
       : `Kamu memilih mengakhiri hubungan dengan ${partner.name} setelah ketahuan menggoda ${targetName}.`;
     addLog(state, body, { tone: 'bad' });
     return { ok: true, outcome: 'ended', split, msg: body, resultCard: partnerCard(state, partner, married ? 'Resmi Bercerai' : 'Hubungan Berakhir', body, { ribbonTone: 'red', ico: 'rel' }) };

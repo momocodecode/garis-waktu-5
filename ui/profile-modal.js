@@ -414,6 +414,7 @@ export function renderProfileModal(root, state, ctx, modal, { closeTemp, goBack 
   const portraitHtml = renderPolaroidCard(c, {
     size: 'sm',
     stageKey: stageInfo.key,
+    isWorking: Boolean(state.career?.jobId || state.career?.title),
     isAsn: Boolean(state.career?.isAsn),
     jobCat: state.career?.cat,
     jobTitle: state.career?.title,

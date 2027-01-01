@@ -101,18 +101,24 @@ function makeFakeDom() {
   };
 }
 
-test('Geography & getCity(): new study cities exist, never fallback to Madiun, and are hidden from birthSelectable', () => {
-  const requiredCities = ['serpong', 'bogor', 'solo', 'magelang', 'malang', 'padang', 'ponorogo', 'toba'];
-  for (const cid of requiredCities) {
+test('Geography & getCity(): study cities exist, never fallback to Madiun, and study-only cities stay hidden from birthSelectable', () => {
+  const studyOnlyCities = ['serpong', 'bogor', 'solo', 'magelang', 'ponorogo', 'toba'];
+  const promotedBirthCities = ['malang', 'padang'];
+  for (const cid of [...studyOnlyCities, ...promotedBirthCities]) {
     const city = getCity(cid);
     assert.equal(city.id, cid, `getCity('${cid}') must return exact city instead of fallback`);
     assert.notEqual(city.name, 'Madiun');
     assert.ok(city.costIdx > 0.5 && city.costIdx < 2.0, `city '${cid}' needs realistic costIdx`);
-    assert.equal(city.birthSelectable, false, `study city '${cid}' should have birthSelectable: false`);
+  }
+  for (const cid of studyOnlyCities) {
+    assert.equal(getCity(cid).birthSelectable, false, `study-only city '${cid}' should have birthSelectable: false`);
+  }
+  for (const cid of promotedBirthCities) {
+    assert.equal(getCity(cid).birthSelectable, true, `promoted city '${cid}' should be birthSelectable: true`);
   }
 
   const birthChoices = CITIES.filter((c) => c.birthSelectable !== false);
-  for (const cid of requiredCities) {
+  for (const cid of studyOnlyCities) {
     assert.equal(birthChoices.some((c) => c.id === cid), false, `'${cid}' must not appear on birth screen`);
   }
 
@@ -135,9 +141,9 @@ test('Geography & getCity(): new study cities exist, never fallback to Madiun, a
   assert.equal(uniList.find((s) => s.id === 'kd_akpol')?.cityId, 'semarang');
 });
 
-test('National catalog: unique IDs/names/ranks, zero Dalam Kota vs Luar Kota overlap across 11 birth cities, 17 abroad countries intact', () => {
+test('National catalog: unique IDs/names/ranks, zero Dalam Kota vs Luar Kota overlap across 23 birth cities, 17 abroad countries intact', () => {
   const birthCities = CITIES.filter((c) => c.birthSelectable !== false);
-  assert.equal(birthCities.length, 11);
+  assert.equal(birthCities.length, 23);
 
   for (const level of ['SD', 'SMP', 'SMA', 'KULIAH']) {
     const all = getSchoolsForLevel(level, 2026, null);

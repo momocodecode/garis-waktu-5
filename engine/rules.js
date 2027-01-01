@@ -1,5 +1,6 @@
 import { GAMEPLAY_B2_CONSTANTS } from '../data/gameplay-config.js?v=v45';
 import { getEraInfo, eraCost, rp } from '../data/eras.js?v=v45';
+import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import { getPrimaryGivenName } from '../data/names.js?v=v45';
 import { clamp, getRng } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
@@ -108,6 +109,8 @@ export function applyPrisonConsequences(state, years = 1, reason = 'vonis hukum'
   if (!state?.char) return;
   const yrs = Math.max(1, Math.round(Number(years) || 1));
   state.char.skckClean = false;
+  state.char.lastCrimeYear = currentYear(state);
+  state.char.prisonCount = (Number(state.char.prisonCount) || 0) + 1;
   state.char.inPrison = Math.max(Number(state.char.inPrison) || 0, yrs);
 
   // Hentikan pekerjaan formal & paruh waktu secara otomatis
@@ -384,6 +387,21 @@ export function evaluateHealthcareAccess(state, baseCostRp, mode = 'puskesmas') 
     : 0;
   const availableFunds = Math.max(0, Math.round(fin.cash || 0)) + adultBankBal;
 
+  const hasAbroadEmployerIns = isAbroad && Boolean(state.career?.jobId && state.career?.isAbroadJob);
+  if (hasAbroadEmployerIns && ['puskesmas', 'igd', 'swasta'].includes(mode)) {
+    const econ = getAbroadEconomyProfile(state.char.country);
+    const disc = Math.min(0.95, Math.max(0.2, Number(econ.healthInsuranceDiscount) || 0.78));
+    const insCost = Math.round(cost * (1 - disc));
+    if (availableFunds >= insCost) {
+      return { allowed: true, payCash: insCost, coveredBy: 'asuransi_kantor_ln', cost: insCost };
+    }
+    return {
+      allowed: false,
+      reason: `Asuransi kesehatan kantor di ${state.char.country} tetap menyisakan biaya sendiri ${rp(insCost)} dan kas/rekening belum mencukupi.`,
+      cost: insCost
+    };
+  }
+
   // RS Swasta & Dukun tidak ditanggung BPJS dasar
   if (mode === 'swasta' || mode === 'alternatif' || mode === 'dukun') {
     if (isMinor) {
@@ -396,20 +414,23 @@ export function evaluateHealthcareAccess(state, baseCostRp, mode = 'puskesmas') 
     return { allowed: false, reason: `Kas & saldo rekening tidak cukup (butuh ${rp(cost)}).`, cost };
   }
 
-  // Puskesmas / Klinik / IGD: cek BPJS/Askes aktif (hanya berlaku di Indonesia)
+  // Puskesmas / Klinik / IGD: cek BPJS/Askes aktif (hanya berlaku di Indonesia; KRIS partial restriction menahan IGD/rawat inap)
   const hasCoverage = !isAbroad && ((era.bpjs && (bpjs === 'ppu' || bpjs === 'mandiri_aktif' || bpjs === 'pbi_aktif')) || (!era.bpjs && bpjs === 'ppu'));
-  if (hasCoverage) {
+  const krisBlockedIgd = hasCoverage && mode === 'igd' && Boolean(state.char.bpjsPartialRestriction);
+  if (hasCoverage && !krisBlockedIgd) {
     return { allowed: true, payCash: 0, coveredBy: era.bpjs ? 'BPJS Aktif' : 'Askes Aktif', cost: 0 };
   }
 
-  // Jika tidak punya BPJS atau menunggak -> cek apakah orang tua/karakter sanggup bayar tunai / bank
+  // Jika tidak punya BPJS, menunggak, atau terkena pembatasan KRIS -> cek apakah orang tua/karakter sanggup bayar tunai / bank
   if (isMinor) {
     const sup = canParentsSupport(state, cost);
     if (sup.ok) return { allowed: true, payCash: 0, coveredBy: 'tunai_ortu', cost };
     if ((fin.cash || 0) >= cost) return { allowed: true, payCash: cost, coveredBy: 'pribadi', cost };
     const statusTxt = isAbroad
       ? 'Layanan BPJS Indonesia tidak berlaku di luar negeri'
-      : bpjs === 'menunggak' ? 'Iuran BPJS keluarga sedang menunggak' : 'Keluarga tidak memiliki BPJS maupun surat bantuan kemiskinan';
+      : krisBlockedIgd
+        ? 'Pembatasan KRIS akibat tunggakan BPJS membatasi layanan hanya di FKTP/rawat jalan'
+        : bpjs === 'menunggak' ? 'Iuran BPJS keluarga sedang menunggak' : 'Keluarga tidak memiliki BPJS maupun surat bantuan kemiskinan';
     return { allowed: false, reason: `${statusTxt} dan biaya tunai (${rp(cost)}) tidak sanggup dibayar.`, cost };
   }
 
@@ -418,7 +439,9 @@ export function evaluateHealthcareAccess(state, baseCostRp, mode = 'puskesmas') 
   }
   const statusTxt = isAbroad
     ? 'BPJS Indonesia tidak berlaku di luar negeri'
-    : bpjs === 'menunggak' ? 'BPJS menunggak' : 'Belum punya BPJS/PBI aktif';
+    : krisBlockedIgd
+      ? 'Pembatasan KRIS akibat tunggakan BPJS menahan jaminan rawat inap/IGD'
+      : bpjs === 'menunggak' ? 'BPJS menunggak' : 'Belum punya BPJS/PBI aktif';
   return { allowed: false, reason: `${statusTxt} dan kas/rekening kurang dari ${rp(cost)}.`, cost };
 }
 
@@ -537,8 +560,13 @@ export function evaluateRestu(state, partner) {
   const annualIncome = Math.max(1, (state.career?.salary || 0) * 12);
   const heavyDebt = totalDebt > annualIncome * 2 && totalDebt > 50000000;
   const dirtySkck = state.char?.skckClean === false;
+  const abroadNow = Boolean(state.char?.country && state.char.country !== 'Indonesia');
+  const hasOwnedHome = !abroadNow && (state.finance?.properties || []).some(
+    (p) => p && !p.isLand && (p.isPrimaryHome || (p.rented === false && p.occupied !== false))
+  );
 
   let score = avgOpen - (gengsi ? 20 : 0) + (state.char.reputation.keluarga - 50) * 0.4;
+  if (hasOwnedHome) score += 12;
   if (diffReligion) score -= avgRel * 0.65;
   if (diffCaste) score -= 28;
   if (diffStrata) score -= 22;
@@ -547,7 +575,7 @@ export function evaluateRestu(state, partner) {
   else if (heavyDebt) score -= 18;
   if (dirtySkck) score -= 24;
 
-  if (score >= 30) return { approved: true, reason: 'Orang tua merestui hubungan kalian.' };
+  if (score >= 30) return { approved: true, reason: hasOwnedHome ? 'Orang tua merestui hubungan kalian dan lega melihatmu sudah memiliki rumah sendiri.' : 'Orang tua merestui hubungan kalian.' };
   const reasons = [];
   if (diffReligion) reasons.push(`perbedaan agama (${state.char.religion} vs ${partner.religion})`);
   if (diffCaste) reasons.push(`perbedaan kasta adat (${state.char.caste} vs ${partner.caste})`);

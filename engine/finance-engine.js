@@ -986,24 +986,112 @@ function hasActiveStudentHousingLocal(state) {
   return ['aktif_sekolah', 'aktif_kuliah', 'cuti_kuliah'].includes(state?.edu?.statusAktif);
 }
 
-export function applyAnnualLifestyle(state, year) {
-  ensureFinanceState(state, year);
-  if (isLivingWithParents(state)) {
-    // Biaya hidup ditanggung orang tua, karakter tidak membayar!
-    return { coveredByParents: true, cost: 0 };
+export function hasOwnedOccupiedHome(state) {
+  const abroadNow = Boolean(state?.char?.country && state.char.country !== 'Indonesia');
+  if (abroadNow) return false;
+  const props = state?.finance?.properties || [];
+  return props.some((p) => p && !p.isLand && (p.isPrimaryHome || (p.rented === false && p.occupied !== false)));
+}
+
+export function hasActiveRentedHome(state) {
+  const abroadNow = Boolean(state?.char?.country && state.char.country !== 'Indonesia');
+  if (abroadNow) return false;
+  const rh = state?.finance?.rentedHome;
+  return Boolean(rh && Number(rh.annualRent) > 0);
+}
+
+/**
+ * Mencatat gaji/pensiun rutin dan menyalurkan porsi utama (80%) otomatis ke Rekening Bank reguler
+ * bila aktif (17+, non-dormant), sehingga rekening pekerja tidak menjadi pasif dan tabungan berbunga alami.
+ */
+export function creditPayrollIncome(state, category, desc, amount, opts = {}) {
+  const fin = ensureFinanceState(state, opts.year ?? currentYear(state));
+  const res = addIncome(state, category, desc, amount, opts);
+  if (!res.ok || !amount || amount <= 0) return { ...res, routedToBank: 0 };
+
+  const age = Number(state?.char?.age || 0);
+  const acc = fin?.bankAccount;
+  const hasActiveRegBank = Boolean(age >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant);
+  if (!hasActiveRegBank) return { ...res, routedToBank: 0 };
+
+  const year = opts.year ?? currentYear(state);
+  const netCashAfterDebt = Math.max(0, Math.round(amount - (res.debtRepaid || 0)));
+  const bankShare = Math.min(fin.cash, Math.round(netCashAfterDebt * 0.8));
+  if (bankShare <= 0) return { ...res, routedToBank: 0 };
+
+  const dep = depositToBank(state, bankShare, {
+    year,
+    desc: `Transfer payroll ke ${acc.bankName || 'rekening bank'}`
+  });
+  if (dep.ok) {
+    recordBankTx(state, {
+      channel: 'bank',
+      kind: 'payroll',
+      desc,
+      amount: bankShare,
+      dir: 'in',
+      year
+    });
+    return { ...res, routedToBank: bankShare };
   }
+  return { ...res, routedToBank: 0 };
+}
+
+export function applyAnnualLifestyle(state, year, opts = {}) {
+  ensureFinanceState(state, year);
   const tier = getLifestyleById(state.finance.lifestyle || LIFESTYLE_DEFAULT_ID);
   const abroadNow = Boolean(state.char?.country && state.char.country !== 'Indonesia');
+  const macroCondition = opts.macroCondition || state?.meta?.macroCondition || 'normal';
+  const macroMult = macroCondition === 'recession' ? 1.1 : 1.0;
+  const macroNote = macroCondition === 'recession' ? ' (inflasi +10%)' : '';
+
+  if (isLivingWithParents(state)) {
+    const isMarriedOrParentAdult = (state.char?.age || 0) >= 18 && (state.npcs || []).some((n) => (
+      n && n.alive && (
+        (n.group === 'partner' && (n.role === 'Suami' || n.role === 'Istri'))
+        || (n.group === 'children' && (Number(n.age) || 0) < 22 && !n.abandoned && n.acknowledged !== false)
+      )
+    ));
+    if (!isMarriedOrParentAdult) {
+      // Biaya hidup ditanggung orang tua, karakter lajang/di bawah umur tidak membayar
+      return { coveredByParents: true, cost: 0, macroMult };
+    }
+    // Sudah menikah atau punya anak tapi masih menumpang di rumah orang tua -> tetap ikut patungan belanja & listrik (35%)
+    const contribCost = Math.round(eraCost(tier.cost, year) * 0.35 * macroMult);
+    coverShortfallFromAdultBank(state, contribCost, `Tarik rekening untuk patungan rumah tangga (${tier.name})`, year);
+    const res = spendMoney(state, 'Gaya Hidup', `Patungan belanja rumah tangga dan listrik (${tier.name})${macroNote}`, contribCost, { mandatory: true, year });
+    if (tier.effects && Object.keys(tier.effects).length) {
+      applyStatDelta(state, tier.effects);
+    }
+    if (res.debtAdded > 0) {
+      addLog(state, `Kas tidak cukup untuk patungan rumah tangga di rumah orang tua (${rp(contribCost)}). Kekurangan ${rp(res.debtAdded)} dicatat ke Utang.`, { tone: 'warn' });
+    }
+    return { coveredByParents: false, sharedWithParents: true, ownedHomeDiscount: false, tier, cost: contribCost, debtAdded: res.debtAdded, abroadMult: 1, macroMult };
+  }
+
   const colMult = abroadNow ? (getAbroadEconomyProfile(state.char.country).livingCostMult || 1) : 1;
   // Hindari double-charge sewa tempat tinggal saat pelajar/mahasiswa membayar kos/asrama terpisah di edu.housing
   const studentHousingActive = !abroadNow && hasActiveStudentHousingLocal(state);
-  const baseScaled = Math.round(eraCost(tier.cost, year) * colMult);
-  const scaledCost = studentHousingActive ? Math.round(baseScaled * 0.45) : baseScaled;
+  // Pemilik rumah yang dihuni sendiri bebas porsi sewa rumah/kontrakan (~38% lebih hemat)
+  const ownedHomeActive = !abroadNow && !studentHousingActive && hasOwnedOccupiedHome(state);
+  // Penyewa rumah kontrak tahunan sudah membayar sewa di rentedHome sehingga tidak ditagih sewa ganda di gaya hidup
+  const rentedHomeActive = !abroadNow && !studentHousingActive && !ownedHomeActive && hasActiveRentedHome(state);
+  const baseScaled = Math.round(eraCost(tier.cost, year) * colMult * macroMult);
+  const scaledCost = studentHousingActive
+    ? Math.round(baseScaled * 0.45)
+    : (ownedHomeActive || rentedHomeActive)
+      ? Math.round(baseScaled * 0.62)
+      : baseScaled;
   const desc = abroadNow
-    ? `Biaya gaya hidup ${tier.name} (${state.char.country})`
+    ? `Biaya gaya hidup ${tier.name} (${state.char.country})${macroNote}`
     : studentHousingActive
-      ? `Biaya harian non-hunian ${tier.name} (tanpa sewa ganda)`
-      : `Biaya gaya hidup ${tier.name}`;
+      ? `Biaya harian non-hunian ${tier.name} (tanpa sewa ganda)${macroNote}`
+      : ownedHomeActive
+        ? `Biaya harian pemilik rumah ${tier.name} (bebas sewa)${macroNote}`
+        : rentedHomeActive
+          ? `Biaya harian penghuni kontrakan ${tier.name} (tanpa sewa ganda)${macroNote}`
+          : `Biaya gaya hidup ${tier.name}${macroNote}`;
+  coverShortfallFromAdultBank(state, scaledCost, `Tarik rekening untuk ${desc}`, year);
   const res = spendMoney(state, 'Gaya Hidup', desc, scaledCost, { mandatory: true, year });
   if (tier.effects && Object.keys(tier.effects).length) {
     applyStatDelta(state, tier.effects);
@@ -1011,5 +1099,15 @@ export function applyAnnualLifestyle(state, year) {
   if (res.debtAdded > 0) {
     addLog(state, `Kas tidak cukup untuk gaya hidup ${tier.name} (${rp(scaledCost)}). Kekurangan ${rp(res.debtAdded)} dicatat ke Utang.`, { tone: 'warn' });
   }
-  return { coveredByParents: false, coveredByStudentHousing: studentHousingActive, tier, cost: scaledCost, debtAdded: res.debtAdded, abroadMult: colMult };
+  return {
+    coveredByParents: false,
+    coveredByStudentHousing: studentHousingActive,
+    ownedHomeDiscount: ownedHomeActive,
+    rentedHomeDiscount: rentedHomeActive,
+    tier,
+    cost: scaledCost,
+    debtAdded: res.debtAdded,
+    abroadMult: colMult,
+    macroMult
+  };
 }

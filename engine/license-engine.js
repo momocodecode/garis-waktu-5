@@ -312,3 +312,42 @@ export function setLivingArrangement(state, withParents) {
     }
   };
 }
+
+export function rehabilitateSkck(state) {
+  if (!state?.char) return { ok: false, msg: 'Data karakter tidak valid.' };
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak dapat mengurus pemulihan SKCK saat masih menjalani masa tahanan.' };
+  if (state.char.country && state.char.country !== 'Indonesia') {
+    return { ok: false, msg: 'Pemulihan catatan SKCK harus diajukan langsung di Indonesia.' };
+  }
+  if (state.char.skckClean !== false) {
+    return { ok: false, msg: 'Catatan SKCK kamu sudah bersih.' };
+  }
+  const lic = ensureLicenseState(state);
+  if (!lic.ktp) {
+    return { ok: false, msg: 'Wajib memiliki e-KTP aktif untuk mengajukan pemulihan catatan SKCK.' };
+  }
+  const year = currentYear(state);
+  const hadPrison = (Number(state.char.prisonCount) || 0) > 0;
+  const reqYears = hadPrison ? 15 : 10;
+  const lastCrime = Number.isFinite(Number(state.char.lastCrimeYear)) ? Number(state.char.lastCrimeYear) : year;
+  const cleanYears = Math.max(0, year - lastCrime);
+  if (cleanYears < reqYears) {
+    return {
+      ok: false,
+      msg: `Masa berkelakuan baik belum mencukupi (${cleanYears}/${reqYears} tahun bersih sejak catatan terakhir).`
+    };
+  }
+  const integritas = Number(state.char.hidden?.integritas ?? 50);
+  const repKampung = Number(state.char.reputation?.kampung ?? 50);
+  if (integritas < 75 || repKampung < 65) {
+    return {
+      ok: false,
+      msg: `Syarat rekomendasi RT/RW belum terpenuhi (butuh Integritas ≥ 75 dan Reputasi Kampung ≥ 65; saat ini ${integritas} & ${repKampung}).`
+    };
+  }
+  state.char.skckClean = true;
+  state.char.skckRehabilitatedYear = year;
+  applyStatDelta(state, { kebahagiaan: 12, repKampung: 6, stres: -8 });
+  addLog(state, `Setelah ${cleanYears} tahun menjaga perilaku baik dan aktif di masyarakat, pengajuan pemulihan catatan SKCK-ku akhirnya disetujui!`, { tone: 'good' });
+  return { ok: true, msg: 'Catatan SKCK berhasil dipulihkan menjadi bersih!' };
+}

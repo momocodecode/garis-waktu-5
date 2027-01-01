@@ -2,7 +2,9 @@ import {
   SHOP_GROUPS, SHOP_STORES, AUCTION_CATALOG, PREMIUM_ASSETS_CATALOG,
   VIP_PERKS_CATALOG, RECIPES_CATALOG, LOAN_PRODUCTS, getSlikMeta,
   ELECTRONICS_SUBCATEGORIES, PHONE_TIER_LABELS, PHONE_OS_LABELS,
-  isElectronicsItemInEra, isPhonePossession, resolvePhoneMeta, formatPhoneShortSpec, isModernSmartphoneMeta
+  isElectronicsItemInEra, isPhonePossession, resolvePhoneMeta, formatPhoneShortSpec, isModernSmartphoneMeta,
+  KPR_SCHEMES, PROPERTY_UPGRADES_CATALOG, LAND_BUILD_PLANS,
+  RENTAL_HOME_CATALOG, RENT_PRICING_STRATEGIES
 } from '../data/assets-shop-data.js?v=v45';
 import { LIFESTYLE_TIERS, getLifestyleById } from '../data/finance-data.js?v=v45';
 import { eraCost, rp, getEraInfo } from '../data/eras.js?v=v45';
@@ -16,7 +18,10 @@ import {
 import {
   getStoreById, getShopItem, getInstallmentPreview, buyShopItem,
   serviceVehicle, driveVehicle, sellVehicleItem,
-  renovateProperty, toggleRentProperty, sellPropertyItem,
+  renovateProperty, toggleRentProperty, payPropertyPbb, sellPropertyItem,
+  setPrimaryHome, installPropertyUpgrade, buildOnLand,
+  setPropertyRentStrategy, togglePropertyInsurance, hostHomeGathering,
+  takeHomeEquityLoan, rentHomeContract, endHomeRental,
   usePossession, maintainPossession, toggleMuseumDisplay, giftPossessionToNpc,
   pawnPossession, sellPossession, bidAuctionItem,
   buyPremiumAsset, managePremiumAsset, buyVipPerk,
@@ -406,14 +411,40 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     return true;
   }
 
-  // ===== 3. KONFIRMASI BELI (TUNAI VS CICIL / MINTA ORTU) =====
+  // ===== 3. KONFIRMASI BELI (TUNAI VS CICIL & SKEMA KPR) =====
   if (modal.type === 'shop_buy_confirm') {
     const found = getShopItem(modal.storeId, modal.itemId);
     if (!found) { closeTemp(); return true; }
     const { store, item } = found;
     const fullPrice = eraCost(item.price, year);
-    const plan = getInstallmentPreview(item, year, store.itemType);
-    const creditCheck = plan ? canApproveOfficialCredit(state, 3, { kind: plan.kind }) : { ok: false, reason: 'Hanya tersedia tunai.' };
+    const isPropertyBuilding = store.itemType === 'property' && !item.isLand;
+    const availSchemes = isPropertyBuilding
+      ? Object.values(KPR_SCHEMES).filter((sc) => !sc.onlyItemIds || sc.onlyItemIds.includes(item.id))
+      : [];
+    const activeSchemeId = isPropertyBuilding && availSchemes.some((sc) => sc.id === modal.kprScheme)
+      ? modal.kprScheme
+      : 'konvensional';
+    const activeScheme = KPR_SCHEMES[activeSchemeId] || KPR_SCHEMES.konvensional;
+    const activeDpRatio = isPropertyBuilding && activeScheme.dpOptions.includes(modal.dpRatio)
+      ? modal.dpRatio
+      : activeScheme.defaultDpRatio;
+    const activeTenor = isPropertyBuilding && activeScheme.tenorOptions.includes(modal.tenorYears)
+      ? modal.tenorYears
+      : activeScheme.tenorOptions[Math.min(1, activeScheme.tenorOptions.length - 1)];
+    const occupyNow = isPropertyBuilding
+      ? (activeSchemeId === 'flpp' ? true : modal.occupyNow !== undefined ? Boolean(modal.occupyNow) : true)
+      : false;
+
+    const plan = getInstallmentPreview(item, year, store.itemType, isPropertyBuilding
+      ? { kprScheme: activeSchemeId, dpRatio: activeDpRatio, tenorYears: activeTenor }
+      : {});
+    const creditCheck = plan
+      ? canApproveOfficialCredit(state, 3, {
+        kind: plan.kind,
+        newAnnualInstallment: plan.annualInstallment,
+        newPrincipal: plan.principal
+      })
+      : { ok: false, reason: 'Hanya tersedia tunai.' };
     const hasParents = getParents(state).length > 0 && state.char.kkStatus !== 'dicoret';
     const isMinor = age >= 6 && age <= 16;
 
@@ -431,7 +462,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <span class="bl-ribbon-title">KONFIRMASI BELI</span>
             <button class="bl-close-x" id="am-close">×</button>
           </div>
-          <div class="bl-body" style="text-align:left;">
+          <div class="bl-body" style="text-align:left;max-height:76vh;overflow-y:auto;">
             <div class="bl-item-head" style="justify-content:flex-start;">
               ${store.itemType === 'vehicle' ? vehicleIcon(item.vehicleClass || item.type, 20) : store.itemType === 'property' ? propertyIcon(item, 20) : pxIcon(item.ico || store.ico, 20)}
               <span>${item.name}</span>
@@ -441,7 +472,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
               <div class="fin-row"><span>Tunai</span><strong style="color:${fin.cash >= fullPrice ? 'var(--mint)' : 'var(--text-main)'};">${rp(fin.cash)}</strong></div>
               ${bankShown ? `<div class="fin-row"><span>Rekening Bank</span><strong>${rp(fin.bankAccount.balance || 0)}</strong></div>` : ''}
               ${ewShown ? `<div class="fin-row"><span>E-Wallet</span><strong>${rp(state.phone?.eWalletBalance || 0)}</strong></div>` : ''}
-              ${item.upkeep ? `<div class="fin-row"><span>Biaya Rawat/Th</span><strong>${rp(eraCost(item.upkeep, year))}</strong></div>` : ''}
+              ${item.upkeep ? `<div class="fin-row"><span>Biaya Rawat Tahunan</span><strong>${rp(eraCost(item.upkeep, year))}</strong></div>` : ''}
               ${item.reqSim ? `<div class="fin-row"><span>Syarat Mengemudi</span><strong>SIM ${item.reqSim}</strong></div>` : ''}
               ${item.isFake ? `<div style="margin-top:6px;font-size:11.5px;color:var(--amber);font-weight:700;">Catatan: Barang imitasi (KW) — rawan ketahuan jika dihadiahkan ke orang lain.</div>` : ''}
               ${age >= 17 && payMethods.length > 1 ? `
@@ -452,17 +483,49 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                   </select>
                 </div>
               ` : ''}
+              ${isPropertyBuilding && age >= 18 ? `
+                <div style="margin-top:8px;">
+                  <label class="form-label" style="margin-bottom:4px;display:block;">Rencana Penggunaan Properti</label>
+                  <div class="chip-row" style="flex-wrap:wrap;">
+                    <button class="chip-btn ${occupyNow ? 'active' : ''}" data-prop-use="occupy">Huni Sendiri</button>
+                    <button class="chip-btn ${!occupyNow ? 'active' : ''}" data-prop-use="rent" ${activeSchemeId === 'flpp' ? 'disabled' : ''}>Disewakan</button>
+                  </div>
+                </div>
+              ` : ''}
             </div>
 
             ${plan && age >= 18 ? `
               <div class="bl-cost-box" style="border-color:${creditCheck.ok ? 'var(--mint)' : 'var(--danger)'};">
-                <div style="font-size:11px;font-weight:800;color:${creditCheck.ok ? 'var(--mint)' : 'var(--danger)'};margin-bottom:4px;">
+                <div style="font-size:11px;font-weight:800;color:${creditCheck.ok ? 'var(--mint)' : 'var(--danger)'};margin-bottom:6px;">
                   OPSI CICILAN (${plan.kindLabel.toUpperCase()})
                 </div>
+                ${isPropertyBuilding && availSchemes.length > 1 ? `
+                  <div style="margin-bottom:6px;">
+                    <div style="font-size:11px;color:var(--text-muted);margin-bottom:3px;">Pilih Skema KPR</div>
+                    <div class="chip-row" style="flex-wrap:wrap;">
+                      ${availSchemes.map((sc) => `<button class="chip-btn ${sc.id === activeSchemeId ? 'active' : ''}" data-kpr-scheme="${sc.id}">${sc.label}</button>`).join('')}
+                    </div>
+                  </div>
+                  ${activeScheme.dpOptions.length > 1 ? `
+                    <div style="margin-bottom:6px;">
+                      <div style="font-size:11px;color:var(--text-muted);margin-bottom:3px;">Uang Muka (DP)</div>
+                      <div class="chip-row" style="flex-wrap:wrap;">
+                        ${activeScheme.dpOptions.map((r) => `<button class="chip-btn ${r === activeDpRatio ? 'active' : ''}" data-kpr-dp="${r}">${Math.round(r * 100)}%</button>`).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
+                  <div style="margin-bottom:6px;">
+                    <div style="font-size:11px;color:var(--text-muted);margin-bottom:3px;">Tenor Cicilan</div>
+                    <div class="chip-row" style="flex-wrap:wrap;">
+                      ${activeScheme.tenorOptions.map((t) => `<button class="chip-btn ${t === activeTenor ? 'active' : ''}" data-kpr-tenor="${t}">${t} Tahun</button>`).join('')}
+                    </div>
+                  </div>
+                  <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px;">${activeScheme.desc}</div>
+                ` : ''}
                 <div class="fin-row"><span>Uang Muka (DP)</span><strong>${rp(plan.dp)}</strong></div>
-                <div class="fin-row"><span>Cicilan Tahunan</span><strong>±${rp(plan.annualInstallment)}/th × ${plan.tenorYears} th</strong></div>
+                <div class="fin-row"><span>Cicilan Tahunan</span><strong>±${rp(plan.annualInstallment)} per tahun × ${plan.tenorYears} th</strong></div>
                 <div class="fin-row"><span>Status SLIK OJK</span><strong>${getSlikMeta(fin.slikCol).label}</strong></div>
-                ${!creditCheck.ok ? `<div style="margin-top:5px;font-size:11.5px;color:var(--danger);">${creditCheck.reason}</div>` : `<div style="margin-top:5px;font-size:11px;color:var(--text-muted);">Telat bayar akan menurunkan SLIK OJK${plan.kind === 'leasing' ? ' & kendaraan bisa ditarik Mata Elang' : plan.kind === 'kpr' ? ' & properti bisa disita bank' : ''}.</div>`}
+                ${!creditCheck.ok ? `<div style="margin-top:5px;font-size:11.5px;color:var(--danger);">${creditCheck.reason}</div>` : `<div style="margin-top:5px;font-size:11px;color:var(--text-muted);">Telat bayar akan menurunkan SLIK OJK${plan.kind === 'leasing' ? ' dan kendaraan bisa ditarik Mata Elang' : plan.kind === 'kpr' ? ' dan properti bisa disita bank' : ''}.</div>`}
               </div>
             ` : ''}
 
@@ -484,11 +547,33 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
         </div>
       </div>`;
 
+    const reopenConfirm = (patch) => {
+      ctx.openModal({
+        ...modal,
+        kprScheme: activeSchemeId,
+        dpRatio: activeDpRatio,
+        tenorYears: activeTenor,
+        occupyNow,
+        ...patch
+      }, { replace: true });
+    };
     const selectedShopPay = () => root.querySelector('#shop-pay-method')?.value || null;
     root.querySelector('#am-close')?.addEventListener('click', closeTemp);
     root.querySelector('#am-back')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: store.id, subCat: modal._backSubCat, phoneTier: modal._backPhoneTier }));
+    root.querySelectorAll('[data-kpr-scheme]').forEach((b) => b.addEventListener('click', () => {
+      const nextScheme = KPR_SCHEMES[b.dataset.kprScheme] || KPR_SCHEMES.konvensional;
+      reopenConfirm({
+        kprScheme: nextScheme.id,
+        dpRatio: nextScheme.defaultDpRatio,
+        tenorYears: nextScheme.tenorOptions[Math.min(1, nextScheme.tenorOptions.length - 1)],
+        occupyNow: nextScheme.id === 'flpp' ? true : occupyNow
+      });
+    }));
+    root.querySelectorAll('[data-kpr-dp]').forEach((b) => b.addEventListener('click', () => reopenConfirm({ dpRatio: Number(b.dataset.kprDp) })));
+    root.querySelectorAll('[data-kpr-tenor]').forEach((b) => b.addEventListener('click', () => reopenConfirm({ tenorYears: Number(b.dataset.kprTenor) })));
+    root.querySelectorAll('[data-prop-use]').forEach((b) => b.addEventListener('click', () => reopenConfirm({ occupyNow: b.dataset.propUse === 'occupy' })));
     root.querySelector('#buy-cash-self')?.addEventListener('click', () => {
-      handleResult(buyShopItem(state, store.id, item.id, { payMode: 'cash', fundingMode: 'self', paymentMethod: selectedShopPay() }), ctx);
+      handleResult(buyShopItem(state, store.id, item.id, { payMode: 'cash', fundingMode: 'self', occupyNow, paymentMethod: selectedShopPay() }), ctx);
     });
     root.querySelector('#buy-parent')?.addEventListener('click', () => {
       handleResult(buyShopItem(state, store.id, item.id, { payMode: 'cash', fundingMode: 'parent' }), ctx);
@@ -497,7 +582,15 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
       handleResult(buyShopItem(state, store.id, item.id, { payMode: 'cash', fundingMode: 'split', selfAmount: fin.cash }), ctx);
     });
     root.querySelector('#buy-installment')?.addEventListener('click', () => {
-      handleResult(buyShopItem(state, store.id, item.id, { payMode: 'installment', paymentMethod: selectedShopPay() }), ctx);
+      handleResult(buyShopItem(state, store.id, item.id, {
+        payMode: 'installment',
+        kprScheme: activeSchemeId,
+        useFlpp: activeSchemeId === 'flpp',
+        dpRatio: activeDpRatio,
+        tenorYears: activeTenor,
+        occupyNow,
+        paymentMethod: selectedShopPay()
+      }), ctx);
     });
     return true;
   }
@@ -837,53 +930,125 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     return true;
   }
 
-  // ===== 8. DAFTAR PROPERTI =====
+  // ===== 8. DAFTAR PROPERTI & KONTRAK RUMAH =====
   if (modal.type === 'properties_modal') {
+    const primaryProp = fin.properties.find((p) => p && !p.isLand && p.isPrimaryHome)
+      || fin.properties.find((p) => p && !p.isLand && p.rented === false && p.occupied !== false)
+      || null;
+    const rentedHome = fin.rentedHome || null;
+    const abroadNow = Boolean(state.char?.country && state.char.country !== 'Indonesia');
+    const livingStatusLabel = abroadNow
+      ? `Berdomisili di ${state.char.country}`
+      : primaryProp
+        ? `Rumah Sendiri (${primaryProp.name})`
+        : rentedHome
+          ? `Sewa Tahunan (${rentedHome.name})`
+          : isLivingWithParents(state)
+            ? 'Tinggal Bersama Orang Tua'
+            : 'Sewa Harian dan Indekos';
+
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-box">
           <div class="modal-head">
-            <div class="modal-title">${pxIcon('rumah', 15)} PROPERTI</div>
+            <div class="modal-title">${pxIcon('rumah', 15)} HUNIAN DAN PROPERTI</div>
             <button class="bl-close-x" id="am-close" style="color:var(--text-main);border-color:var(--border);background:var(--bg-card-2);">×</button>
           </div>
           <div class="modal-scroll">
+            <div class="panel-card" style="margin:0 0 10px;">
+              <div class="fin-row"><span>Status Tempat Tinggal</span><strong>${livingStatusLabel}</strong></div>
+              <div class="fin-row"><span>Dana Cair Tersedia</span><strong style="color:var(--mint);">${rp(liquid)}</strong></div>
+              ${rentedHome ? `
+                <div class="fin-row"><span>Sewa Kontrak Aktif</span><strong>${rp(rentedHome.annualRent)} per tahun</strong></div>
+                <button class="btn-sec" id="am-end-rental" style="width:100%;margin-top:8px;">Akhiri Kontrak Rumah Sewa</button>
+              ` : ''}
+            </div>
+
+            <div class="section-bar"><span class="section-title">Aset Properti Dimiliki (${fin.properties.length})</span></div>
             ${fin.properties.length ? `
               <div class="menu-list" style="margin-bottom:10px;">
-                ${fin.properties.map((p) => `
-                  <button class="menu-row assets-row" data-open-prop="${p.id}">
-                    <div class="menu-left" style="flex:1;min-width:0;">
-                      <span class="menu-ico">${propertyIcon(p, 18)}</span>
-                      <div class="assets-row-text" style="flex:1;min-width:0;">
-                        <div class="menu-label">${p.name}</div>
-                        <div class="assets-row-sub">Nilai ${rp(p.value)} · ${p.isLand ? 'Lahan' : p.rented ? `Disewakan ${rp(p.monthlyRent || 0)}/bln` : 'Dipakai sendiri'} · Kondisi ${p.condition ?? 95}%</div>
+                ${fin.properties.map((p) => {
+                  const upgCount = Array.isArray(p.upgrades) ? p.upgrades.length : 0;
+                  const badges = [];
+                  if (p.isPrimaryHome) badges.push('<span class="assets-loan-flag ok">Rumah Utama</span>');
+                  if (p.insured) badges.push('<span class="assets-loan-flag ok">Asuransi</span>');
+                  if ((p.pbbArrears || 0) > 0) badges.push('<span class="assets-loan-flag bad">Tunggakan PBB</span>');
+                  const statusSub = p.isLand
+                    ? 'Lahan kosong · bisa dibangun'
+                    : p.rented
+                      ? `Disewakan ${rp(p.monthlyRent || 0)} per bulan`
+                      : 'Ditempati sendiri';
+                  return `
+                    <button class="menu-row assets-row" data-open-prop="${p.id}">
+                      <div class="menu-left" style="flex:1;min-width:0;">
+                        <span class="menu-ico">${propertyIcon(p, 18)}</span>
+                        <div class="assets-row-text" style="flex:1;min-width:0;">
+                          <div class="menu-label">${p.name} ${badges.join(' ')}</div>
+                          <div class="assets-row-sub">Nilai ${rp(p.value)} · ${statusSub} · Kondisi ${p.condition ?? 95}%${upgCount ? ` · ${upgCount} fasilitas` : ''}</div>
+                        </div>
                       </div>
-                    </div>
-                    <span class="chev">${pxIcon('chev', 12)}</span>
-                  </button>`).join('')}
+                      <span class="chev">${pxIcon('chev', 12)}</span>
+                    </button>`;
+                }).join('')}
               </div>
-            ` : `<div class="panel-card" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Kamu belum memiliki properti. Beli rumah, ruko, kos-kosan, atau vila melalui Agen Properti!</div>`}
-            <div class="seg-row">
-              <button class="btn-sec" id="am-agen-kpr">Developer Rumah & KPR</button>
-              <button class="btn-sec" id="am-agen-vila">Properti Komersial & Vila</button>
+            ` : `<div class="panel-card" style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Kamu belum memiliki properti. Beli rumah, lahan untuk dibangun, kontrakan, atau vila melalui agen di bawah.</div>`}
+
+            <div class="seg-row" style="margin-bottom:12px;">
+              <button class="btn-sec" id="am-agen-kpr">Developer Rumah dan KPR</button>
+              <button class="btn-sec" id="am-agen-vila">Properti Komersial dan Vila</button>
             </div>
+
+            ${age >= 18 && !abroadNow ? `
+              <div class="section-bar"><span class="section-title">Kontrak Rumah Tahunan</span></div>
+              <div class="menu-list">
+                ${RENTAL_HOME_CATALOG.map((tier) => {
+                  const annualCost = eraCost(tier.annualRent, year);
+                  const isCurrent = rentedHome?.id === tier.id;
+                  return `
+                    <div class="panel-card" style="margin:0 0 8px;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <strong>${tier.name}</strong>
+                        <strong style="color:var(--accent);">${rp(annualCost)} per tahun</strong>
+                      </div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin:4px 0 8px;">${tier.desc}</div>
+                      <button class="${isCurrent ? 'btn-sec' : 'btn-primary'}" style="width:100%;" data-rent-home="${tier.id}" ${isCurrent ? 'disabled' : ''}>
+                        ${isCurrent ? 'Sedang Ditempati' : `Kontrak Sekarang (${rp(annualCost)})`}
+                      </button>
+                    </div>`;
+                }).join('')}
+              </div>
+            ` : ''}
           </div>
         </div>
       </div>`;
     root.querySelector('#am-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#am-end-rental')?.addEventListener('click', () => handleResult(endHomeRental(state), ctx, { type: 'properties_modal' }));
     root.querySelectorAll('[data-open-prop]').forEach((b) => b.addEventListener('click', () => {
       ctx.openModal({ type: 'property_detail_modal', propId: b.dataset.openProp });
+    }));
+    root.querySelectorAll('[data-rent-home]').forEach((b) => b.addEventListener('click', () => {
+      handleResult(rentHomeContract(state, b.dataset.rentHome), ctx, { type: 'properties_modal' });
     }));
     root.querySelector('#am-agen-kpr')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'agen_rumah_kpr' }));
     root.querySelector('#am-agen-vila')?.addEventListener('click', () => ctx.openModal({ type: 'shop_store', storeId: 'agen_komersial_vila' }));
     return true;
   }
 
-  // ===== 9. DETAIL PROPERTI =====
+  // ===== 9. DETAIL PROPERTI & KEHIDUPAN RUMAH =====
   if (modal.type === 'property_detail_modal') {
     const p = fin.properties.find((x) => x.id === modal.propId);
     if (!p) { closeTempAndRefresh(); return true; }
-    const linkedLoan = fin.loans.find((l) => l.linkedAssetId === p.id);
+    const linkedLoan = fin.loans.find((l) => l.linkedAssetId === p.id && l.amount > 0);
     const cond = Math.round(p.condition ?? 95);
+    const upgrades = Array.isArray(p.upgrades) ? p.upgrades : [];
+    const hasSolar = upgrades.includes('panel_surya');
+    const effUpkeep = hasSolar ? Math.round((p.upkeep || 0) * 0.65) : (p.upkeep || 0);
+    const activeStrat = RENT_PRICING_STRATEGIES[p.rentStrategy] || RENT_PRICING_STRATEGIES.standar;
+    const estInsPremium = Math.max(eraCost(450000, year), Math.round((p.value || 150000000) * 0.0035));
+    const estShmPrincipal = Math.round((p.value || 0) * 0.5);
+    const availableUpgrades = PROPERTY_UPGRADES_CATALOG.filter((u) => !upgrades.includes(u.id));
+    const installedUpgradeNames = PROPERTY_UPGRADES_CATALOG.filter((u) => upgrades.includes(u.id)).map((u) => u.name);
+
     root.innerHTML = `
       <div class="modal-backdrop">
         <div class="bl-card">
@@ -892,27 +1057,99 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <span class="bl-ribbon-title">KELOLA PROPERTI</span>
             <button class="bl-close-x" id="am-close">×</button>
           </div>
-          <div class="bl-body" style="text-align:left;">
-            <div class="bl-item-head" style="justify-content:flex-start;">${propertyIcon(p, 20)}<span>${p.name}</span></div>
+          <div class="bl-body" style="text-align:left;max-height:76vh;overflow-y:auto;">
+            <div class="bl-item-head" style="justify-content:flex-start;">
+              ${propertyIcon(p, 20)}<span>${p.name}${p.isPrimaryHome ? ' <span class="assets-loan-flag ok">Rumah Utama</span>' : ''}</span>
+            </div>
             <div class="bl-cost-box">
               <div class="fin-row"><span>Nilai Pasar</span><strong>${rp(p.value)}</strong></div>
               <div class="fin-row"><span>Kondisi Bangunan</span><strong style="color:${condColor(cond)};">${cond}%</strong></div>
-              <div class="fin-row"><span>Perawatan & PBB/Th</span><strong>${rp(p.upkeep || 0)}</strong></div>
-              ${!p.isLand ? `<div class="fin-row"><span>Status Sewa</span><strong>${p.rented ? `Disewakan (${rp(p.monthlyRent || 0)}/bln)` : 'Dipakai Sendiri'}</strong></div>` : ''}
-              ${linkedLoan ? `<div class="fin-row"><span>Sisa KPR</span><strong style="color:var(--danger);">${rp(linkedLoan.amount)}</strong></div>` : ''}
+              <div class="fin-row"><span>Perawatan Tahunan</span><strong>${rp(effUpkeep)}${hasSolar ? ' (hemat 35%)' : ''}</strong></div>
+              ${!p.isLand ? `<div class="fin-row"><span>Status Hunian</span><strong>${p.isPrimaryHome ? 'Rumah Utama' : p.rented ? `Disewakan (${rp(Math.round((p.monthlyRent || 0) * activeStrat.rentMult))} per bulan)` : 'Dipakai Sendiri'}</strong></div>` : '<div class="fin-row"><span>Tipe Aset</span><strong>Lahan Kosong Siap Bangun</strong></div>'}
+              ${!p.isLand ? `<div class="fin-row"><span>Asuransi Bangunan</span><strong style="color:${p.insured ? 'var(--mint)' : 'var(--text-muted)'};">${p.insured ? 'Aktif · Proteksi 80%' : 'Belum Aktif'}</strong></div>` : ''}
+              ${(p.pbbArrears || 0) > 0 ? `<div class="fin-row"><span>Tunggakan PBB</span><strong style="color:var(--danger);">${rp(p.pbbArrears)}</strong></div>` : ''}
+              ${linkedLoan ? `<div class="fin-row"><span>Pinjaman Terikat</span><strong style="color:var(--danger);">${linkedLoan.label} · ${rp(linkedLoan.amount)}</strong></div>` : ''}
+              ${installedUpgradeNames.length ? `<div style="margin-top:6px;font-size:11.5px;color:var(--mint);"><strong>Fasilitas Terpasang:</strong> ${installedUpgradeNames.join(' · ')}</div>` : ''}
             </div>
+
             <div class="choice-stack">
-              <button class="choice-btn" id="prop-renov">Renovasi & Perbaiki Kondisi (ke 100%)</button>
-              ${!p.isLand ? `<button class="choice-btn" id="prop-rent">${p.rented ? 'Hentikan Sewa (Pakai Sendiri)' : `Sewakan (${rp(p.monthlyRent || 0)}/bln)`}</button>` : ''}
+              ${(p.pbbArrears || 0) > 0 ? `
+                <button class="btn-primary" id="prop-pay-pbb">Lunasi Tunggakan PBB (${rp(p.pbbArrears)})</button>
+              ` : ''}
+
+              ${p.isLand ? `
+                <div class="section-bar" style="margin-top:4px;"><span class="section-title">Bangun di Atas Lahan Ini</span></div>
+                ${LAND_BUILD_PLANS.map((pl) => {
+                  const buildCost = eraCost(pl.cost, year);
+                  return `
+                    <button class="choice-btn" data-build-land="${pl.id}">
+                      <div style="font-weight:800;">${pl.name} (${rp(buildCost)})</div>
+                      <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${pl.desc}</div>
+                    </button>`;
+                }).join('')}
+              ` : `
+                ${!p.isPrimaryHome ? `<button class="btn-primary" id="prop-set-primary">Jadikan Rumah Utama</button>` : ''}
+                ${!p.rented ? `<button class="choice-btn" id="prop-gathering">${p.housewarmingDone ? 'Gelar Kumpul Keluarga di Rumah' : 'Gelar Syukuran Rumah Baru'}</button>` : ''}
+                <button class="choice-btn" id="prop-renov">Renovasi Bangunan (Pulihkan ke 100%)</button>
+                <button class="choice-btn" id="prop-rent">${p.rented ? 'Hentikan Sewa (Pakai Sendiri)' : `Sewakan Properti (${rp(p.monthlyRent || 0)} per bulan)`}</button>
+
+                ${p.rented ? `
+                  <div class="panel-card" style="margin:2px 0;">
+                    <div style="font-size:11.5px;font-weight:800;margin-bottom:5px;">Strategi Tarif Sewa</div>
+                    <div class="chip-row" style="flex-wrap:wrap;margin-bottom:5px;">
+                      ${Object.values(RENT_PRICING_STRATEGIES).map((st) => `
+                        <button class="chip-btn ${st.id === activeStrat.id ? 'active' : ''}" data-rent-strat="${st.id}">${st.label}</button>
+                      `).join('')}
+                    </div>
+                    <div style="font-size:11px;color:var(--text-muted);">${activeStrat.desc}</div>
+                  </div>
+                ` : ''}
+
+                <button class="choice-btn" id="prop-insure">
+                  ${p.insured ? 'Nonaktifkan Asuransi Bangunan' : `Aktifkan Asuransi Bangunan (${rp(estInsPremium)} per tahun)`}
+                </button>
+
+                ${availableUpgrades.length ? `
+                  <div class="section-bar" style="margin-top:4px;"><span class="section-title">Tingkatkan Fasilitas Rumah</span></div>
+                  ${availableUpgrades.map((u) => {
+                    const upgCost = eraCost(u.cost, year);
+                    return `
+                      <button class="choice-btn" data-prop-upg="${u.id}">
+                        <div style="font-weight:800;">${u.name} (${rp(upgCost)})</div>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${u.desc}</div>
+                      </button>`;
+                  }).join('')}
+                ` : ''}
+              `}
+
+              ${!linkedLoan && age >= 18 ? `
+                <button class="choice-btn" id="prop-shm-loan">Agunan SHM Kredit Multiguna (Cair ${rp(estShmPrincipal)})</button>
+              ` : ''}
               <button class="btn-danger" id="prop-sell">Jual Properti</button>
             </div>
           </div>
         </div>
       </div>`;
+
+    const backDetail = { type: 'property_detail_modal', propId: p.id };
     root.querySelector('#am-close')?.addEventListener('click', closeTemp);
     root.querySelector('#am-back')?.addEventListener('click', () => ctx.openModal({ type: 'properties_modal' }));
-    root.querySelector('#prop-renov')?.addEventListener('click', () => handleResult(renovateProperty(state, p.id), ctx));
-    root.querySelector('#prop-rent')?.addEventListener('click', () => handleResult(toggleRentProperty(state, p.id), ctx));
+    root.querySelector('#prop-pay-pbb')?.addEventListener('click', () => handleResult(payPropertyPbb(state, p.id), ctx, backDetail));
+    root.querySelector('#prop-set-primary')?.addEventListener('click', () => handleResult(setPrimaryHome(state, p.id), ctx, backDetail));
+    root.querySelector('#prop-gathering')?.addEventListener('click', () => handleResult(hostHomeGathering(state, p.id), ctx, backDetail));
+    root.querySelector('#prop-renov')?.addEventListener('click', () => handleResult(renovateProperty(state, p.id), ctx, backDetail));
+    root.querySelector('#prop-rent')?.addEventListener('click', () => handleResult(toggleRentProperty(state, p.id), ctx, backDetail));
+    root.querySelector('#prop-insure')?.addEventListener('click', () => handleResult(togglePropertyInsurance(state, p.id), ctx, backDetail));
+    root.querySelector('#prop-shm-loan')?.addEventListener('click', () => handleResult(takeHomeEquityLoan(state, p.id, 0.5), ctx, backDetail));
+    root.querySelectorAll('[data-rent-strat]').forEach((b) => b.addEventListener('click', () => {
+      handleResult(setPropertyRentStrategy(state, p.id, b.dataset.rentStrat), ctx, backDetail);
+    }));
+    root.querySelectorAll('[data-prop-upg]').forEach((b) => b.addEventListener('click', () => {
+      handleResult(installPropertyUpgrade(state, p.id, b.dataset.propUpg), ctx, backDetail);
+    }));
+    root.querySelectorAll('[data-build-land]').forEach((b) => b.addEventListener('click', () => {
+      handleResult(buildOnLand(state, p.id, b.dataset.buildLand), ctx, backDetail);
+    }));
     root.querySelector('#prop-sell')?.addEventListener('click', () => handleResult(sellPropertyItem(state, p.id), ctx));
     return true;
   }

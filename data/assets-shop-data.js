@@ -503,3 +503,167 @@ export const SOCIAL_PLATFORMS = [
   { id: 'x', name: 'X / Twitter', minAge: 13 },
   { id: 'fb', name: 'Facebook', minAge: 13 }
 ];
+
+// ===== KLOTER 7: MEKANISME KEPEMILIKAN RUMAH & PROPERTI =====
+export const KPR_SCHEMES = {
+  konvensional: {
+    id: 'konvensional',
+    label: 'KPR Konvensional',
+    rate: 0.09,
+    flatMargin: false,
+    defaultDpRatio: 0.2,
+    dpOptions: [0.15, 0.2, 0.3],
+    tenorOptions: [5, 10, 15, 20],
+    desc: 'Bunga bank konvensional 9% per tahun dengan pilihan uang muka dan tenor fleksibel.'
+  },
+  syariah: {
+    id: 'syariah',
+    label: 'KPR Syariah Margin Tetap',
+    rate: 0.075,
+    flatMargin: true,
+    defaultDpRatio: 0.2,
+    dpOptions: [0.2, 0.3],
+    tenorOptions: [5, 10, 15],
+    desc: 'Skema akad murabahah dengan angsuran tetap tanpa risiko lonjakan bunga pasar.'
+  },
+  flpp: {
+    id: 'flpp',
+    label: 'KPR Subsidi FLPP',
+    rate: 0.05,
+    flatMargin: true,
+    defaultDpRatio: 0.05,
+    dpOptions: [0.05],
+    tenorOptions: [10, 15, 20],
+    onlyItemIds: ['rumah_kpr'],
+    desc: 'Rumah subsidi pemerintah dengan uang muka 5% dan bunga tetap 5%, wajib dihuni sendiri.'
+  }
+};
+
+export const PROPERTY_UPGRADES_CATALOG = [
+  {
+    id: 'wfh_studio',
+    name: 'Ruang Kerja dan Studio WFH',
+    cost: 22000000,
+    valueAddRatio: 0.75,
+    rentBoostPct: 0.08,
+    desc: 'Meningkatkan kinerja kerja (+3 per tahun), mengurangi stres (-3 per tahun), dan menaikkan nilai sewa +8%.'
+  },
+  {
+    id: 'panel_surya',
+    name: 'Panel Surya dan Hemat Energi',
+    cost: 34000000,
+    valueAddRatio: 0.8,
+    upkeepDiscountPct: 0.35,
+    desc: 'Memangkas biaya perawatan dan tagihan listrik properti hingga 35% setiap tahun.'
+  },
+  {
+    id: 'taman_interior',
+    name: 'Taman Asri dan Interior Hangat',
+    cost: 28000000,
+    valueAddRatio: 0.85,
+    rentBoostPct: 0.1,
+    desc: 'Membuat suasana rumah sejuk (+4 kebahagiaan, -3 stres per tahun) serta menaikkan nilai jual.'
+  },
+  {
+    id: 'ekspansi_kamar',
+    name: 'Ekspansi Kamar Keluarga',
+    cost: 58000000,
+    valueAddRatio: 0.9,
+    rentBoostPct: 0.18,
+    desc: 'Menambah kamar baru (+3 kedekatan pasangan dan anak tiap tahun) serta menaikkan sewa +18%.'
+  }
+];
+
+export const LAND_BUILD_PLANS = [
+  {
+    id: 'build_rumah_minimalis',
+    name: 'Bangun Rumah Minimalis 2 Kamar',
+    newName: 'Rumah Minimalis Bangun Sendiri',
+    cost: 160000000,
+    monthlyRent: 1900000,
+    upkeep: 2800000,
+    valueMult: 1.15,
+    defaultRented: false,
+    desc: 'Mengubah lahan kosong menjadi rumah tapak siap huni untuk keluarga.'
+  },
+  {
+    id: 'build_kontrakan_4pintu',
+    name: 'Bangun Kontrakan 4 Pintu',
+    newName: 'Kontrakan 4 Pintu Milik Sendiri',
+    cost: 260000000,
+    monthlyRent: 3800000,
+    upkeep: 4400000,
+    valueMult: 1.2,
+    defaultRented: true,
+    desc: 'Membangun empat pintu kontrakan produktif untuk sumber pemasukan sewa rutin.'
+  },
+  {
+    id: 'build_rumah_besar',
+    name: 'Bangun Rumah Keluarga 2 Lantai',
+    newName: 'Rumah Keluarga 2 Lantai',
+    cost: 420000000,
+    monthlyRent: 4600000,
+    upkeep: 6200000,
+    valueMult: 1.22,
+    defaultRented: false,
+    desc: 'Hunian keluarga luas dua lantai dengan nilai apresiasi dan kebanggaan tinggi.'
+  }
+];
+
+export const RENTAL_HOME_CATALOG = [
+  {
+    id: 'kontrak_petakan',
+    name: 'Kontrakan Petakan Sederhana',
+    annualRent: 14000000,
+    happinessBonus: 0,
+    stressDelta: 1,
+    minAge: 18,
+    desc: 'Kontrakan tahunan hemat dekat pusat aktivitas, cocok saat baru hidup mandiri.'
+  },
+  {
+    id: 'kontrak_cluster',
+    name: 'Kontrak Rumah Cluster 2 Kamar',
+    annualRent: 34000000,
+    happinessBonus: 3,
+    stressDelta: -2,
+    minAge: 18,
+    desc: 'Rumah sewa keluarga di lingkungan tertata rapi dengan keamanan baik.'
+  },
+  {
+    id: 'kontrak_apartemen',
+    name: 'Sewa Apartemen Kota',
+    annualRent: 56000000,
+    happinessBonus: 5,
+    stressDelta: -3,
+    minAge: 18,
+    desc: 'Hunian modern praktis di tengah kota dengan akses fasilitas lengkap.'
+  }
+];
+
+export const RENT_PRICING_STRATEGIES = {
+  murah: {
+    id: 'murah',
+    label: 'Tarif Ramah',
+    rentMult: 0.88,
+    vacancyDelta: -0.05,
+    incidentRisk: 0.03,
+    desc: 'Cepat terisi penyewa setia dengan risiko kekosongan sangat rendah.'
+  },
+  standar: {
+    id: 'standar',
+    label: 'Tarif Pasar',
+    rentMult: 1.0,
+    vacancyDelta: 0,
+    incidentRisk: 0.06,
+    desc: 'Harga sewa wajar mengikuti pasar sekitar, seimbang antara hasil dan risiko.'
+  },
+  premium: {
+    id: 'premium',
+    label: 'Tarif Tinggi',
+    rentMult: 1.22,
+    vacancyDelta: 0.14,
+    incidentRisk: 0.1,
+    desc: 'Hasil sewa lebih besar, tetapi lebih rawan kosong dan keluhan penyewa.'
+  }
+};
+

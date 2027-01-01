@@ -8,6 +8,19 @@ import { addLog } from './journal.js?v=v45';
 import { DEFAULT_IQ_MIN, DEFAULT_IQ_MAX } from './quiz-assist.js?v=v45';
 import { ensureCausalState, grantTrait } from './causal-engine.js?v=v45';
 import { ensureFitnessState } from './fitness-engine.js?v=v45';
+import {
+  resolveFamilyDynamic,
+  getFamilyDynamicById,
+  getFamilyDynamicNarrative
+} from '../data/family-dynamics-data.js?v=v45';
+import {
+  generateRandomAvatar,
+  inheritAvatar,
+  generateParentAvatarFromChild,
+  migrateLegacyAvatar,
+  normalizeAvatarConfig,
+  avatarConfigToLegacy
+} from './avatar-v2-engine.js?v=v45';
 
 const TALENT_KEYS = ['logika', 'bahasa', 'seni', 'musik', 'olahraga', 'sosial', 'keterampilan'];
 
@@ -115,7 +128,40 @@ export function createNpc(rng, cfg) {
     traitHistory: Array.isArray(cfg.traitHistory) ? cfg.traitHistory : [],
     lastTraitChangeYear: cfg.lastTraitChangeYear ?? null,
     genes: cfg.genes || makeTalentGenes(rng),
-    avatar: cfg.avatar || createAvatar(rng, gender),
+    ...(() => {
+      const npcAge = cfg.age ?? 20;
+      const npcRel = cfg.religion || generatedProfile?.religion || 'Islam';
+      const legacyAv = cfg.avatar || createAvatar(rng, gender);
+      if (cfg.group === 'pets' || cfg.petSpecies) {
+        return {
+          avatar: legacyAv,
+          avatarConfig: null
+        };
+      }
+      const avSeed = `${finalName}|${gender}|${npcAge}|${rng.state}`;
+      let avCfg;
+      if (cfg.avatarConfig && cfg.avatarConfig.v === 2) {
+        avCfg = normalizeAvatarConfig(cfg.avatarConfig);
+      } else if (cfg.avatar) {
+        avCfg = migrateLegacyAvatar(cfg.avatar, {
+          age: npcAge,
+          gender,
+          religion: npcRel,
+          seed: avSeed
+        });
+      } else {
+        avCfg = generateRandomAvatar({
+          age: npcAge,
+          gender,
+          religion: npcRel,
+          seed: avSeed
+        });
+      }
+      return {
+        avatar: cfg.avatar ? legacyAv : { ...legacyAv, ...avatarConfigToLegacy(avCfg) },
+        avatarConfig: avCfg
+      };
+    })(),
     memories: cfg.memories || [],
     discoveredTastes: cfg.discoveredTastes && typeof cfg.discoveredTastes === 'object' ? { ...cfg.discoveredTastes } : {},
     autoMaintain: ['mati', 'santai', 'hangat'].includes(cfg.autoMaintain) ? cfg.autoMaintain : 'mati',
@@ -148,24 +194,44 @@ export function createNewGame(config = {}) {
   let surname = charNameProfile?.surname || validManualSurname || null;
   let familyCulture = charNameProfile?.culture || (city.isBali ? 'bali' : null);
 
-  const parenting = config.parenting || rng.pick(PARENTING_STYLES);
-  const housing = config.housing || (strataObj.id === 'miskin' ? 'kontrak' : strataObj.id === 'menengah_bawah' ? rng.pick(['kontrak', 'numpang_mertua']) : 'rumah_sendiri');
+  const dynRng = new SeededRNG((Number(seed) ^ 0x51a7b3d9) >>> 0);
+  const familyDynamicObj = resolveFamilyDynamic(strataObj.id, config.familyDynamic || '', dynRng);
+  const dynProfile = familyDynamicObj?.parentProfile || null;
+  const dynMod = familyDynamicObj?.statModifiers || null;
+
+  const baseParenting = rng.pick(PARENTING_STYLES);
+  const parenting = config.parenting
+    || (dynProfile?.parentingBias?.length && dynRng.chance(0.8) ? dynRng.pick(dynProfile.parentingBias) : baseParenting);
+  const baseHousing = strataObj.id === 'miskin' ? 'kontrak' : strataObj.id === 'menengah_bawah' ? rng.pick(['kontrak', 'numpang_mertua']) : 'rumah_sendiri';
+  const housing = config.housing || dynProfile?.housingBias || baseHousing;
   const harmony = config.harmony || rng.pick(['akur', 'akur', 'sering_ribut', 'ldr']);
   const birthCond = config.birthCond || (rng.chance(0.82) ? 'sehat' : rng.pick(['prematur', 'alergi_bawaan']));
   const mode = config.mode || 'santai';
 
   const dadGenes = makeTalentGenes(rng);
   const momGenes = makeTalentGenes(rng);
-  const dadJobObj = rng.pick(PARENT_JOBS[strataObj.id]);
-  const momWorks = !rng.chance(0.42);
-  const momJobObj = momWorks ? rng.pick(PARENT_JOBS[strataObj.id]) : { title: 'Ibu Rumah Tangga', salary: 0 };
+  const baseDadJobObj = rng.pick(PARENT_JOBS[strataObj.id]);
+  const baseMomWorks = !rng.chance(0.42);
+  const baseMomJobObj = baseMomWorks ? rng.pick(PARENT_JOBS[strataObj.id]) : { title: 'Ibu Rumah Tangga', salary: 0 };
+  const hasDynJobs = Boolean(dynProfile?.parentJobs && dynProfile.parentJobs.length > 0);
+  const dadJobObj = hasDynJobs ? dynRng.pick(dynProfile.parentJobs) : baseDadJobObj;
+  const momWorks = typeof dynProfile?.momWorksChance === 'number' ? dynRng.chance(dynProfile.momWorksChance) : baseMomWorks;
+  const momJobObj = momWorks ? (hasDynJobs ? dynRng.pick(dynProfile.parentJobs) : baseMomJobObj) : { title: 'Ibu Rumah Tangga', salary: 0 };
   const dadJob = dadJobObj.title;
   const momJob = momJobObj.title;
   const dadSalary = eraCost(dadJobObj.salary, birthYear);
   const momSalary = momWorks ? eraCost(momJobObj.salary, birthYear) : 0;
 
-  const openBase = Math.max(15, 100 - city.conservative + rng.int(-20, 20));
-  const relBase = clamp(city.conservative + rng.int(-15, 20), 20, 95);
+  const pickParentTrait = () => (
+    dynProfile?.preferredTraits?.length && dynRng.chance(0.85)
+      ? dynRng.pick(dynProfile.preferredTraits)
+      : dynRng.pick(NPC_TRAITS)
+  );
+  const openBase = clamp(Math.max(15, 100 - city.conservative + rng.int(-20, 20)) + (dynProfile?.openMindedBonus || 0), 10, 95);
+  const relBase = clamp(city.conservative + rng.int(-15, 20) + (dynProfile?.religiosityBonus || 0), 15, 95);
+  const parentStressBonus = Number(dynProfile?.stressBonus || 0);
+  const parentCloseBonus = Number(dynProfile?.closenessBonus || 0);
+  const parentDepBonus = Math.max(0, Number(dynProfile?.dependentCountBonus || 0));
 
   const dadNameProf = pickNameProfile(rng, 'L', birthYear - 28, {
     cityId: city.id, religion, culture: familyCulture, familySurname: surname, caste, birthOrder: rng.int(0, 2), usedNames: usedFamilyNames
@@ -193,10 +259,12 @@ export function createNewGame(config = {}) {
     caste,
     openMinded: clamp(openBase + rng.int(-12, 12)),
     religiosity: clamp(relBase + rng.int(-12, 12)),
-    stress: strataObj.id === 'miskin' ? rng.int(45, 72) : rng.int(20, 50),
-    closeness: parenting === 'hangat' ? rng.int(75, 92) : parenting === 'cuek' ? rng.int(45, 65) : rng.int(58, 78),
+    stress: clamp((strataObj.id === 'miskin' ? rng.int(45, 72) : rng.int(20, 50)) + parentStressBonus, 5, 95),
+    closeness: clamp((parenting === 'hangat' ? rng.int(75, 92) : parenting === 'cuek' ? rng.int(45, 65) : rng.int(58, 78)) + parentCloseBonus, 20, 98),
+    dependentCount: parentDepBonus,
     genes: dadGenes
   });
+  dad.trait = pickParentTrait();
 
   const momNameProf = pickNameProfile(rng, 'P', birthYear - 25, {
     cityId: city.id, religion, culture: familyCulture, caste, birthOrder: rng.int(0, 2), usedNames: usedFamilyNames
@@ -222,11 +290,13 @@ export function createNewGame(config = {}) {
     caste,
     openMinded: clamp(openBase + rng.int(-10, 15)),
     religiosity: clamp(relBase + rng.int(-10, 15)),
-    stress: strataObj.id === 'miskin' ? rng.int(48, 76) : rng.int(24, 52),
-    closeness: parenting === 'hangat' ? rng.int(80, 95) : parenting === 'cuek' ? rng.int(50, 70) : rng.int(65, 85),
+    stress: clamp((strataObj.id === 'miskin' ? rng.int(48, 76) : rng.int(24, 52)) + parentStressBonus, 5, 95),
+    closeness: clamp((parenting === 'hangat' ? rng.int(80, 95) : parenting === 'cuek' ? rng.int(50, 70) : rng.int(65, 85)) + parentCloseBonus, 20, 98),
+    dependentCount: parentDepBonus,
     genes: momGenes,
     avatar: createAvatar(rng, 'P', { headgear: religion === 'Islam' && rng.chance(0.55) ? 'hijab' : 'none' })
   });
+  mom.trait = pickParentTrait();
 
   // Acak komposisi keluarga inti & rumah tangga (bisa lengkap atau orang tua tunggal, plus nenek/kakek/om/tante)
   const npcs = [];
@@ -248,6 +318,13 @@ export function createNewGame(config = {}) {
     const sibProf = pickNameProfile(rng, sGender, birthYear - (3 + si * 2), {
       cityId: city.id, religion, culture: familyCulture, familySurname: surname, caste, birthOrder: si, usedNames: usedFamilyNames
     });
+    const sibAge = rng.int(2 + si * 2, 5 + si * 2);
+    const sibAvatarCfg = inheritAvatar(dad.avatarConfig, mom.avatarConfig, {
+      gender: sGender,
+      age: sibAge,
+      religion,
+      seed: `${sibProf.fullName}|${sGender}|${sibAge}|${rng.state}`
+    });
     npcs.push(createNpc(rng, {
       id: `npc_kakak_${si + 1}`,
       name: sibProf.fullName,
@@ -256,14 +333,15 @@ export function createNewGame(config = {}) {
       gender: sGender,
       role: sGender === 'L' ? 'Kakak Laki-laki' : 'Kakak Perempuan',
       group: 'siblings',
-      age: rng.int(2 + si * 2, 5 + si * 2),
+      age: sibAge,
       job: 'Anak-anak',
       inHousehold: true,
       cityId: city.id,
       religion,
       strata: strataObj.id,
       caste,
-      closeness: rng.int(58, 86)
+      closeness: rng.int(58, 86),
+      avatarConfig: sibAvatarCfg
     }));
   }
 
@@ -454,6 +532,14 @@ export function createNewGame(config = {}) {
       country: 'Indonesia',
       abroadCity: null,
       strata: strataObj.id,
+      familyDynamic: familyDynamicObj?.id || null,
+      familyDynamicTags: familyDynamicObj ? [...familyDynamicObj.eventTags] : [],
+      familyProfile: dynProfile ? {
+        strictness: dynProfile.strictness,
+        support: dynProfile.support,
+        academicPressure: dynProfile.academicPressure,
+        sandwichLoad: dynProfile.sandwichLoad
+      } : null,
       caste,
       isRoyal,
       religion,
@@ -468,31 +554,95 @@ export function createNewGame(config = {}) {
       housing,
       harmony,
       birthCond,
-      avatar: createAvatar(rng, gender, config.avatar || {}),
+      ...(() => {
+        const legacyAv = createAvatar(rng, gender, config.avatar || {});
+        const charSeed = `${name}|${gender}|${seed}|${rng.state}`;
+        const hasCustomAvatar = Boolean(
+          (config.avatarConfig && config.avatarConfig.v === 2)
+          || (config.avatar && (config.avatar.skin || config.avatar.hairColor || config.avatar.headgear || config.avatar.hairStyle))
+        );
+        let charAvCfg;
+        if (config.avatarConfig && config.avatarConfig.v === 2) {
+          charAvCfg = normalizeAvatarConfig(config.avatarConfig);
+        } else {
+          const inherited = inheritAvatar(dad.avatarConfig, mom.avatarConfig, {
+            gender,
+            age: 0,
+            religion,
+            seed: charSeed
+          });
+          // Terapkan pilihan kulit/rambut dari layar kelahiran (bila dipilih pemain) di atas gen warisan
+          if (config.avatar && (config.avatar.skin || config.avatar.hairColor || config.avatar.headgear || config.avatar.hairStyle)) {
+            const migratedOverrides = migrateLegacyAvatar(config.avatar, { age: 0, gender, religion, seed: charSeed });
+            if (config.avatar.skin) inherited.genes.skinTone = migratedOverrides.genes.skinTone;
+            if (config.avatar.hairColor) inherited.genes.hairColor = migratedOverrides.genes.hairColor;
+            if (config.avatar.hairStyle) {
+              inherited.style.haircut = migratedOverrides.style.haircut;
+              inherited.genes.hairTexture = migratedOverrides.genes.hairTexture;
+            }
+            if (config.avatar.headgear) inherited.style.headwear = migratedOverrides.style.headwear;
+          }
+          charAvCfg = normalizeAvatarConfig(inherited);
+        }
+        // Selaraskan genetik Ayah, Ibu & Kakak agar satu keluarga tampak mirip secara biologis
+        if (hasCustomAvatar) {
+          dad.avatarConfig = generateParentAvatarFromChild(charAvCfg, {
+            gender: 'L',
+            age: dad.age,
+            religion,
+            seed: `dad_align|${dad.name}|${seed}`
+          });
+          dad.avatar = { ...dad.avatar, ...avatarConfigToLegacy(dad.avatarConfig) };
+          const momAligned = generateParentAvatarFromChild(charAvCfg, {
+            gender: 'P',
+            age: mom.age,
+            religion,
+            seed: `mom_align|${mom.name}|${seed}`
+          });
+          if (mom.avatar?.headgear === 'hijab' && !String(momAligned.style.headwear || '').startsWith('hijab_')) {
+            momAligned.style.headwear = 'hijab_segiempat';
+          }
+          mom.avatarConfig = momAligned;
+          mom.avatar = { ...mom.avatar, ...avatarConfigToLegacy(mom.avatarConfig) };
+          npcs.filter((n) => n.group === 'siblings').forEach((sib, idx) => {
+            sib.avatarConfig = inheritAvatar(dad.avatarConfig, mom.avatarConfig, {
+              gender: sib.gender,
+              age: sib.age,
+              religion,
+              seed: `sib_align|${sib.name}|${idx}|${seed}`
+            });
+            sib.avatar = { ...sib.avatar, ...avatarConfigToLegacy(sib.avatarConfig) };
+          });
+        }
+        return {
+          avatar: { ...legacyAv, ...avatarConfigToLegacy(charAvCfg), ...(config.avatar || {}) },
+          avatarConfig: charAvCfg
+        };
+      })(),
       stats: {
-        kebahagiaan: clamp(rng.int(64, 88)),
-        kesehatan: clamp((birthCond === 'prematur' ? rng.int(55, 72) : rng.int(74, 94)) + Math.round((city.healthDelta || 0) * 1.5)),
-        kecerdasan: initSmarts,
-        penampilan: clamp(rng.int(42, 84))
+        kebahagiaan: clamp(rng.int(64, 88) + (dynMod?.stats?.kebahagiaan || 0), 0, 100),
+        kesehatan: clamp((birthCond === 'prematur' ? rng.int(55, 72) : rng.int(74, 94)) + Math.round((city.healthDelta || 0) * 1.5) + (dynMod?.stats?.kesehatan || 0), 0, 100),
+        kecerdasan: clamp(initSmarts + (dynMod?.stats?.kecerdasan || 0), 0, 100),
+        penampilan: clamp(rng.int(42, 84) + (dynMod?.stats?.penampilan || 0), 0, 100)
       },
       hidden: {
-        disiplin: rng.int(35, 65),
-        stres: 8,
-        keberuntungan: rng.int(30, 75),
-        empati: rng.int(40, 75),
-        integritas: rng.int(55, 85),
-        keimanan: clamp(relBase - rng.int(5, 20), 20, 85),
-        ketenaran: 0,
-        atletisme: rng.int(30, 65),
-        kreativitas: rng.int(35, 72),
-        kelekatan: 60
+        disiplin: clamp(rng.int(35, 65) + (dynMod?.hidden?.disiplin || 0), 0, 100),
+        stres: clamp(8 + (dynMod?.hidden?.stres || 0), 0, 100),
+        keberuntungan: clamp(rng.int(30, 75) + (dynMod?.hidden?.keberuntungan || 0), 0, 100),
+        empati: clamp(rng.int(40, 75) + (dynMod?.hidden?.empati || 0), 0, 100),
+        integritas: clamp(rng.int(55, 85) + (dynMod?.hidden?.integritas || 0), 0, 100),
+        keimanan: clamp(relBase - rng.int(5, 20) + (dynMod?.hidden?.keimanan || 0), 0, 100),
+        ketenaran: clamp(0 + (dynMod?.hidden?.ketenaran || 0), 0, 100),
+        atletisme: clamp(rng.int(30, 65) + (dynMod?.hidden?.atletisme || 0), 0, 100),
+        kreativitas: clamp(rng.int(35, 72) + (dynMod?.hidden?.kreativitas || 0), 0, 100),
+        kelekatan: clamp(60 + (dynMod?.hidden?.kelekatan || 0), 0, 100)
       },
       reputation: {
-        keluarga: 72,
-        sekolahKantor: 60,
-        kampung: 62
+        keluarga: clamp(72 + (dynMod?.reputation?.keluarga || 0), 0, 100),
+        sekolahKantor: clamp(60 + (dynMod?.reputation?.sekolahKantor || 0), 0, 100),
+        kampung: clamp(62 + (dynMod?.reputation?.kampung || 0), 0, 100)
       },
-      iq: initIq,
+      iq: clamp(initIq + (dynMod?.iqDelta || 0), 70, 160),
       usedEvents: [],
       eventCooldowns: {},
       questionCooldowns: {},
@@ -540,7 +690,7 @@ export function createNewGame(config = {}) {
         otherCourses: {}
       },
       languages: {
-        inggris: clamp(Math.round((initTalents.bahasa?.potential || 45) * 0.14), 2, 16),
+        inggris: clamp(Math.round((initTalents.bahasa?.potential || 45) * 0.14) + (dynMod?.englishDelta || 0), 2, 100),
         jepang: 0,
         korea: 0,
         mandarin: 0,
@@ -672,8 +822,11 @@ export function createNewGame(config = {}) {
       pension: 0
     },
     finance: {
-      cash: Math.round(eraCost(strataObj.startCash * 0.15, birthYear)),
-      parentBudgetYearly: Math.max(eraCost(10000000, birthYear) * strataObj.mult, ((actualDad ? dadSalary : 0) + (actualMom ? momSalary : 0)) * 12),
+      cash: Math.max(0, Math.round(eraCost(strataObj.startCash * 0.15, birthYear) * (dynMod?.cashMult || 1) + (dynMod?.cashDelta || 0))),
+      parentBudgetYearly: Math.max(
+        eraCost(4000000, birthYear),
+        Math.round(Math.max(eraCost(10000000, birthYear) * strataObj.mult, ((actualDad ? dadSalary : 0) + (actualMom ? momSalary : 0)) * 12) * (dynMod?.parentBudgetMult || 1))
+      ),
       vehicles: [],
       properties: [],
       goldGrams: 0,
@@ -717,10 +870,12 @@ export function createNewGame(config = {}) {
     grantTrait(state, 'cerdas_nalar', { reason: `Hasil tes nalar awal menunjukkan IQ ${initIq}.`, silent: true });
   }
 
+  const dynamicBirthLine = getFamilyDynamicNarrative(familyDynamicObj, 'birth');
   addLog(state,
     `Aku lahir sebagai ${gender === 'L' ? 'bayi laki-laki' : 'bayi perempuan'} bernama ${name} di ${city.name}, ${city.region}. ` +
     `${parentIntro} ` +
-    `Kami tinggal di ${rumahTxt} dengan latar keluarga ${strataObj.label.toLowerCase()} beragama ${religion}${caste ? ` berkasta ${caste}` : ''}.` +
+    `Kami tinggal di ${rumahTxt} dengan latar keluarga ${strataObj.label.toLowerCase()}${familyDynamicObj ? ` (${familyDynamicObj.name})` : ''} beragama ${religion}${caste ? ` berkasta ${caste}` : ''}.` +
+    (dynamicBirthLine ? ` ${dynamicBirthLine}` : '') +
     (city.summary ? ` ${city.summary}` : '') +
     (kakaks.length ? ` Di rumah sudah ada ${kakaks.map((k) => `${k.role.toLowerCase()}ku ${k.name} (${k.age} th)`).join(' dan ')}.` : ' Aku lahir sebagai anak pertama di keluarga ini.') +
     (extFam.length ? ` Di rumah yang sama juga tinggal ${extFam.map((e) => `${e.role} ${e.name}`).join(', ')}.` : '') +
@@ -728,8 +883,8 @@ export function createNewGame(config = {}) {
     { tone: 'good' }
   );
 
-  if (initIq >= 115) {
-    addLog(state, `Hasil tes awal mencatat IQ ${initIq}. Waktu ujian dan petunjuk logika akan lebih bersahabat bagiku.`, { tone: 'good' });
+  if (state.char.iq >= 115) {
+    addLog(state, `Hasil tes awal mencatat IQ ${state.char.iq}. Waktu ujian dan petunjuk logika akan lebih bersahabat bagiku.`, { tone: 'good' });
   }
   if (birthCond === 'prematur') {
     addLog(state, 'Aku lahir sedikit prematur sehingga dokter menyarankan perawatan ekstra di bulan-bulan pertama.', { tone: 'warn' });
@@ -840,6 +995,10 @@ export function applyStartingStage(state, startStage = 'birth') {
     collapsed: false
   };
 
+  const dynObj = getFamilyDynamicById(state.char.familyDynamic);
+  const dynStageNote = getFamilyDynamicNarrative(dynObj, stageKey);
+  const dynCashMult = Number(dynObj?.statModifiers?.cashMult) || 1;
+
   if (stageKey === 'sd') {
     state.weeklySchedule = {
       version: 2, tidur: 63, belajar_mandiri: 5, les: 0, ekskul: 0, keluarga: 12, teman: 10, ibadah: 5, olahraga: 6, hobi: 7, kursus: 0, kerja_sampingan: 0, kursusTarget: null
@@ -850,7 +1009,7 @@ export function applyStartingStage(state, startStage = 'birth') {
 
     addLog(
       state,
-      `Usia 6 tahun: masa balitaku di ${city.name} berlalu dengan hangat bersama keluarga. Setelah bermain dan belajar dasar di PAUD, kini tiba waktuku memilih Sekolah Dasar.`,
+      `Usia 6 tahun: masa balitaku di ${city.name} berlalu bersama keluarga.${dynStageNote ? ` ${dynStageNote}` : ''} Setelah bermain dan belajar dasar di PAUD, kini tiba waktuku memilih Sekolah Dasar.`,
       { tone: 'good' }
     );
     state.modalQueue.push({
@@ -875,13 +1034,13 @@ export function applyStartingStage(state, startStage = 'birth') {
       version: 2, tidur: 56, belajar_mandiri: 10, les: 0, ekskul: 4, keluarga: 8, teman: 8, ibadah: 5, olahraga: 6, hobi: 6, kursus: 0, kerja_sampingan: 0, kursusTarget: null
     };
 
-    const pocketMoney = Math.round(clamp(75000 * (strataObj.mult || 1), 60000, 400000));
+    const pocketMoney = Math.round(clamp(75000 * (strataObj.mult || 1) * dynCashMult, 45000, 520000));
     state.finance.cash = Math.max(Number(state.finance.cash) || 0, pocketMoney);
     state.char.languages.inggris = Math.max(Number(state.char.languages?.inggris) || 0, clamp(8 + Math.round(smarts * 0.1), 10, 22));
 
     addLog(
       state,
-      `Usia 12 tahun: aku baru saja menamatkan pendidikan di ${sdName} dengan rata-rata rapor ${sdAvg} (${sdDip.predicate}). Ijazah SD sudah tersimpan di Arsip Ijazah, dan kini aku bersiap memilih SMP.`,
+      `Usia 12 tahun: aku baru saja menamatkan pendidikan di ${sdName} dengan rata-rata rapor ${sdAvg} (${sdDip.predicate}).${dynStageNote ? ` ${dynStageNote}` : ''} Ijazah SD sudah tersimpan di Arsip Ijazah, dan kini aku bersiap memilih SMP.`,
       { tone: 'good' }
     );
     state.modalQueue.push({
@@ -923,8 +1082,8 @@ export function applyStartingStage(state, startStage = 'birth') {
     state.char.skills.instruments = state.char.skills.instruments || {};
     state.char.skills.instruments.gitar = Math.max(Number(state.char.skills.instruments.gitar) || 0, 12);
 
-    const cashPocket = Math.round(clamp(150000 * (strataObj.mult || 1), 120000, 650000));
-    const simpelBalance = Math.round(clamp(300000 * (strataObj.mult || 1), 200000, 1500000));
+    const cashPocket = Math.round(clamp(150000 * (strataObj.mult || 1) * dynCashMult, 90000, 850000));
+    const simpelBalance = Math.round(clamp(300000 * (strataObj.mult || 1) * dynCashMult, 150000, 1950000));
     state.finance.cash = Math.max(Number(state.finance.cash) || 0, cashPocket);
     state.finance.bankAccount = state.finance.bankAccount || {
       active: true,
@@ -936,7 +1095,7 @@ export function applyStartingStage(state, startStage = 'birth') {
 
     addLog(
       state,
-      `Usia 15 tahun: masa SD di ${sdName} dan SMP di ${smpName} telah kutuntaskan dengan rata-rata rapor akhir ${smpAvg} serta skor TKA ${tkaScore}. Dengan tabungan pelajar SimPel dan bekal bahasa dasar, saatnya mengisi Formulir SPMB SMA 3 Pilihan.`,
+      `Usia 15 tahun: masa SD di ${sdName} dan SMP di ${smpName} telah kutuntaskan dengan rata-rata rapor akhir ${smpAvg} serta skor TKA ${tkaScore}.${dynStageNote ? ` ${dynStageNote}` : ''} Dengan tabungan pelajar SimPel dan bekal bahasa dasar, saatnya mengisi Formulir SPMB SMA 3 Pilihan.`,
       { tone: 'good' }
     );
     state.modalQueue.push({

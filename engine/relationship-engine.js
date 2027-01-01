@@ -14,14 +14,15 @@ import {
 } from './rules.js?v=v45';
 import { createNpc } from './state.js?v=v45';
 import { markActivityDone } from './lifestyle-decay.js?v=v45';
-import { addIncome, spendMoney, spendLiquidMoney, withdrawFromBank } from './finance-engine.js?v=v45';
-import { processPayment } from './funding.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney, withdrawFromBank, getLiquidFunds } from './finance-engine.js?v=v45';
+import { processPayment, hasGraduatedCollege } from './funding.js?v=v45';
 import { addHabitSignal } from './causal-engine.js?v=v45';
 import { ensureSystemicState, markNpcContact } from './systemic-logic.js?v=v45';
 import { isCharacterAbroad, returnCharacterToIndonesia } from './abroad-engine.js?v=v45';
 import {
   isSameLocationWithNpc, getPartnerLocationStatus, ensurePartnerNpcFields,
-  computePartnerDetectChance, triggerParentPregnancySuspicion
+  computePartnerDetectChance, triggerParentPregnancySuspicion,
+  evaluateBiologicalFertility, splitDivorceAssets, setupChildSupportOnDivorce
 } from './partner-engine.js?v=v45';
 import { REMOTE_INSULTS } from '../data/partner-interactions-data.js?v=v45';
 import {
@@ -151,6 +152,7 @@ function npcCard(state, npc, title, body, opts = {}) {
 }
 
 export function performBabyOrToddlerAction(state, actionId, targetParentId = null) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   const rng = getRng(state);
   const parents = getParents(state);
   const parent = parents.find((p) => p.id === targetParentId) || parents[0];
@@ -343,12 +345,13 @@ export function performBabyOrToddlerAction(state, actionId, targetParentId = nul
 }
 
 export function performUniversalRelAction(state, npcId, actionType, payload = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   const npc = findAnyNpcById(state, npcId);
   if (!npc || !npc.alive) return { ok: false, msg: 'Karakter tidak ditemukan.' };
 
   const npcCall = getNpcCallName(state, npc);
 
-  if (isInPrison(state) && ['movie', 'gift', 'spy'].includes(actionType)) {
+  if (isInPrison(state) && ['movie', 'gift', 'spy', 'spend_time', 'assault', 'flirt'].includes(actionType)) {
     const msg = 'Aktivitas ini tidak tersedia selama menjalani masa tahanan.';
     return { ok: false, msg, resultCard: npcCard(state, npc, 'Sedang di Tahanan', msg, { ribbonTone: 'amber', ico: 'lock' }) };
   }
@@ -898,6 +901,7 @@ export function performUniversalRelAction(state, npcId, actionType, payload = {}
 }
 
 export function performRoleRelAction(state, npcId, actionType, payload = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   const npc = findAnyNpcById(state, npcId);
   if (!npc || !npc.alive) return { ok: false, msg: 'Karakter tidak ditemukan.' };
 
@@ -906,7 +910,7 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
   const npcCall = getNpcCallName(state, npc);
 
   // Bagian 2.2: Interaksi romantis & intim HANYA jika KEDUA karakter >= 18 tahun!
-  if (isInPrison(state) && ['wedding', 'elope', 'propose', 'make_love', 'recruit', 'pet_treat', 'pet_bathe', 'pet_vet', 'pet_release'].includes(actionType)) {
+  if (isInPrison(state) && ['wedding', 'elope', 'propose', 'make_love', 'recruit', 'pet_treat', 'pet_bathe', 'pet_vet', 'pet_release', 'ask_out', 'minta_restu', 'child_secret_visit', 'ex_reconnect', 'ex_reconcile'].includes(actionType)) {
     const body = 'Aksi ini tidak bisa dilakukan saat menjalani masa tahanan.';
     return { ok: false, msg: body, resultCard: npcCard(state, npc, 'Sedang di Tahanan', body, { ribbonTone: 'amber', ico: 'lock' }) };
   }
@@ -1007,11 +1011,20 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
       const rsn = 'Statusmu masih dicoret dari KK sehingga orang tua menolak memberimu uang.';
       return { ok: false, msg: rsn, resultCard: npcCard(state, npc, `${npcCall} Menolak`, rsn, { ribbonTone: 'red', ico: 'warn' }) };
     }
+    const gradEmergencyCheck = npc.group === 'parents' && hasGraduatedCollege(state);
+    if (gradEmergencyCheck) {
+      const liq = getLiquidFunds(state).total;
+      const crisisCap = eraCost(1000000, year);
+      if (liq >= crisisCap) {
+        const rsnGrad = `"Kamu sudah lulus kuliah dan mampu berdiri sendiri ya, waktunya belajar mandiri." ${npcCall} tidak lagi memberi uang jajan rutin.`;
+        return { ok: false, msg: rsnGrad, resultCard: npcCard(state, npc, 'Sudah Mandiri', rsnGrad, { ribbonTone: 'amber', ico: 'cash' }) };
+      }
+    }
     if (npc.group === 'parents') {
       if (!state.quotas.askMoney) state.quotas.askMoney = {};
       const totalAsk = state.quotas.askMoney.parentsTotal || 0;
       if (totalAsk >= 2) {
-        const rsnCap = 'Kamu sudah meminta uang/barang ke orang tua 2× tahun ini. Coba lagi tahun depan.';
+        const rsnCap = 'Kamu sudah meminta uang ke orang tua 2× tahun ini. Coba lagi tahun depan.';
         return { ok: false, msg: rsnCap, resultCard: npcCard(state, npc, 'Kuota Habis', rsnCap, { ribbonTone: 'amber', ico: 'cash' }) };
       }
       state.quotas.askMoney.parentsTotal = totalAsk + 1;
@@ -1028,10 +1041,15 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
       };
     }
     const amt = eraCost(state.char.age < 15 ? 75000 : 350000, year);
-    addIncome(state, 'Pemberian Keluarga', `Pemberian dari ${npcCall}`, amt);
-    npc.utangBudi = clamp((npc.utangBudi ?? 0) + 5);
-    const body = `"Ini pakai seperlunya ya, jangan lupa ditabung." ${npcCall} memberimu ${rp(amt)}.`;
-    addLog(state, `${npcCall} memberiku uang sebesar ${rp(amt)}.`, { tone: 'good' });
+    addIncome(state, 'Pemberian Keluarga', gradEmergencyCheck ? `Bantuan darurat dari ${npcCall}` : `Pemberian dari ${npcCall}`, amt);
+    npc.utangBudi = clamp((npc.utangBudi ?? 0) + (gradEmergencyCheck ? 10 : 5));
+    if (gradEmergencyCheck) {
+      npc.respect = clamp((npc.respect ?? 60) - 4);
+    }
+    const body = gradEmergencyCheck
+      ? `"Untuk kebutuhan darurat dulu ya, semoga cepat bangkit lagi." ${npcCall} membantumu ${rp(amt)}.`
+      : `"Ini pakai seperlunya ya, jangan lupa ditabung." ${npcCall} memberimu ${rp(amt)}.`;
+    addLog(state, gradEmergencyCheck ? `${npcCall} memberiku bantuan darurat sebesar ${rp(amt)} saat keuanganku sedang tipis.` : `${npcCall} memberiku uang sebesar ${rp(amt)}.`, { tone: 'good' });
     return { ok: true, msg: body, resultCard: npcCard(state, npc, `Menerima ${rp(amt)}`, body, { ribbonTone: 'mint', ico: 'cash' }) };
   }
 
@@ -1320,11 +1338,8 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     }
     applyStatDelta(state, { kebahagiaan: 8, keimanan: isMarried ? 0 : -4 });
     npc.closeness = clamp(npc.closeness + 6);
-    const sameSex = npc.gender === state.char.gender;
-    const femaleAge = state.char.gender === 'P' ? (state.char.age || 0) : (npc.age || 0);
-    const maleAge = state.char.gender === 'L' ? (state.char.age || 0) : (npc.age || 0);
-    const biologicallyFertile = !sameSex && !state.char.sterilized && femaleAge >= 16 && femaleAge <= 45 && maleAge >= 16;
-    const pregChance = biologicallyFertile ? (state.char.birthControl ? 0.03 : 0.28) : 0;
+    const fert = evaluateBiologicalFertility(state, npc);
+    const pregChance = fert.fertile ? ((state.char.birthControl ? 0.03 : 0.28) * fert.ageMult) : 0;
     if (rng.chance(pregChance) && !state.char.pregnant) {
       state.char.pregnant = true;
       state.char.pregnantPartnerId = npc.id;
@@ -1401,22 +1416,39 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     npc.inHousehold = isSameLocationWithNpc(state, npc);
     ensurePartnerNpcFields(state, npc);
     state.char.kkStatus = 'mandiri';
+    let housingNote = '';
+    if (state.char.livingWithParents) {
+      const ownsHouse = (state.finance?.properties || []).some((p) => p && !p.isLand);
+      if (ownsHouse) {
+        state.char.livingWithParents = false;
+        state.char.livingChoicePrompted = true;
+        housingNote = ' Kami langsung pindah menempati rumah sendiri.';
+      } else {
+        housingNote = ' Sambil menabung rumah sendiri, kami ikut patungan belanja rumah tangga di rumah orang tua.';
+      }
+    }
     if (isElope) {
       applyStatDelta(state, { repKeluarga: -18, kebahagiaan: 10 });
-      addLog(state, `Aku dan ${npc.name} menikah secara sederhana tanpa resepsi besar. Keluargaku murka mendengar kabar ini.`, { tone: 'twist' });
+      addLog(state, `Aku dan ${npc.name} menikah secara sederhana tanpa resepsi besar. Keluargaku murka mendengar kabar ini.${housingNote}`, { tone: 'twist' });
     } else {
       applyStatDelta(state, { kebahagiaan: 18, repKeluarga: 10, repKampung: 8 });
-      addLog(state, `Akad dan resepsi pernikahanku dengan ${npc.name} berlangsung khidmat! Kami resmi membangun Kartu Keluarga mandiri.`, { tone: 'good' });
+      addLog(state, `Akad dan resepsi pernikahanku dengan ${npc.name} berlangsung khidmat! Kami resmi membangun Kartu Keluarga mandiri.${housingNote}`, { tone: 'good' });
     }
     if (!state.npcs.some((n) => n.group === 'in_laws')) {
       state.npcs.push(createNpc(rng, {
-        role: 'Ibu Mertua', group: 'in_laws', gender: 'P', age: npc.age + 26,
-        birthYear: year - (npc.age + 26), cityId: npc.cityId, religion: npc.religion, closeness: isElope ? 25 : 62
+        role: 'Ibu Mertua', group: 'in_laws', gender: 'P', age: npc.age + 25,
+        birthYear: year - (npc.age + 25), cityId: npc.cityId, religion: npc.religion, closeness: isElope ? 25 : 62
       }));
+      if (rng.chance(0.82)) {
+        state.npcs.push(createNpc(rng, {
+          role: 'Bapak Mertua', group: 'in_laws', gender: 'L', age: npc.age + 28,
+          birthYear: year - (npc.age + 28), cityId: npc.cityId, religion: npc.religion, closeness: isElope ? 22 : 58
+        }));
+      }
     }
     const body = isElope
-      ? `Kamu dan ${npc.name} resmi menikah sederhana, meski keluarga sempat keberatan.`
-      : `Selamat! Kamu dan ${npc.name} resmi menjadi pasangan suami istri yang sah.`;
+      ? `Kamu dan ${npc.name} resmi menikah sederhana, meski keluarga sempat keberatan.${housingNote}`
+      : `Selamat! Kamu dan ${npc.name} resmi menjadi pasangan suami istri yang sah.${housingNote}`;
     return { ok: true, msg: body, resultCard: npcCard(state, npc, 'Resmi Menikah!', body, { ribbonTone: 'mint', ico: 'rel' }) };
   }
 
@@ -1429,19 +1461,11 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     npc.financeShared = false;
     let body = '';
     if (wasMarried) {
-      const cashNow = Math.max(0, Math.round(state.finance.cash || 0));
-      const acc = state.finance.bankAccount;
-      const bankNow = ((state.char.age || 0) >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant)
-        ? Math.max(0, Math.round(acc.balance || 0))
-        : 0;
-      const split = Math.round((cashNow + bankNow) * 0.35);
-      if (split > cashNow && bankNow > 0) {
-        const pull = Math.min(bankNow, split - cashNow);
-        withdrawFromBank(state, pull);
-      }
-      if (split > 0) spendMoney(state, 'Lainnya', `Pembagian harta gana-gini cerai (${npc.name})`, split, { mandatory: true });
-      body = `"Kalau memang ini jalan terbaik, biarlah kita berpisah." Pernikahan berakhir dan pembagian harta memotong ${rp(split)}.`;
-      addLog(state, `Pernikahanku dengan ${npc.name} resmi berakhir. Pembagian harta memotong ${rp(split)}.`, { tone: 'bad' });
+      const split = splitDivorceAssets(state, npc.name, { ratio: 0.35 });
+      const cs = setupChildSupportOnDivorce(state, npc);
+      const csNote = cs.active ? ` Kewajiban nafkah untuk ${cs.count} anak aktif hingga dewasa.` : '';
+      body = `"Kalau memang ini jalan terbaik, biarlah kita berpisah." Pernikahan berakhir dan pembagian harta memotong ${rp(split)}.${csNote}`;
+      addLog(state, `Pernikahanku dengan ${npc.name} resmi berakhir. Pembagian harta memotong ${rp(split)}.${csNote}`, { tone: 'bad' });
     } else {
       body = `${npc.name} terdiam sejenak lalu mengangguk pelan. Hubungan pacaran kalian resmi berakhir.`;
       addLog(state, `Aku dan ${npc.name} memutuskan mengakhiri hubungan pacaran kami.`, { tone: 'warn' });
@@ -1764,7 +1788,16 @@ export function getNpcInteractionMenu(state, npc) {
     { kind: 'u', act: 'compliment', label: 'Puji / Sanjung', ico: 'spark', minAge: 4 },
     ...(canFlirt ? [{ kind: 'u', act: 'flirt', label: age < 18 ? 'Goda Ringan (Remaja)' : 'Rayu / Goda', ico: 'rel', minAge: 13 }] : []),
     { kind: 'u', act: 'movie', label: `Ajak Nonton ${venueShort}`, ico: 'film', minAge: 6, picker: 'movie_picker', physicalOnly: true },
-    { kind: 'r', act: 'ask_money', label: 'Minta Uang', ico: 'cash', minAge: 7, show: isParent || ['grandparents', 'extended', 'partner'].includes(npc.group) },
+    ...(() => {
+      if (isParent && hasGraduatedCollege(state)) {
+        const isBroke = getLiquidFunds(state).total < eraCost(1000000, year);
+        return isBroke ? [{ kind: 'r', act: 'ask_money', label: 'Minta Bantuan Darurat', ico: 'cash', minAge: 7 }] : [];
+      }
+      if (isParent || ['grandparents', 'extended', 'partner'].includes(npc.group)) {
+        return [{ kind: 'r', act: 'ask_money', label: 'Minta Uang', ico: 'cash', minAge: 7 }];
+      }
+      return [];
+    })(),
     { kind: 'u', act: 'gift', label: sameLoc ? 'Beri Hadiah' : 'Kirim Kado Online (+Ongkir)', ico: 'gift', minAge: 8, picker: 'gift_picker' },
     { kind: 'u', act: 'spy', label: 'Kepo / Intip Diam-Diam', ico: 'search', minAge: 9 },
     { kind: 'r', act: 'deal', label: isParent ? 'Nego / Kesepakatan' : 'Buat Kesepakatan', ico: 'scroll', minAge: 10, picker: 'deal_picker' },

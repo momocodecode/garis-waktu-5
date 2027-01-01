@@ -2,6 +2,8 @@ import { ensureCausalState } from './causal-engine.js?v=v45';
 import { normalizeIllnesses, reconcileSharedNpcs } from './rules.js?v=v45';
 import { getNameNickname } from '../data/names.js?v=v45';
 import { EKSKUL_CATALOG, LEGACY_EKSKUL_ID_MAP, getEkskulLevelMeta } from '../data/education-data.js?v=v45';
+import { getDefaultFamilyDynamicForStrata, getFamilyDynamicById } from '../data/family-dynamics-data.js?v=v45';
+import { migrateLegacyAvatar, avatarConfigToLegacy } from './avatar-v2-engine.js?v=v45';
 
 const memFallback = {};
 
@@ -92,6 +94,22 @@ export function migrateState(s) {
     if (!s.char.questionCooldowns || typeof s.char.questionCooldowns !== 'object') s.char.questionCooldowns = {};
     if (s.char.lastTwistAge === undefined) s.char.lastTwistAge = -10;
     if (s.char.iq === undefined) s.char.iq = 90;
+    if (!s.char.familyDynamic || !getFamilyDynamicById(s.char.familyDynamic)) {
+      const defDyn = getDefaultFamilyDynamicForStrata(s.char.strata);
+      s.char.familyDynamic = defDyn ? defDyn.id : null;
+    }
+    const hydratedDyn = getFamilyDynamicById(s.char.familyDynamic);
+    if (!Array.isArray(s.char.familyDynamicTags) || (hydratedDyn && s.char.familyDynamicTags.length === 0)) {
+      s.char.familyDynamicTags = hydratedDyn ? [...hydratedDyn.eventTags] : [];
+    }
+    if (!s.char.familyProfile && hydratedDyn?.parentProfile) {
+      s.char.familyProfile = {
+        strictness: hydratedDyn.parentProfile.strictness,
+        support: hydratedDyn.parentProfile.support,
+        academicPressure: hydratedDyn.parentProfile.academicPressure,
+        sandwichLoad: hydratedDyn.parentProfile.sandwichLoad
+      };
+    }
     ensureCausalState(s);
     if (!s.char.lastDone) {
       const a = s.char.age || 0;
@@ -188,6 +206,19 @@ export function migrateState(s) {
         n.nickname = getNameNickname(n.name);
       }
     };
+    const repairAvatarV2 = (entity, fallbackSeed = 'entity') => {
+      if (!entity || entity.group === 'pets' || entity.petSpecies) return;
+      entity.avatarConfig = migrateLegacyAvatar(entity.avatarConfig || entity.avatar || {}, {
+        age: entity.age ?? 20,
+        gender: entity.gender || 'L',
+        religion: entity.religion || null,
+        seed: entity.id || entity.name || fallbackSeed
+      });
+      if (!entity.avatar || typeof entity.avatar !== 'object') {
+        entity.avatar = avatarConfigToLegacy(entity.avatarConfig);
+      }
+    };
+    repairAvatarV2(s.char, 'player');
     repairNick(s.char);
     (s.npcs || []).forEach((n) => {
       if (n.financeShared === undefined) n.financeShared = (n.group === 'parents');
@@ -211,11 +242,12 @@ export function migrateState(s) {
         if (n.partnerCheatingHinted === undefined) n.partnerCheatingHinted = false;
         if (typeof n.ldrYears !== 'number') n.ldrYears = 0;
       }
+      repairAvatarV2(n, n.id || n.name || 'npc');
       repairNick(n);
     });
-    (s.edu?.classmates || []).forEach(repairNick);
-    (s.edu?.teachers || []).forEach(repairNick);
-    (s.career?.coworkers || []).forEach(repairNick);
+    (s.edu?.classmates || []).forEach((n) => { repairAvatarV2(n, 'classmate'); repairNick(n); });
+    (s.edu?.teachers || []).forEach((n) => { repairAvatarV2(n, 'teacher'); repairNick(n); });
+    (s.career?.coworkers || []).forEach((n) => { repairAvatarV2(n, 'coworker'); repairNick(n); });
     const playerInId = !s.char?.country || s.char.country === 'Indonesia';
     const activeDomesticSchool = playerInId
       && ['aktif_sekolah', 'aktif_kuliah'].includes(s.edu?.statusAktif)

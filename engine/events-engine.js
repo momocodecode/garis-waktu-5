@@ -1093,6 +1093,11 @@ const STORY_EVENTS = {
         label: 'Pakai kacamata & tekuni dunia komputer',
         run: (s, meta) => {
           s.char.avatar.glasses = true;
+          if (s.char.avatarConfig?.v === 2 && s.char.avatarConfig.style) {
+            if (!s.char.avatarConfig.style.eyewear || s.char.avatarConfig.style.eyewear === 'none') {
+              s.char.avatarConfig.style.eyewear = 'kotak';
+            }
+          }
           s.char.talents.logika.skill = clamp(s.char.talents.logika.skill + 8);
           s.char.talents.logika.revealed = true;
           applyStatDelta(s, { kecerdasan: 5 });

@@ -259,9 +259,17 @@ export function processAnnualStatRebalance(state, opts = {}) {
     reasons.push('hedonic_look');
   }
 
-  // 7. Penalti penyakit aktif & fluktuasi alami kesehatan
-  const illnessCount = Array.isArray(state.char.illnesses) ? state.char.illnesses.length : 0;
-  const illnessPenalty = illnessCount * -4;
+  // 7. Penalti penyakit aktif (berbobot tingkat keparahan & status pengobatan) & fluktuasi alami kesehatan
+  const illnesses = Array.isArray(state.char.illnesses) ? state.char.illnesses : [];
+  let illnessPenalty = 0;
+  for (const ill of illnesses) {
+    if (!ill) continue;
+    const sev = typeof ill === 'object' ? (ill.severity || 'ringan') : 'ringan';
+    const treated = typeof ill === 'object' ? Boolean(ill.treated) : false;
+    if (sev === 'berat') illnessPenalty += treated ? -5 : -8;
+    else if (sev === 'sedang') illnessPenalty += treated ? -3 : -5;
+    else illnessPenalty += treated ? -2 : -3;
+  }
   const jitter = rng.int(-2, 2);
   healthDelta += illnessPenalty + jitter;
 

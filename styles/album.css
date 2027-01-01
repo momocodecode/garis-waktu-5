@@ -2347,3 +2347,1605 @@ html, body {
     font-size: 14px;
   }
 }
+
+/* =========================================================
+   5. HALAMAN CATATAN AWAL KARAKTER (PURE CSS BUKU TULIS)
+   ========================================================= */
+.app-shell.is-birth {
+  --birth-paper: #FFFFFF;
+  --birth-card-bg: #FFFFFF;
+  --birth-card-alt: #F6F8FE;
+  --birth-navy: #1E2952;
+  --birth-ink: #1E2952;
+  --birth-muted: #52608C;
+  --birth-rule: rgba(36, 92, 196, 0.11);
+  --birth-margin: rgba(224, 52, 60, 0.44);
+  --birth-hl: #FFD43B;
+  --birth-red: #E0343C;
+  --birth-green: #17936B;
+  --birth-shadow: rgba(30, 41, 82, 0.15);
+  background: var(--birth-paper);
+  color: var(--birth-ink);
+}
+
+[data-theme="album-night"] .app-shell.is-birth {
+  --birth-paper: #121833;
+  --birth-card-bg: #1A2246;
+  --birth-card-alt: #212B54;
+  --birth-navy: #E8EEFF;
+  --birth-ink: #EDF2FF;
+  --birth-muted: #AEBBE3;
+  --birth-rule: rgba(138, 172, 245, 0.12);
+  --birth-margin: rgba(255, 107, 114, 0.42);
+  --birth-hl: #F2C94C;
+  --birth-red: #E5484F;
+  --birth-green: #42D39C;
+  --birth-shadow: rgba(5, 8, 22, 0.55);
+}
+
+.birth-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px 26px;
+  background: var(--birth-card-bg);
+  border-bottom: 2.5px solid var(--birth-navy);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.birth-top-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 16px;
+  width: 2px;
+  background: var(--birth-margin);
+  pointer-events: none;
+}
+
+.birth-header-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.birth-header-title {
+  margin: 0;
+  font-family: var(--font-hand, var(--font-ui));
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--birth-ink);
+  letter-spacing: 0.1px;
+  background: linear-gradient(transparent 58%, var(--birth-hl) 58%, var(--birth-hl) 92%, transparent 92%);
+  padding: 0 4px;
+}
+
+[data-theme="album-night"] .birth-header-title {
+  background: linear-gradient(transparent 62%, rgba(242, 201, 76, 0.34) 62%, rgba(242, 201, 76, 0.34) 94%, transparent 94%);
+}
+
+.birth-notebook-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 12px 30px 26px;
+  background-color: var(--birth-paper);
+  background-image:
+    linear-gradient(to right, transparent 0, transparent 15px, var(--birth-margin) 15px, var(--birth-margin) 17px, transparent 17px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 27px, var(--birth-rule) 27px, var(--birth-rule) 28px);
+  background-attachment: local;
+}
+
+.birth-notebook-inner {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.birth-card {
+  background: var(--birth-card-bg);
+  border: 2px solid var(--birth-navy);
+  border-radius: 9px;
+  padding: 12px;
+  box-shadow: 3px 3px 0 var(--birth-shadow);
+}
+
+.birth-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.birth-sec-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 4px;
+  background: var(--birth-hl);
+  color: #1E2952;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  border: 1.5px solid #1E2952;
+}
+
+.birth-sec-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--birth-muted);
+}
+
+/* Kartu Penampilan Awal & Bingkai Polaroid (Siap untuk Batch 3 & 4) */
+.birth-appearance-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.birth-appearance-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.birth-polaroid-slot {
+  flex-shrink: 0;
+  padding-top: 6px;
+}
+
+.birth-polaroid {
+  position: relative;
+  width: auto;
+  padding: 6px 6px 18px;
+  background: #FFFFFF;
+  border: 2px solid #1E2952;
+  border-radius: 3px;
+  box-shadow: 2px 3px 0 rgba(30, 41, 82, 0.22);
+  transform: rotate(-2deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.16s ease;
+}
+
+[data-theme="album-night"] .birth-polaroid {
+  background: #F4F6FD;
+  border-color: #9FB5F4;
+  box-shadow: 2px 3px 0 rgba(5, 8, 22, 0.65);
+}
+
+.birth-polaroid-tape {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 38px;
+  height: 13px;
+  transform: translateX(-50%) rotate(2deg);
+  background: rgba(255, 224, 130, 0.72);
+  border: 1px solid rgba(30, 41, 82, 0.2);
+  pointer-events: none;
+}
+
+.birth-polaroid-canvas-box {
+  width: 96px;
+  height: 96px;
+  border: 1.5px solid rgba(30, 41, 82, 0.28);
+  background: #F5F2EA;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: width 0.16s ease, height 0.16s ease;
+}
+
+.birth-appearance-main.is-zoomed {
+  flex-direction: column;
+  align-items: center;
+}
+
+.birth-appearance-main.is-zoomed .birth-polaroid {
+  transform: rotate(0deg);
+}
+
+.birth-appearance-main.is-zoomed .birth-polaroid-canvas-box {
+  width: 192px;
+  height: 192px;
+}
+
+.birth-appearance-main.is-zoomed .birth-appearance-controls {
+  width: 100%;
+  text-align: center;
+}
+
+.birth-appearance-main.is-zoomed .birth-appearance-btns {
+  justify-content: center;
+}
+
+.birth-polaroid-canvas-box canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+  display: block;
+}
+
+.birth-polaroid-caption {
+  margin-top: 5px;
+  font-family: var(--font-hand, var(--font-ui));
+  font-size: 11px;
+  font-weight: 800;
+  color: #1E2952;
+  line-height: 1;
+  letter-spacing: 0.2px;
+}
+
+.birth-appearance-controls {
+  flex: 1;
+  min-width: 0;
+}
+
+.birth-appearance-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--birth-ink);
+  line-height: 1.2;
+}
+
+.birth-appearance-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--birth-muted);
+  margin-top: 2px;
+}
+
+.birth-swatch-group {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.birth-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.birth-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 2px solid rgba(30, 41, 82, 0.35);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s ease, border-color 0.12s ease;
+}
+
+.birth-swatch.active {
+  border: 2.5px solid var(--birth-navy);
+  box-shadow: 0 0 0 2px var(--birth-hl);
+  transform: scale(1.06);
+}
+
+.birth-appearance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.birth-appearance-actions:empty {
+  display: none;
+}
+
+/* Field, Input, Select & Tombol Buku Tulis */
+.birth-field {
+  margin-bottom: 10px;
+}
+
+.birth-field:last-child {
+  margin-bottom: 0;
+}
+
+.birth-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--birth-ink);
+  margin-bottom: 5px;
+}
+
+.birth-input,
+.birth-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 2px solid var(--birth-navy);
+  background: var(--birth-card-alt);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.birth-select:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.birth-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.birth-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.birth-stage-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 2px solid var(--birth-navy);
+  background: var(--birth-card-alt);
+  color: var(--birth-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.birth-stage-btn-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+}
+
+.birth-stage-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.birth-stage-age {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(30, 41, 82, 0.1);
+}
+
+.birth-stage-desc {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.84;
+  line-height: 1.25;
+}
+
+.birth-stage-btn.active {
+  background: #1E2952;
+  color: #FFFFFF;
+  border-color: #1E2952;
+  box-shadow: 2px 2px 0 var(--birth-hl);
+}
+
+.birth-stage-btn.active .birth-stage-age {
+  background: var(--birth-hl);
+  color: #1E2952;
+}
+
+[data-theme="album-night"] .birth-stage-btn.active {
+  background: #E8EEFF;
+  color: #121833;
+  border-color: #E8EEFF;
+}
+
+.birth-seg-row {
+  display: flex;
+  gap: 8px;
+}
+
+.birth-seg-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid var(--birth-navy);
+  background: var(--birth-card-alt);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.birth-seg-btn.active {
+  background: #1E2952;
+  color: #FFFFFF;
+  border-color: #1E2952;
+  box-shadow: 2px 2px 0 var(--birth-hl);
+}
+
+[data-theme="album-night"] .birth-seg-btn.active {
+  background: #E8EEFF;
+  color: #121833;
+  border-color: #E8EEFF;
+}
+
+.birth-two-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.birth-two-col-compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 600px) {
+  .birth-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Ringkasan Dinamika Keluarga */
+.birth-dyn-summary {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1.5px solid var(--birth-navy);
+  border-left: 5px solid var(--birth-hl);
+  background: var(--birth-card-alt);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--birth-ink);
+}
+
+.birth-dyn-summary.is-muted {
+  border-left-color: var(--birth-muted);
+  color: var(--birth-muted);
+  font-weight: 600;
+}
+
+.birth-dyn-desc {
+  font-weight: 700;
+  color: var(--birth-ink);
+}
+
+.birth-dyn-effects {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.birth-dyn-pro {
+  color: var(--birth-green);
+}
+
+.birth-dyn-con {
+  color: var(--birth-red);
+}
+
+/* Kartu Info Kota + Banner Pixel Art selaras Buku Tulis */
+.app-shell.is-birth .city-card {
+  background: var(--birth-card-alt);
+  border: 2px solid var(--birth-navy);
+  border-radius: 8px;
+  margin-bottom: 0;
+  margin-top: 10px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 2px 2px 0 var(--birth-shadow);
+}
+
+.city-banner-wrap {
+  position: relative;
+  width: 100%;
+  height: 80px;
+  background: #1C2559;
+  border-bottom: 2px solid var(--birth-navy);
+  overflow: hidden;
+}
+
+.city-banner-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.city-banner-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1.5px solid #1E2952;
+  background: var(--birth-hl);
+  color: #1E2952;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 1.5px 1.5px 0 rgba(30, 41, 82, 0.45);
+  pointer-events: none;
+}
+
+.city-card-body {
+  padding: 10px 11px 11px;
+}
+
+.app-shell.is-birth .city-card-head {
+  border-bottom-color: rgba(30, 41, 82, 0.22);
+}
+
+.app-shell.is-birth .city-card-title {
+  color: var(--birth-ink);
+}
+
+.app-shell.is-birth .city-card-meta {
+  color: var(--birth-muted);
+}
+
+.app-shell.is-birth .city-card-summary,
+.app-shell.is-birth .city-perk-list {
+  color: var(--birth-ink);
+}
+
+.app-shell.is-birth .city-col-label.good {
+  color: var(--birth-green);
+}
+
+.app-shell.is-birth .city-col-label.warn {
+  color: var(--birth-red);
+}
+
+/* =========================================================
+   PETA INDONESIA INTERAKTIF (BATCH 2 — BUKU TULIS PIXEL SVG)
+   ========================================================= */
+.id-map-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.id-map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.id-map-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.id-map-status-region {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1E2952;
+  color: #FFFFFF;
+}
+
+[data-theme="album-night"] .id-map-status-region {
+  background: #E8EEFF;
+  color: #121833;
+}
+
+.id-map-status-city {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--birth-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.id-map-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.id-map-mini-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1.5px solid var(--birth-navy);
+  background: var(--birth-card-bg);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.1;
+  box-shadow: 1.5px 1.5px 0 var(--birth-shadow);
+}
+
+.id-map-mini-btn.is-accent {
+  background: var(--birth-hl);
+  color: #1E2952;
+  border-color: #1E2952;
+}
+
+.id-map-mini-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+.id-map-stage {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  border: 2px solid var(--birth-navy);
+  background: #EDF5FF;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(30, 41, 82, 0.08);
+}
+
+[data-theme="album-night"] .id-map-stage {
+  background: #141E3E;
+}
+
+.id-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 400 / 176;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.id-map-region {
+  cursor: pointer;
+  outline: none;
+}
+
+.id-map-island {
+  fill: #C2D7FA;
+  stroke: #1E2952;
+  stroke-width: 1.25;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.14s ease, stroke-width 0.14s ease;
+}
+
+[data-theme="album-night"] .id-map-island {
+  fill: #2A3F7A;
+  stroke: #8FA8E8;
+}
+
+.id-map-region:hover .id-map-island,
+.id-map-region:focus-visible .id-map-island {
+  fill: #A4C4F7;
+}
+
+[data-theme="album-night"] .id-map-region:hover .id-map-island,
+[data-theme="album-night"] .id-map-region:focus-visible .id-map-island {
+  fill: #3B549C;
+}
+
+.id-map-region.is-active .id-map-island {
+  fill: #FFE066;
+  stroke: #1E2952;
+  stroke-width: 1.8;
+}
+
+[data-theme="album-night"] .id-map-region.is-active .id-map-island {
+  fill: #E3B93B;
+  stroke: #FFF6CC;
+}
+
+.id-map-pin {
+  cursor: pointer;
+  outline: none;
+}
+
+.id-map-pin-hit {
+  fill: transparent;
+}
+
+.id-map-pin-dot {
+  fill: #1E2952;
+  stroke: #FFFFFF;
+  stroke-width: 1.1;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.12s ease;
+}
+
+.id-map-pin.is-selected .id-map-pin-dot {
+  fill: #E0343C;
+  stroke: #FFFFFF;
+  stroke-width: 1.5;
+}
+
+.id-map-pin-pulse {
+  fill: rgba(224, 52, 60, 0.28);
+  stroke: #E0343C;
+  stroke-width: 0.9;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: idPinPulse 1.5s ease-out infinite;
+}
+
+[data-reduce-motion="1"] .id-map-pin-pulse {
+  animation: none;
+}
+
+@keyframes idPinPulse {
+  0% { transform: scale(0.75); opacity: 0.9; }
+  70% { transform: scale(1.65); opacity: 0.15; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+.id-map-pin-label {
+  font-family: var(--font-ui);
+  font-weight: 800;
+  fill: #1E2952;
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 2.4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.id-map-pin-label.is-selected {
+  fill: #B81F27;
+}
+
+[data-theme="album-night"] .id-map-pin-label {
+  fill: #F4F7FF;
+  stroke: rgba(18, 24, 51, 0.95);
+}
+
+[data-theme="album-night"] .id-map-pin-label.is-selected {
+  fill: #FFE066;
+}
+
+.id-map-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--birth-muted);
+  text-align: center;
+  padding: 4px 8px;
+  border-top: 1px dashed rgba(30, 41, 82, 0.18);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+[data-theme="album-night"] .id-map-hint {
+  background: rgba(18, 24, 51, 0.72);
+  border-top-color: rgba(164, 186, 242, 0.22);
+}
+
+.id-map-region-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.id-map-region-pill {
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1.5px solid var(--birth-navy);
+  background: var(--birth-card-alt);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.15;
+}
+
+.id-map-region-pill.active {
+  background: #1E2952;
+  color: #FFFFFF;
+  border-color: #1E2952;
+  box-shadow: 1.5px 1.5px 0 var(--birth-hl);
+}
+
+[data-theme="album-night"] .id-map-region-pill.active {
+  background: #E8EEFF;
+  color: #121833;
+  border-color: #E8EEFF;
+}
+
+.id-map-city-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.id-map-city-chip {
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1.5px solid var(--birth-navy);
+  background: var(--birth-card-bg);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.15;
+  transition: background-color 0.12s ease, transform 0.08s ease;
+}
+
+.id-map-city-chip.active {
+  background: var(--birth-hl);
+  color: #1E2952;
+  border: 2px solid #1E2952;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 #1E2952;
+}
+
+[data-theme="album-night"] .id-map-city-chip.active {
+  background: #FFD43B;
+  color: #121833;
+  border-color: #FFF6CC;
+  box-shadow: 2px 2px 0 rgba(5, 8, 22, 0.72);
+}
+
+@media (min-width: 600px) {
+  .city-banner-wrap {
+    height: 88px;
+  }
+}
+
+/* Tombol Aksi Layar Lahir */
+.birth-btn-sec {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--birth-navy);
+  background: var(--birth-card-bg);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 var(--birth-shadow);
+}
+
+.birth-btn-sec:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--birth-shadow);
+}
+
+.birth-btn-quiz {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 2px solid #1E2952;
+  background: var(--birth-hl);
+  color: #1E2952;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-shadow: 2px 2px 0 var(--birth-shadow);
+}
+
+.birth-cta-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.birth-cta-start {
+  flex: 1;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 2px solid #1E2952;
+  background: var(--birth-red);
+  color: #FFFFFF;
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 3px 3px 0 #1E2952;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+[data-theme="album-night"] .birth-cta-start {
+  border-color: #E8EEFF;
+  box-shadow: 3px 3px 0 rgba(5, 8, 22, 0.72);
+}
+
+.birth-cta-start:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #1E2952;
+  filter: brightness(0.95);
+}
+
+.app-shell.is-birth .birth-iq-note {
+  font-size: 11.5px;
+  color: var(--birth-muted);
+  text-align: center;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+
+.birth-quiz-choice {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--birth-navy);
+  background: var(--birth-card-bg);
+  color: var(--birth-ink);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--birth-shadow);
+}
+
+.birth-quiz-choice:active {
+  background: #1E2952;
+  color: #FFFFFF;
+}
+
+@media (min-width: 760px) {
+  .birth-top-bar {
+    padding-left: 34px;
+    padding-right: 24px;
+  }
+  .birth-top-bar::before {
+    left: 20px;
+  }
+  .birth-notebook-wrap {
+    padding: 20px 24px 36px 34px;
+    background-image:
+      linear-gradient(to right, transparent 0, transparent 19px, var(--birth-margin) 19px, var(--birth-margin) 21px, transparent 21px),
+      repeating-linear-gradient(to bottom, transparent 0, transparent 27px, var(--birth-rule) 27px, var(--birth-rule) 28px);
+  }
+}
+
+/* =========================================================
+   6. AVATAR PIXEL ART V2 & CUSTOMIZER HYBRID (BATCH 4)
+   ========================================================= */
+.polaroid-pixel-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  image-rendering: auto;
+}
+
+.birth-appearance-btns {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.birth-btn-face-rand {
+  min-height: 40px;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.birth-btn-face-custom {
+  min-height: 40px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 2px solid #1E2952;
+  background: var(--birth-hl, #FFD43B);
+  color: #1E2952;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 var(--birth-shadow, rgba(30, 41, 82, 0.2));
+}
+
+.birth-btn-face-custom:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--birth-shadow, rgba(30, 41, 82, 0.2));
+}
+
+.avc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(16, 22, 46, 0.64);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+}
+
+@media (min-width: 600px) {
+  .avc-backdrop {
+    align-items: center;
+    padding: 18px;
+  }
+}
+
+.avc-sheet {
+  --avc-paper: #FFFFFF;
+  --avc-alt: #F6F8FE;
+  --avc-navy: #1E2952;
+  --avc-ink: #1E2952;
+  --avc-muted: #52608C;
+  --avc-hl: #FFD43B;
+  --avc-red: #E0343C;
+  --avc-rule: rgba(36, 92, 196, 0.11);
+  width: 100%;
+  max-width: 440px;
+  height: min(94dvh, 790px);
+  max-height: 95dvh;
+  background: var(--avc-paper);
+  color: var(--avc-ink);
+  border: 2.5px solid var(--avc-navy);
+  border-radius: 12px;
+  box-shadow: 5px 5px 0 rgba(30, 41, 82, 0.42);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+[data-theme="album-night"] .avc-sheet {
+  --avc-paper: #172042;
+  --avc-alt: #212C57;
+  --avc-navy: #E8EEFF;
+  --avc-ink: #EDF2FF;
+  --avc-muted: #AEBBE3;
+  --avc-hl: #F2C94C;
+  --avc-red: #E5484F;
+  --avc-rule: rgba(138, 172, 245, 0.14);
+  box-shadow: 5px 5px 0 rgba(5, 8, 22, 0.72);
+}
+
+.avc-top {
+  flex-shrink: 0;
+  background: var(--avc-paper);
+  border-bottom: 2px solid var(--avc-navy);
+  padding: 8px 10px 0;
+}
+
+.avc-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.avc-title-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 5px;
+  border: 1.5px solid #1E2952;
+  background: var(--avc-hl);
+  color: #1E2952;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.avc-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: 2px solid var(--avc-navy);
+  background: var(--avc-alt);
+  color: var(--avc-ink);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avc-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.avc-preview-bar.is-zoomed {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.avc-preview-polaroid {
+  position: relative;
+  flex-shrink: 0;
+  width: 118px;
+  padding: 6px 6px 12px;
+  background: #FFFFFF;
+  border: 2px solid #1E2952;
+  border-radius: 4px;
+  box-shadow: 2px 3px 0 rgba(30, 41, 82, 0.24);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+
+.avc-preview-bar.is-zoomed .avc-preview-polaroid {
+  width: 210px;
+  padding: 7px 7px 14px;
+}
+
+.avc-polaroid-tape {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 34px;
+  height: 11px;
+  transform: translateX(-50%) rotate(1.5deg);
+  background: rgba(255, 224, 130, 0.78);
+  border: 1px solid rgba(30, 41, 82, 0.22);
+  pointer-events: none;
+}
+
+.avc-canvas-box {
+  width: 104px;
+  height: 104px;
+  border: 1.5px solid rgba(30, 41, 82, 0.28);
+  background: #EEF3FF;
+  overflow: hidden;
+}
+
+.avc-preview-bar.is-zoomed .avc-canvas-box {
+  width: 192px;
+  height: 192px;
+}
+
+.avc-preview-bar.is-zoomed .avc-preview-side {
+  width: 100%;
+}
+
+.avc-preview-bar.is-zoomed .avc-stage-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.avc-canvas-box canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: auto;
+}
+
+.avc-polaroid-caption {
+  margin-top: 4px;
+  font-family: var(--font-hand, var(--font-ui));
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #1E2952;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avc-preview-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.avc-preview-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--avc-muted);
+  line-height: 1.25;
+}
+
+.avc-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.avc-stage-btn {
+  min-height: 28px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1.5px solid var(--avc-navy);
+  background: var(--avc-alt);
+  color: var(--avc-ink);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avc-stage-btn.active {
+  background: #1E2952;
+  color: #FFFFFF;
+  border-color: #1E2952;
+  box-shadow: 1.5px 1.5px 0 var(--avc-hl);
+}
+
+[data-theme="album-night"] .avc-stage-btn.active {
+  background: #E8EEFF;
+  color: #121833;
+  border-color: #E8EEFF;
+}
+
+.avc-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 5px;
+}
+
+.avc-rand-btn,
+.avc-zoom-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 2px solid var(--avc-navy);
+  background: var(--avc-paper);
+  color: var(--avc-ink);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.avc-zoom-btn[aria-pressed="true"] {
+  background: var(--avc-hl);
+  color: #1E2952;
+  border-color: #1E2952;
+}
+
+.avc-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.avc-tab-btn {
+  min-height: 34px;
+  padding: 5px 4px;
+  border: 2px solid var(--avc-navy);
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  background: var(--avc-alt);
+  color: var(--avc-muted);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.avc-tab-btn.active {
+  background: var(--avc-hl);
+  color: #1E2952;
+  border-color: #1E2952;
+}
+
+.avc-body {
+  flex: 1 1 0;
+  min-height: 180px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background-color: var(--avc-paper);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 27px,
+    var(--avc-rule) 27px,
+    var(--avc-rule) 28px
+  );
+  background-attachment: local;
+}
+
+.avc-group {
+  background: var(--avc-paper);
+  border: 1.5px solid var(--avc-navy);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.avc-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.avc-group-title {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--avc-ink);
+}
+
+.avc-skin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1.5px solid var(--avc-navy);
+  background: var(--avc-alt);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--avc-ink);
+}
+
+.avc-skin-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid #1E2952;
+  display: inline-block;
+}
+
+.avc-skin-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  border-radius: 8px;
+  border: 2px solid #1E2952;
+  background: linear-gradient(90deg, #F9E0CE 0%, #F0C89D 25%, #D59C6C 50%, #A56B41 75%, #6C3F25 100%);
+  cursor: pointer;
+}
+
+.avc-skin-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #FFD43B;
+  border: 2.5px solid #1E2952;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.avc-skin-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #FFD43B;
+  border: 2.5px solid #1E2952;
+}
+
+.avc-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.avc-preset-btn {
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1.5px solid var(--avc-navy);
+  background: var(--avc-alt);
+  color: var(--avc-ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.avc-preset-btn.active {
+  background: var(--avc-hl);
+  color: #1E2952;
+  border: 2px solid #1E2952;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 #1E2952;
+}
+
+.avc-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(30, 41, 82, 0.16);
+}
+
+.avc-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.avc-slider-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--avc-ink);
+}
+
+.avc-slider-val {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--avc-muted);
+}
+
+.avc-range {
+  width: 100%;
+  min-height: 28px;
+  accent-color: #1E2952;
+  cursor: pointer;
+}
+
+[data-theme="album-night"] .avc-range {
+  accent-color: #F2C94C;
+}
+
+.avc-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--avc-muted);
+}
+
+.avc-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.avc-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: 2px solid rgba(30, 41, 82, 0.45);
+  cursor: pointer;
+  padding: 0;
+}
+
+.avc-swatch.active {
+  border: 2.5px solid #1E2952;
+  box-shadow: 0 0 0 2.5px var(--avc-hl);
+  transform: scale(1.06);
+}
+
+.avc-note {
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1.5px dashed var(--avc-navy);
+  background: var(--avc-alt);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--avc-muted);
+  line-height: 1.38;
+}
+
+.avc-footer {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--avc-paper);
+  border-top: 2px solid var(--avc-navy);
+}
+
+.avc-btn-cancel {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid var(--avc-navy);
+  background: var(--avc-alt);
+  color: var(--avc-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.avc-btn-save {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 2px solid #1E2952;
+  background: var(--avc-red);
+  color: #FFFFFF;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2.5px 2.5px 0 #1E2952;
+}
+
+.avc-btn-save:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0 #1E2952;
+}
+
+

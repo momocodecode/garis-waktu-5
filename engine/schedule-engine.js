@@ -20,26 +20,60 @@ export function getScheduleStatusContext(state) {
   const instPenalty = Math.max(0, Math.round(Number(state.edu?.institusi?.tradeoffs?.freeHoursPenalty) || 0));
   const housingPenalty = state.edu?.housing?.active && state.edu.housing.type === 'numpang_saudara' ? 2 : 0;
   const totalPenalty = instPenalty + housingPenalty;
+  const inPrisonNow = Number(state.char?.inPrison || 0) > 0;
+  const toddlers = inPrisonNow
+    ? []
+    : (state.npcs || []).filter((n) => (
+      n && n.alive && n.group === 'children' && (Number(n.age) || 0) < 6 && !n.abandoned && n.acknowledged !== false
+    ));
+  const hasPartnerHome = (state.npcs || []).some((n) => (
+    n && n.alive && n.group === 'partner' && (n.role === 'Suami' || n.role === 'Istri') && n.inHousehold
+  ));
+  const perToddler = hasPartnerHome ? 5 : 8;
+  const childcareHours = toddlers.length > 0 ? Math.min(hasPartnerHome ? 10 : 14, toddlers.length * perToddler) : 0;
+  const childSuffix = childcareHours > 0 ? ` · Asuh Balita +${childcareHours}j` : '';
+
+  const activeBusinesses = inPrisonNow ? [] : (state.career?.businesses || []).filter(Boolean);
+  const businessHours = activeBusinesses.length > 0
+    ? Math.min(20, activeBusinesses.reduce((sum, b) => sum + ((b.helpers?.length || 0) > 0 ? 4 : 7), 0))
+    : 0;
+  const bizSuffix = businessHours > 0 ? ` · Kelola Usaha +${businessHours}j` : '';
+
   if (state.edu?.statusAktif === 'aktif_sekolah') {
     return {
       status: 'siswa',
       label: 'Siswa',
-      mandatoryLabel: totalPenalty > 0 ? `Sekolah (Ketat +${totalPenalty}j)` : 'Sekolah',
-      mandatoryHours: SCHEDULE_CONSTANTS.MANDATORY_SISWA + totalPenalty,
+      mandatoryLabel: `${totalPenalty > 0 ? `Sekolah (Ketat +${totalPenalty}j)` : 'Sekolah'}${childSuffix}${bizSuffix}`,
+      mandatoryHours: SCHEDULE_CONSTANTS.MANDATORY_SISWA + totalPenalty + childcareHours + businessHours,
       freeHoursPenalty: instPenalty,
       housingPenalty,
+      childcareHours,
+      toddlerCount: toddlers.length,
+      businessHours,
+      businessCount: activeBusinesses.length,
       hasEkskul: true,
       ekskulLabel: 'Ekskul'
     };
   }
   if (state.edu?.statusAktif === 'aktif_kuliah') {
+    const isWorkingStudent = !inPrisonNow && Boolean(state.career?.jobId);
+    const workWhileStudyHours = isWorkingStudent ? Math.round(SCHEDULE_CONSTANTS.MANDATORY_BEKERJA * 0.75) : 0;
+    const baseStudyLabel = isWorkingStudent
+      ? (totalPenalty > 0 ? `Kuliah dan Kerja (Ketat +${totalPenalty}j)` : 'Kuliah dan Kerja')
+      : (totalPenalty > 0 ? `Kuliah (Ketat +${totalPenalty}j)` : 'Kuliah');
     return {
       status: 'mahasiswa',
-      label: 'Mahasiswa',
-      mandatoryLabel: totalPenalty > 0 ? `Kuliah (Ketat +${totalPenalty}j)` : 'Kuliah',
-      mandatoryHours: SCHEDULE_CONSTANTS.MANDATORY_MAHASISWA + totalPenalty,
+      label: isWorkingStudent ? 'Mahasiswa Bekerja' : 'Mahasiswa',
+      mandatoryLabel: `${baseStudyLabel}${childSuffix}${bizSuffix}`,
+      mandatoryHours: SCHEDULE_CONSTANTS.MANDATORY_MAHASISWA + workWhileStudyHours + totalPenalty + childcareHours + businessHours,
       freeHoursPenalty: instPenalty,
       housingPenalty,
+      childcareHours,
+      toddlerCount: toddlers.length,
+      businessHours,
+      businessCount: activeBusinesses.length,
+      isWorkingStudent,
+      workWhileStudyHours,
       hasEkskul: true,
       ekskulLabel: 'UKM'
     };
@@ -48,17 +82,28 @@ export function getScheduleStatusContext(state) {
     return {
       status: 'bekerja',
       label: 'Bekerja',
-      mandatoryLabel: 'Kerja',
-      mandatoryHours: SCHEDULE_CONSTANTS.MANDATORY_BEKERJA,
+      mandatoryLabel: `Kerja${childSuffix}${bizSuffix}`,
+      mandatoryHours: SCHEDULE_CONSTANTS.MANDATORY_BEKERJA + childcareHours + businessHours,
+      childcareHours,
+      toddlerCount: toddlers.length,
+      businessHours,
+      businessCount: activeBusinesses.length,
       hasEkskul: false,
       ekskulLabel: null
     };
   }
+  const freeMandatoryParts = [];
+  if (childcareHours > 0) freeMandatoryParts.push(`Mengasuh Balita (${toddlers.length} anak)`);
+  if (businessHours > 0) freeMandatoryParts.push(`Kelola Usaha (${activeBusinesses.length} UMKM)`);
   return {
     status: 'bebas',
-    label: 'Tidak Sekolah & Tidak Bekerja',
-    mandatoryLabel: null,
-    mandatoryHours: 0,
+    label: businessHours > 0 ? 'Pengusaha UMKM' : 'Tidak Sekolah dan Tidak Bekerja',
+    mandatoryLabel: freeMandatoryParts.length ? freeMandatoryParts.join(' · ') : null,
+    mandatoryHours: childcareHours + businessHours,
+    childcareHours,
+    toddlerCount: toddlers.length,
+    businessHours,
+    businessCount: activeBusinesses.length,
     hasEkskul: false,
     ekskulLabel: null
   };

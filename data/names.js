@@ -403,11 +403,11 @@ export function getNameNickname(fullName, rng = null) {
 export function resolveRegionFromCity(cityId) {
   const id = String(cityId || '').toLowerCase();
   if (id === 'denpasar' || id.includes('bali')) return 'bali';
-  if (id === 'medan' || id.includes('sumut') || id.includes('batak')) return 'batak';
-  if (id === 'makassar' || id.includes('bugis') || id.includes('sulsel')) return 'makassar_bugis';
-  if (id === 'bandung' || id.includes('jabar') || id.includes('sunda')) return 'sunda';
-  if (id === 'jakarta' || id === 'surabaya') return 'metro';
-  if (id.includes('padang') || id.includes('minang') || id.includes('melayu') || id.includes('pekanbaru')) return 'minang_melayu';
+  if (id === 'medan' || id === 'toba' || id.includes('sumut') || id.includes('batak')) return 'batak';
+  if (id === 'makassar' || id === 'manado' || id === 'ambon' || id === 'jayapura' || id === 'kupang' || id.includes('bugis') || id.includes('sulsel')) return 'makassar_bugis';
+  if (id === 'bandung' || id === 'bogor' || id.includes('jabar') || id.includes('sunda')) return 'sunda';
+  if (id === 'jakarta' || id === 'surabaya' || id === 'batam' || id === 'balikpapan' || id === 'serpong') return 'metro';
+  if (id.includes('padang') || id === 'palembang' || id === 'pontianak' || id === 'banjarmasin' || id === 'mataram' || id.includes('minang') || id.includes('melayu') || id.includes('pekanbaru')) return 'minang_melayu';
   return 'jawa';
 }
 

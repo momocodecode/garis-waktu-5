@@ -3,7 +3,7 @@ import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import { clamp, getRng } from './rng.js?v=v45';
 import { addLog, pickVariedTemplate } from './journal.js?v=v45';
 import { applyStatDelta, currentYear, normalizeIllnesses, hasIllness, addIllness, isInPrison } from './rules.js?v=v45';
-import { spendMoney } from './finance-engine.js?v=v45';
+import { spendMoney, spendLiquidMoney } from './finance-engine.js?v=v45';
 
 export function ensureLifestyleState(state) {
   if (!state.char.lastDone) {
@@ -161,11 +161,24 @@ export function evaluateLifestyleDecay(state) {
   }
 
   if (!imprisoned && state.char.addictions.includes('Judi Online')) {
-    const drain = Math.min(Math.max(0, state.finance.cash), eraCost(4500000, year));
-    if (drain > 0) spendMoney(state, 'Lainnya', 'Kekalahan kecanduan judi online', drain, { mandatory: false });
+    const adultBankBal = (age >= 17 && state.finance?.bankAccount?.opened && state.finance.bankAccount.type === 'reguler')
+      ? Math.max(0, Math.round(state.finance.bankAccount.balance || 0))
+      : 0;
+    const liquidAvail = Math.max(0, Math.round(state.finance.cash || 0)) + adultBankBal;
+    const drain = Math.min(liquidAvail, eraCost(4500000, year));
+    if (drain > 0) {
+      spendLiquidMoney(state, 'Lainnya', 'Kekalahan kecanduan judi online', drain, { mandatory: false });
+      const familyNpcs = Array.isArray(state.npcs)
+        ? state.npcs.filter((n) => n && n.alive && ['partner', 'parents'].includes(n.group))
+        : [];
+      for (const fn of familyNpcs) {
+        fn.closeness = clamp((fn.closeness ?? 60) - 3, 0, 100);
+        fn.trust = clamp((fn.trust ?? 60) - 4, 0, 100);
+      }
+    }
     applyStatDelta(state, { stres: 10, kebahagiaan: -6, keimanan: -5 });
     if (drain > 0) {
-      addLog(state, `Kecanduan judi online membuatku kembali khilaf menghabiskan ${rp(drain)} tahun ini.`, { tone: 'bad' });
+      addLog(state, `Kecanduan judi online membuatku kembali khilaf menghabiskan ${rp(drain)} dari dompet dan rekening tahun ini.`, { tone: 'bad' });
     }
   }
 

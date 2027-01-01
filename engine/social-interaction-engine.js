@@ -12,7 +12,7 @@ import { addLog } from './journal.js?v=v45';
 import { currentYear, applyStatDelta, getNpcCallName, isValidDatingPair, getParents, getPartner } from './rules.js?v=v45';
 import { spendMoney, ensureFinanceState } from './finance-engine.js?v=v45';
 import { addHabitSignal } from './causal-engine.js?v=v45';
-import { isSameLocationWithNpc, triggerParentPregnancySuspicion } from './partner-engine.js?v=v45';
+import { isSameLocationWithNpc, triggerParentPregnancySuspicion, evaluateBiologicalFertility } from './partner-engine.js?v=v45';
 import { getOwnedPhonesList, ensurePhoneState } from './phone-engine.js?v=v45';
 import { markNpcContact } from './systemic-logic.js?v=v45';
 
@@ -855,19 +855,15 @@ export function resolveMiniDialogSocialInteraction(state, npcId, actionId, choic
         statDelta.keimanan = -3;
       }
       const isProtected = Boolean(choice.protected);
-      const sameSex = npc.gender === state.char.gender;
       const charAge = Number(state.char?.age || 0);
       const npcAge = Number(npc.age || 0);
-      const fertileWindow = charAge >= 18 && charAge <= 45 && npcAge >= 18 && npcAge <= 45;
-      const canConceive = !sameSex && fertileWindow && !state.char.sterilized && !state.char.pregnant;
+      const fert = evaluateBiologicalFertility(state, npc);
+      const canConceive = fert.fertile && charAge >= 18 && npcAge >= 18 && !state.char.pregnant;
 
       let pregChance = 0;
       if (canConceive) {
-        if (isProtected) {
-          pregChance = 0.01;
-        } else {
-          pregChance = state.char.birthControl ? 0.04 : 0.28;
-        }
+        const base = isProtected ? 0.01 : (state.char.birthControl ? 0.04 : 0.28);
+        pregChance = base * fert.ageMult;
       }
 
       const conceived = canConceive && (

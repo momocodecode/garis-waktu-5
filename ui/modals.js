@@ -28,6 +28,8 @@ import { renderAssetsModal } from './assets-modals.js?v=v45';
 import { renderPartnerModal } from './partner-modals.js?v=v45';
 import { renderWorkModal } from './work-dashboard.js?v=v45';
 import { renderFitnessModal, stopFitnessLoops } from './fitness-hub.js?v=v45';
+import { openAvatarCustomizerModal, closeAvatarCustomizerModal } from './avatar-customizer-modal.js?v=v45';
+import { migrateLegacyAvatar, sanitizeAvatarForGender, avatarConfigToLegacy } from '../engine/avatar-v2-engine.js?v=v45';
 import { esc } from './ui-config.js?v=v45';
 import { renderNpcInteractionSectionHtml, bindNpcInteractionEvents } from './npc-interaction-modal.js?v=v45';
 import {
@@ -63,7 +65,7 @@ import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, getLifestyleById } from '../data
 import {
   MUSIC_ITEMS, MARTIAL_LES_ITEMS, COOKING_LES_ITEMS, SENI_ITEMS, KETERAMPILAN_ITEMS, SPORT_CLUB_ITEMS
 } from '../data/les-data.js?v=v45';
-import { getParentsMonthlyIncome, PURCHASE_CONSTANTS, defyParentPurchase } from '../engine/funding.js?v=v45';
+import { getParentsMonthlyIncome, PURCHASE_CONSTANTS, defyParentPurchase, canUseParentFunding } from '../engine/funding.js?v=v45';
 import { getLifestyleWarnings } from '../engine/lifestyle-decay.js?v=v45';
 import { startReadingBook, completeBookQuiz, runActivityOption, runJoggingSession, runInstrumentSession } from '../engine/activity-engine.js?v=v45';
 import { finalizeJobApplication, resolvePromotionQuiz, interactCoworker, begJobBack, runFreelanceGig, applyPartTimeJob, quitPartTimeJob } from '../engine/career-assets-engine.js?v=v45';
@@ -220,6 +222,7 @@ function stopAllModalLoops() {
   stopQuizTimer();
   stopFitnessLoops();
   stopOlympiadLoops();
+  closeAvatarCustomizerModal();
 }
 
 function wireUniversalBackdropClose(root, state, ctx) {
@@ -1563,8 +1566,8 @@ function renderActiveModalBody(root, state, ctx) {
     const age = Number(state.char.age) || 0;
     const isTooYoung = age < PURCHASE_CONSTANTS.MIN_SELF_AGE;
     const needsPermission = age >= PURCHASE_CONSTANTS.MIN_SELF_AGE && age < PURCHASE_CONSTANTS.FREE_BUY_AGE;
-    const parents = getParents(state);
-    const canAskParents = parents.length > 0 && state.char.kkStatus !== 'dicoret';
+    const parentFundingCheck = canUseParentFunding(state);
+    const canAskParents = parentFundingCheck.allowed;
     const myCash = Math.max(0, state.finance.cash || 0);
     const halfShare = Math.round(totalCost * PURCHASE_CONSTANTS.SPLIT_DEFAULT_RATIO);
     const showSplit = Boolean(modal._showSplit);
@@ -1631,7 +1634,7 @@ function renderActiveModalBody(root, state, ctx) {
                   ${myCash >= totalCost ? `Bayar Sendiri (${rp(totalCost)})` : `Bayar Sendiri — Saldo Kurang (${rp(myCash)})`}
                 </button>
                 <button class="btn-sec" id="lren-split-half" style="width:100%;border-color:var(--accent);color:var(--accent);" ${myCash < halfShare ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
-                  ${myCash >= halfShare ? `Bagi Dua (${rp(halfShare)} / ${rp(totalCost - halfShare)})` : `Bagi Dua — Saldo Kurang (${rp(halfShare)})`}
+                  ${myCash >= halfShare ? `Bagi Dua (${rp(halfShare)} dan ${rp(totalCost - halfShare)})` : `Bagi Dua — Saldo Kurang (${rp(halfShare)})`}
                 </button>
                 <button class="btn-sec" id="lren-parent-full" style="width:100%;">
                   Minta Dibayari Orang Tua (${rp(totalCost)})
@@ -1644,7 +1647,7 @@ function renderActiveModalBody(root, state, ctx) {
                 </button>
                 ${canAskParents ? `
                   <button class="btn-sec" id="lren-toggle-split" style="width:100%;border-color:var(--accent);color:var(--accent);">
-                    Bagi Dua / Patungan dengan Orang Tua
+                    Bagi Dua dengan Orang Tua
                   </button>
                   ${showSplit ? `
                     <div class="bl-split-box">
@@ -2223,8 +2226,8 @@ function renderActiveModalBody(root, state, ctx) {
     const isTooYoung = age < PURCHASE_CONSTANTS.MIN_SELF_AGE;
     const needsPermission = age >= PURCHASE_CONSTANTS.MIN_SELF_AGE && age < PURCHASE_CONSTANTS.FREE_BUY_AGE;
     const isAdultBuyer = age >= PURCHASE_CONSTANTS.FREE_BUY_AGE;
-    const parents = getParents(state);
-    const canAskParents = parents.length > 0 && state.char.kkStatus !== 'dicoret';
+    const parentFundingCheck = canUseParentFunding(state);
+    const canAskParents = parentFundingCheck.allowed;
     const myCash = Math.max(0, state.finance.cash);
     const payMethods = isAdultBuyer ? getAvailablePaymentMethods(state, cost) : [];
     const defaultPayMethod = payMethods.find((m) => m.affordable)?.id || payMethods[0]?.id || 'cash';
@@ -2270,7 +2273,7 @@ function renderActiveModalBody(root, state, ctx) {
                     ${myCash >= cost ? `Bayar Sendiri (${rp(cost)})` : `Bayar Sendiri — Saldo Kurang (${rp(myCash)})`}
                   </button>
                   <button class="btn-sec" id="act-split-half" style="width:100%;border-color:var(--accent);color:var(--accent);" ${myCash < halfShare ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
-                    ${myCash >= halfShare ? `Bagi Dua (${rp(halfShare)} / ${rp(cost - halfShare)})` : `Bagi Dua — Saldo Kurang (${rp(halfShare)})`}
+                    ${myCash >= halfShare ? `Bagi Dua (${rp(halfShare)} dan ${rp(cost - halfShare)})` : `Bagi Dua — Saldo Kurang (${rp(halfShare)})`}
                   </button>
                   <button class="btn-sec" id="act-parent-full" style="width:100%;">
                     Minta Dibayari (${rp(cost)})
@@ -2283,7 +2286,7 @@ function renderActiveModalBody(root, state, ctx) {
                   </button>
                   ${canAskParents ? `
                     <button class="btn-sec" id="act-toggle-split" style="width:100%;border-color:var(--accent);color:var(--accent);">
-                      Bagi Dua / Patungan dengan Orang Tua
+                      Bagi Dua dengan Orang Tua
                     </button>
                     ${showSplit ? `
                       <div class="bl-split-box">
@@ -3977,34 +3980,59 @@ function renderActiveModalBody(root, state, ctx) {
   }
 
   if (modal.type === 'avatar_studio') {
-    const av = state.char.avatar;
-    root.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="modal-box">
-          <div class="modal-head"><div class="modal-title">STUDIO AVATAR PIXEL</div><button class="btn-sec" id="m-close">Selesai</button></div>
-          <div style="display:flex;justify-content:center;margin-bottom:10px;"><div class="avatar-frame lg"><canvas id="st-av"></canvas></div></div>
-          <div class="form-row"><label class="form-label">Warna Kulit</label>
-            <div class="swatch-row">${SKIN_TONES.map((s) => `<button class="swatch ${av.skin === s.id ? 'active' : ''}" style="background:${s.base}" data-skin="${s.id}"></button>`).join('')}</div>
-          </div>
-          <div class="form-row"><label class="form-label">Warna Rambut</label>
-            <div class="swatch-row">${HAIR_COLORS.map((h) => `<button class="swatch ${av.hairColor === h.id ? 'active' : ''}" style="background:${h.c}" data-hc="${h.id}"></button>`).join('')}</div>
-          </div>
-          <div class="form-row"><label class="form-label">Model Rambut</label>
-            <div class="chip-row">${HAIR_STYLES.map((st) => `<button class="chip-btn ${av.hairStyle === st ? 'active' : ''}" data-hs="${st}">${st}</button>`).join('')}</div>
-          </div>
-          <div class="form-row"><label class="form-label">Penutup Kepala</label>
-            <div class="chip-row">${HEADGEARS.map((hg) => `<button class="chip-btn ${av.headgear === hg ? 'active' : ''}" data-hg="${hg}">${hg === 'none' ? 'Tanpa' : hg}</button>`).join('')}</div>
-          </div>
-          <button class="btn-sec" style="width:100%;" id="btn-gl">Kacamata: ${av.glasses ? 'Dipakai' : 'Tidak'}</button>
-        </div>
-      </div>`;
-    drawPixelAvatar(root.querySelector('#st-av'), state.char);
-    root.querySelector('#m-close').addEventListener('click', () => { ctx.save(); closeTemp(); });
-    root.querySelectorAll('[data-skin]').forEach((b) => b.addEventListener('click', () => { av.skin = b.dataset.skin; renderActiveModal(root, state, ctx); }));
-    root.querySelectorAll('[data-hc]').forEach((b) => b.addEventListener('click', () => { av.hairColor = b.dataset.hc; renderActiveModal(root, state, ctx); }));
-    root.querySelectorAll('[data-hs]').forEach((b) => b.addEventListener('click', () => { av.hairStyle = b.dataset.hs; renderActiveModal(root, state, ctx); }));
-    root.querySelectorAll('[data-hg]').forEach((b) => b.addEventListener('click', () => { av.headgear = b.dataset.hg; renderActiveModal(root, state, ctx); }));
-    root.querySelector('#btn-gl').addEventListener('click', () => { av.glasses = !av.glasses; renderActiveModal(root, state, ctx); });
+    const ch = state.char;
+    const currentCfg = ch.avatarConfig && ch.avatarConfig.v === 2
+      ? ch.avatarConfig
+      : migrateLegacyAvatar(ch.avatar || {}, {
+        age: ch.age,
+        gender: ch.gender,
+        religion: ch.religion,
+        seed: ch.id || ch.name || 'player_studio'
+      });
+    ch.avatarConfig = currentCfg;
+
+    const jenjang = String(state.edu?.jenjangAktif || '').toUpperCase();
+    const isSchool = state.edu?.statusAktif === 'aktif_sekolah';
+    const isCollege = state.edu?.statusAktif === 'aktif_kuliah';
+    const eduStage = isSchool
+      ? (jenjang.includes('SMA') || jenjang.includes('SMK') || jenjang.includes('MA')
+        ? 'sma'
+        : jenjang.includes('SMP') ? 'smp' : 'sd')
+      : isCollege ? 'kuliah' : null;
+
+    const baseContext = {
+      eduStage,
+      isWorking: Boolean(state.career?.jobId || state.career?.title),
+      isAsn: Boolean(state.career?.isAsn),
+      jobCat: state.career?.cat || null,
+      jobTitle: state.career?.title || null,
+      happiness: ch.stats?.kebahagiaan ?? 70
+    };
+
+    root.innerHTML = '';
+    openAvatarCustomizerModal({
+      container: root,
+      title: 'Studio Aksesoris Avatar',
+      initialTab: 'pakaian',
+      startStageButtonLabel: 'Saat Ini',
+      initialConfig: currentCfg,
+      startAge: ch.age ?? 0,
+      startStage: eduStage || (ch.age >= 15 ? 'sma' : ch.age >= 12 ? 'smp' : ch.age >= 6 ? 'sd' : 'birth'),
+      startStageLabel: 'Saat Ini',
+      gender: ch.gender || 'L',
+      religion: ch.religion || '',
+      baseContext,
+      onSave: (savedConfig) => {
+        const cleanCfg = sanitizeAvatarForGender(savedConfig, ch.gender || 'L');
+        ch.avatarConfig = cleanCfg;
+        ch.avatar = avatarConfigToLegacy(cleanCfg);
+        ctx.save();
+        closeTempAndRefresh();
+      },
+      onCancel: () => {
+        closeTemp();
+      }
+    });
     return;
   }
 

@@ -1,40 +1,42 @@
 import { getCity, getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
 import { pickNameProfile } from '../data/names.js?v=v45';
-import { clamp, getRng } from './rng.js?v=v45';
+import { clamp, clampFloat, getRng } from './rng.js?v=v45';
 import { addLog, setStage, pickVariedTemplate, resolveAnnualOpenerPoolKey } from './journal.js?v=v45';
-import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, canParentsSupport, getNpcCallName } from './rules.js?v=v45';
+import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, removeIllness, canParentsSupport, getNpcCallName } from './rules.js?v=v45';
 import { firePlayer } from './career-assets-engine.js?v=v45';
 import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v45';
 import { checkAnnualTilang } from './license-engine.js?v=v45';
 import { applyWeeklyScheduleOnNewYear } from './schedule-engine.js?v=v45';
 import { expireAnnualLesOnNewYear, captureLastYearLesBeforeExpire } from './les-engine.js?v=v45';
-import { ensureFinanceState, ensureYearLedger, addIncome, spendMoney, applyAnnualLifestyle, finalizeYearSummary, getFinanceSnapshot, processAnnualBankAccount, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
-import { queueEducationTurnModals, applyAnnualEkskulProgress } from './education-engine.js?v=v45';
+import { ensureFinanceState, ensureYearLedger, addIncome, spendMoney, applyAnnualLifestyle, isLivingWithParents, finalizeYearSummary, getFinanceSnapshot, processAnnualBankAccount, coverShortfallFromAdultBank, creditPayrollIncome } from './finance-engine.js?v=v45';
+import { queueEducationTurnModals, applyAnnualEkskulProgress, clearEkskulOnLeave } from './education-engine.js?v=v45';
 import { pickAnnualEventsForTurn, triggerRandomAnnualScenario, applyPendingPreTurnConsequences } from './events-engine.js?v=v45';
 import { evaluateLifestyleDecay } from './lifestyle-decay.js?v=v45';
 import { createNpc } from './state.js?v=v45';
+import { inheritAvatar } from './avatar-v2-engine.js?v=v45';
 import { addToCemetery } from './storage.js?v=v45';
 import { applyAnnualCityEffect, getActiveTraitEffects, addHabitSignal } from './causal-engine.js?v=v45';
 import {
   ensureSystemicState, evaluateRelationshipNeglect,
   evaluateSocialCircleDynamics, getCrossSectionModifiers
 } from './systemic-logic.js?v=v45';
-import { ensureCreditState, processAnnualLoansAndCredit } from './credit-pinjol-engine.js?v=v45';
+import { ensureCreditState, processAnnualLoansAndCredit, processAnnualAutoDebt } from './credit-pinjol-engine.js?v=v45';
 import { processAnnualAssetsAndPremium } from './assets-shop-engine.js?v=v45';
+import { RENT_PRICING_STRATEGIES } from '../data/assets-shop-data.js?v=v45';
 import { processAnnualFuturePlans } from './future-plans-engine.js?v=v45';
 import { TUITION_CONSTANTS } from '../data/career-edu-config.js?v=v45';
-import { ensureAbroadEduFields, isCharacterAbroad, returnCharacterToIndonesia, setActiveVisa } from './abroad-engine.js?v=v45';
+import { ensureAbroadEduFields, isCharacterAbroad, returnCharacterToIndonesia, setActiveVisa, refundBlockedAccount } from './abroad-engine.js?v=v45';
 import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
 import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
 import { BUSINESS_DEGREE_BONUSES, hasMajorInHistory, hasDegreeLevel } from '../data/degree-career-rules.js?v=v45';
 import {
-  ensureWniAdultState, computeAnnualPbb, processAnnualBpjs,
-  isFormalJobForBpjsTk, accrueAnnualJht, getJpPensionAge, computeAnnualPph21
+  ensureWniAdultState, computeAnnualPbb, processAnnualBpjs, isBpjsActive,
+  isFormalJobForBpjsTk, accrueAnnualJht, computeFormalPayrollDeductions, getJpPensionAge, computeAnnualPph21
 } from './wni-adult-engine.js?v=v45';
 import { processAnnualPhoneTurn } from './phone-engine.js?v=v45';
 import { evaluateAnnualNpcEvolution } from './npc-evolution.js?v=v45';
 import { evaluateAnnualPartnerCheating, getPartnerLocationStatus } from './partner-engine.js?v=v45';
-import { processAnnualStudentHousing } from './student-housing-engine.js?v=v45';
+import { processAnnualStudentHousing, clearStudentHousingOnLeave } from './student-housing-engine.js?v=v45';
 import { runAnnualWorkCycle } from './work-events-engine.js?v=v45';
 import { processAnnualSocialMaintenance } from './social-interaction-engine.js?v=v45';
 import { processAnnualFitnessTurn } from './fitness-engine.js?v=v45';
@@ -241,6 +243,149 @@ export function triggerDeath(state, cause) {
   state.modalQueue.push({ type: 'death_summary', ribbon, netWorth: net, cause });
 }
 
+function getChildAnnualCostBase(childAge) {
+  const a = Number(childAge) || 0;
+  if (a < 6) return 4200000;   // Susu, popok, imunisasi, PAUD/TK
+  if (a < 12) return 3600000;  // Seragam, buku, uang jajan SD
+  if (a < 15) return 4800000;  // Kebutuhan sekolah & jajan SMP
+  if (a < 18) return 6000000;  // Kebutuhan SMA/SMK & kegiatan
+  if (a < 22) return 7500000;  // Dukungan kuliah / dewasa muda
+  return 0;
+}
+
+export function processAnnualHouseholdEconomy(state, closedYear) {
+  if (!state?.char?.alive || isInPrison(state)) {
+    return { partnerContribution: 0, spouseUpkeep: 0, childCost: 0, childSupportCost: 0 };
+  }
+  const abroadNow = isCharacterAbroad(state);
+  const colMult = abroadNow ? (getAbroadEconomyProfile(state.char.country).livingCostMult || 1.5) : 1;
+  let partnerContribution = 0;
+  let spouseUpkeep = 0;
+  let childCost = 0;
+  let childSupportCost = 0;
+
+  // 1. Kontribusi ekonomi pasangan sah (Suami / Istri) yang tinggal serumah
+  const activePartner = getPartner(state);
+  const marriedHome = Boolean(
+    activePartner && activePartner.alive
+    && (activePartner.role === 'Suami' || activePartner.role === 'Istri')
+    && activePartner.inHousehold
+  );
+  if (marriedHome) {
+    const pSal = Math.max(0, Math.round(Number(activePartner.monthlySalary) || 0));
+    if (pSal > 0) {
+      const shareRatio = activePartner.financeShared ? 0.45 : 0.30;
+      partnerContribution = Math.round(pSal * 12 * shareRatio);
+      activePartner.savings = Math.round((activePartner.savings || 0) + pSal * 12 * 0.20);
+      addIncome(state, 'Pemberian Keluarga', `Kontribusi nafkah rumah tangga (${activePartner.name})`, partnerContribution, { year: closedYear });
+      addLog(state, `${activePartner.name} ikut menyumbang ${rp(partnerContribution)} tahun ini untuk kebutuhan rumah tangga kami.`, { tone: 'good' });
+    } else if (!isLivingWithParents(state) && !(abroadNow && activePartner.visa && activePartner.visa.canWork === false)) {
+      spouseUpkeep = Math.round(eraCost(3600000, closedYear) * colMult);
+      coverShortfallFromAdultBank(state, spouseUpkeep, `Tarik rekening untuk kebutuhan ${activePartner.name}`, closedYear);
+      spendMoney(state, 'Kebutuhan Harian', `Kebutuhan harian pasangan (${activePartner.name})`, spouseUpkeep, { mandatory: true, year: closedYear });
+    }
+  }
+
+  // 2. Nafkah anak pasca cerai (untuk mantan pasangan yang memegang hak asuh anak <18 th)
+  const childSupportBilledIds = new Set();
+  const exWithSupport = (state.npcs || []).filter((n) => n && n.alive && n.group === 'exes' && n.childSupportActive);
+  for (const ex of exWithSupport) {
+    const eligibleIds = Array.isArray(ex.childSupportChildIds) ? ex.childSupportChildIds : [];
+    const minorKids = (state.npcs || []).filter((c) => (
+      c && c.alive && c.group === 'children'
+      && (Number(c.age) || 0) < 18
+      && !c.abandoned && c.acknowledged !== false
+      && (eligibleIds.includes(c.id) || c.otherParentId === ex.id)
+    ));
+    if (!minorKids.length) {
+      ex.childSupportActive = false;
+      continue;
+    }
+    minorKids.forEach((k) => childSupportBilledIds.add(k.id));
+    const billCount = Math.min(3, minorKids.length);
+    const supportAmt = Math.round(eraCost(3600000 * billCount, closedYear) * colMult);
+    coverShortfallFromAdultBank(state, supportAmt, `Tarik rekening untuk nafkah anak (${ex.name})`, closedYear);
+    const sp = spendMoney(state, 'Kebutuhan Harian', `Nafkah anak pasca cerai (${ex.name}, ${minorKids.length} anak)`, supportAmt, { mandatory: true, year: closedYear });
+    childSupportCost += supportAmt;
+    if (sp.debtAdded > 0) {
+      minorKids.forEach((k) => { k.closeness = clamp((k.closeness ?? 50) - 4); });
+      ex.closeness = clamp((ex.closeness ?? 30) - 5);
+      addLog(state, `Kewajiban nafkah anak kepada ${ex.name} (${rp(supportAmt)}) tidak tercukupi dari kas sehingga masuk Utang dan membuat hubungan merenggang.`, { tone: 'warn' });
+    } else {
+      addLog(state, `Aku menyalurkan nafkah tahunan sebesar ${rp(supportAmt)} untuk ${minorKids.length} anak bersama ${ex.name}.`);
+    }
+  }
+
+  // 3. Biaya pengasuhan & pendidikan anak tanggungan (usia 0-21 th, untuk orang tua dewasa 18+)
+  if ((state.char.age || 0) >= 18) {
+    const depKids = (state.npcs || []).filter((c) => (
+      c && c.alive && c.group === 'children'
+      && (Number(c.age) || 0) < 22
+      && !c.abandoned && c.acknowledged !== false
+      && !childSupportBilledIds.has(c.id)
+    ));
+    if (depKids.length > 0) {
+      const busyWithoutPartner = !marriedHome && Boolean(state.career?.jobId || state.edu?.statusAktif === 'aktif_kuliah');
+      let totalBase = 0;
+      for (const kid of depKids) {
+        totalBase += getChildAnnualCostBase(kid.age);
+        if ((Number(kid.age) || 0) < 6 && busyWithoutPartner) {
+          totalBase += 2400000; // Penitipan anak / pengasuh ringan bagi orang tua tunggal yang bekerja/kuliah
+        }
+      }
+      childCost = Math.round(eraCost(totalBase, closedYear) * colMult);
+      if (childCost > 0) {
+        coverShortfallFromAdultBank(state, childCost, 'Tarik rekening untuk biaya pengasuhan anak', closedYear);
+        const spKid = spendMoney(state, 'Kebutuhan Harian', `Biaya pengasuhan dan pendidikan (${depKids.length} anak)`, childCost, { mandatory: true, year: closedYear });
+        const kidNames = depKids.slice(0, 3).map((k) => k.name.split(' ')[0]).join(', ');
+        addLog(
+          state,
+          `Biaya pengasuhan dan pendidikan ${depKids.length} anak (${kidNames}) tahun ini tercatat ${rp(childCost)}.${spKid.debtAdded > 0 ? ` Kekurangan ${rp(spKid.debtAdded)} masuk ke Utang.` : ''}`,
+          { tone: spKid.debtAdded > 0 ? 'warn' : 'normal' }
+        );
+      }
+    }
+  }
+
+  return { partnerContribution, spouseUpkeep, childCost, childSupportCost };
+}
+
+export function processParentInheritance(state, year) {
+  if (!state?.char || state.char.parentInheritanceClaimed) return { distributed: false, share: 0 };
+  const livingParents = (state.npcs || []).filter((n) => n && n.alive && n.group === 'parents');
+  if (livingParents.length > 0) return { distributed: false, share: 0 };
+
+  state.char.parentInheritanceClaimed = true;
+  const strataEstateMap = {
+    miskin: 15000000,
+    menengah_bawah: 60000000,
+    menengah: 200000000,
+    kaya: 900000000,
+    sultan: 3200000000
+  };
+  const deceasedParents = (state.npcs || []).filter((n) => (
+    n && !n.alive && (n.role === 'Ayah' || n.role === 'Ibu' || n.group === 'parents')
+  ));
+  const savedSum = deceasedParents.reduce((s, p) => s + Math.max(0, Math.round(p.savings || 0)), 0);
+  const strataBase = eraCost(strataEstateMap[state.char.strata] || 150000000, year);
+  const totalEstate = Math.max(strataBase, savedSum + Math.round(strataBase * 0.65));
+
+  if (state.char.kkStatus === 'dicoret') {
+    addLog(state, 'Setelah kedua orang tua berpulang, pembagian harta warisan keluarga tidak mencantumkan namaku karena statusku masih dicoret dari Kartu Keluarga.', { tone: 'warn' });
+    return { distributed: true, disinherited: true, totalEstate, share: 0 };
+  }
+
+  const livingSibs = (state.npcs || []).filter((n) => n && n.alive && n.group === 'siblings').length;
+  const heirCount = 1 + livingSibs;
+  const share = Math.max(0, Math.round(totalEstate / heirCount));
+  if (share > 0) {
+    addIncome(state, 'Pemberian Keluarga', 'Warisan peninggalan orang tua', share, { year });
+    const sibNote = livingSibs > 0 ? ` (dibagi rata bersama ${livingSibs} saudara kandung)` : ' sebagai ahli waris tunggal';
+    addLog(state, `Setelah kedua orang tua berpulang, aku menerima harta warisan keluarga sebesar ${rp(share)}${sibNote}.`, { tone: 'good' });
+  }
+  return { distributed: true, disinherited: false, totalEstate, heirCount, share };
+}
+
 export function advanceTurn(state) {
   if (!state.char.alive) return;
   if (state.modalQueue.length > 0) return;
@@ -315,7 +460,7 @@ export function advanceTurn(state) {
 
   // Step 2.6: Pilihan tinggal bersama orang tua vs pisah rumah mulai umur 18 (Bagian 1.5)
   const livingParents = getParents(state);
-  if (age === 18 && livingParents.length > 0 && !state.char.livingChoicePrompted && state.char.kkStatus !== 'dicoret') {
+  if (!imprisonedNow && age === 18 && livingParents.length > 0 && !state.char.livingChoicePrompted && state.char.kkStatus !== 'dicoret') {
     state.modalQueue.push({ type: 'living_choice' });
   } else if (age >= 18 && livingParents.length > 0) {
     const delta = state.char.livingWithParents ? GAMEPLAY_CONSTANTS.LIVING_TOGETHER_REL_DELTA : GAMEPLAY_CONSTANTS.LIVING_SEPARATE_REL_DELTA;
@@ -385,10 +530,23 @@ export function advanceTurn(state) {
     expireAnnualLesOnNewYear(state);
   }
 
-  // Step 5: Random modern macro economic pressure (no calendar year triggers)
-  if (state.char.age >= 18 && rng.chance(0.04)) {
-    addLog(state, 'Tekanan inflasi dan gelombang PHK terasa di berbagai sektor ekonomi. Biaya hidup sedikit meningkat dan dunia kerja lebih kompetitif.', { tone: 'twist' });
-    applyStatDelta(state, { stres: 6 });
+  // Step 5: Siklus Ekonomi Makro (Resesi / Normal / Boom) terhubung ke investasi, biaya hidup, UMKM, dan pasar kerja
+  let macroCondition = 'normal';
+  if (state.meta?.nextMacroCondition) {
+    macroCondition = state.meta.nextMacroCondition;
+    delete state.meta.nextMacroCondition;
+  } else if (state.char.age >= 18) {
+    const macroRoll = rng.next();
+    if (macroRoll < 0.06) macroCondition = 'recession';
+    else if (macroRoll < 0.12) macroCondition = 'boom';
+  }
+  state.meta.macroCondition = macroCondition;
+  if (macroCondition === 'recession') {
+    addLog(state, 'Tekanan resesi dan inflasi melanda perekonomian. Biaya hidup melonjak +10%, pasar modal tertekan, dan dunia kerja lebih ketat.', { tone: 'twist' });
+    applyStatDelta(state, { stres: 5 });
+  } else if (macroCondition === 'boom') {
+    addLog(state, 'Pertumbuhan ekonomi sedang menguat! Pasar modal bergairah, omzet UMKM ramai, dan prospek penyesuaian gaji lebih baik.', { tone: 'good' });
+    applyStatDelta(state, { kebahagiaan: 3 });
   }
 
   // Step 6: Risiko Tilang (15%/tahun jika mengemudikan kendaraan tanpa SIM sesuai golongan — nonaktif di penjara)
@@ -413,6 +571,17 @@ export function advanceTurn(state) {
       firePlayer(state, 'kehilangan sepeda motor wajib operasional');
     } else if ((state.career.spKantor || 0) >= 3 || (state.career.performance || 65) < 20) {
       firePlayer(state, (state.career.spKantor || 0) >= 3 ? 'mencapai batas SP 3 HRD' : 'performa kerja di bawah ambang batas (<20%)');
+    } else if (
+      macroCondition === 'recession'
+      && !state.career.isAsn && !state.career.isMil && !state.career.isPolitik
+      && (state.career.performance || 65) < 50
+      && rng.chance(0.35)
+    ) {
+      const pesangon = Math.round((state.career.salary || 0) * 2);
+      if (pesangon > 0) {
+        creditPayrollIncome(state, 'Gaji', `Pesangon PHK efisiensi (${state.career.company || 'perusahaan'})`, pesangon, { year: closedYear });
+      }
+      firePlayer(state, 'efisiensi perusahaan akibat resesi ekonomi');
     }
   }
 
@@ -423,6 +592,7 @@ export function advanceTurn(state) {
   if (!imprisonedNow && state.career.jobId) {
     state.career.years += 1;
     state.career.yearsInLevel = (state.career.yearsInLevel || 0) + 1;
+    state.career.unemployedYears = 0;
     const hasS1OrHigherNow = /(S1|Kedinasan|D4|Profesi|S2|S3|Doktor|Magister)/i.test(state.edu?.ijazahTertinggi || '')
       || (state.edu?.ijazahList || []).some((x) => /(S1|Kedinasan|D4|Profesi|S2|S3|Doktor|Magister)/i.test(x || ''));
     if (hasS1OrHigherNow) {
@@ -437,9 +607,9 @@ export function advanceTurn(state) {
         addLog(state, 'Stres berat / kondisi kesehatan kurang prima menurunkan performa kerjaku di kantor.', { tone: 'warn', originSummary: 'Stres & kesehatan memengaruhi performa kerja' });
       }
     }
-    // 12x gaji + 1x THR tahunan
+    // 12x gaji + 1x THR tahunan (otomatis masuk rekening payroll bila rekening reguler dewasa aktif)
     const annualGross = state.career.salary * 13;
-    addIncome(state, 'Gaji', `Gaji & THR tahunan (${state.career.title})`, annualGross, { year: closedYear });
+    creditPayrollIncome(state, 'Gaji', `Gaji & THR tahunan (${state.career.title})`, annualGross, { year: closedYear });
     const abroadNow = isCharacterAbroad(state);
     if (abroadNow && state.career.isAbroadJob) {
       state.char.foreignWorkYears = (state.char.foreignWorkYears || 0) + 1;
@@ -450,12 +620,23 @@ export function advanceTurn(state) {
       const foreignTax = Math.round(annualGross * Math.max(0, effectiveTaxRate));
       state.finance.lastForeignTaxPaid = foreignTax;
       if (foreignTax > 0) {
+        coverShortfallFromAdultBank(state, foreignTax, `Tarik rekening untuk Pajak Penghasilan ${state.char.country}`, closedYear);
         spendMoney(state, 'Lainnya', `Pajak Penghasilan ${state.char.country}`, foreignTax, { mandatory: true, year: closedYear });
       }
     } else {
-      // Akumulasi JHT BPJS Ketenagakerjaan (pekerjaan formal domestik)
+      // Akumulasi JHT BPJS Ketenagakerjaan & potongan iuran pekerja formal (JHT 2% + BPJS Kesehatan PPU 1%)
       if (isFormalJobForBpjsTk(state.career)) {
         accrueAnnualJht(state, annualGross);
+        if (!abroadNow) {
+          const ded = computeFormalPayrollDeductions(annualGross, closedYear, {
+            hasBpjsPpu: state.char.bpjsStatus === 'ppu'
+          });
+          state.finance.lastPayrollDeduction = ded.total;
+          if (ded.total > 0) {
+            coverShortfallFromAdultBank(state, ded.total, 'Tarik rekening untuk potongan iuran JHT dan BPJS PPU', closedYear);
+            spendMoney(state, 'Lainnya', 'Potongan karyawan JHT 2% dan BPJS PPU 1%', ded.total, { mandatory: true, year: closedYear });
+          }
+        }
       }
       // PPh 21 progresif domestik di atas PTKP (lewati saat berdomisili di luar negeri)
       if (!abroadNow) {
@@ -463,6 +644,7 @@ export function advanceTurn(state) {
         const numDeps = state.npcs.filter((n) => n.alive && n.group === 'children' && (n.age || 0) < 21).length;
         const pph21 = computeAnnualPph21(annualGross, closedYear, { married: hasSpouse, dependents: numDeps });
         if (pph21 > 0) {
+          coverShortfallFromAdultBank(state, pph21, 'Tarik rekening untuk PPh 21 Tahunan', closedYear);
           spendMoney(state, 'Lainnya', state.char.licenses?.npwpMode === 'nik_coretax' ? 'PPh 21 Tahunan (Coretax DJP)' : 'PPh 21 Tahunan', pph21, { mandatory: true, year: closedYear });
           state.finance.lastPph21Paid = pph21;
         }
@@ -474,13 +656,31 @@ export function advanceTurn(state) {
       seenCw.add(cw);
       cw.closeness = clamp(cw.closeness - 2);
     });
+    let justGraduatedCpns = false;
     if (state.career.asnProbation && state.career.years >= 1) {
+      justGraduatedCpns = true;
       state.career.asnProbation = false;
       state.career.levelIndex = 1;
       state.career.yearsInLevel = 0;
       state.career.title = state.career.ladder?.[1] || 'PNS Pertama (III/a)';
       state.career.salary = Math.round(state.career.salary * 1.25);
       addLog(state, `Aku lulus Latsar CPNS dan resmi dilantik menjadi PNS penuh (gaji 100%: ${rp(state.career.salary)}/bulan)!`, { tone: 'good' });
+    }
+    // Penyesuaian gaji tahunan mengikuti inflasi/UMP & performa (membeku saat resesi atau performa < 50)
+    if (!justGraduatedCpns && !state.career.asnProbation && state.career.salary > 0) {
+      const perf = Number(state.career.performance || 65);
+      let raiseRate = 0;
+      if (macroCondition !== 'recession') {
+        if (perf >= 75) raiseRate = macroCondition === 'boom' ? 0.055 : 0.045;
+        else if (perf >= 50) raiseRate = macroCondition === 'boom' ? 0.04 : 0.03;
+      }
+      if (raiseRate > 0) {
+        const inc = Math.round(state.career.salary * raiseRate);
+        state.career.salary += inc;
+        state.career.lastAnnualRaise = inc;
+      } else {
+        state.career.lastAnnualRaise = 0;
+      }
     }
     if (state.career.isAsn === 'pppk') {
       state.career.contractLeft -= 1;
@@ -545,7 +745,21 @@ export function advanceTurn(state) {
     }
   }
   if (state.career.pension > 0 && !retiredThisTurn) {
-    addIncome(state, 'Gaji', 'Uang pensiun tahunan', state.career.pension * 12, { year: closedYear });
+    creditPayrollIncome(state, 'Gaji', 'Uang pensiun tahunan', state.career.pension * 12, { year: closedYear });
+  }
+  if (!imprisonedNow) {
+    const isProductiveAdult = Boolean(
+      state.career.jobId
+      || state.career.partTime
+      || (state.career.businesses?.length || 0) > 0
+      || state.career.retired
+      || ['aktif_sekolah', 'aktif_kuliah'].includes(state.edu?.statusAktif)
+    );
+    if (isProductiveAdult) {
+      state.career.unemployedYears = 0;
+    } else if (age >= 19) {
+      state.career.unemployedYears = (state.career.unemployedYears || 0) + 1;
+    }
   }
   if (!imprisonedNow && !retiredThisTurn) {
     runAnnualWorkCycle(state);
@@ -555,12 +769,20 @@ export function advanceTurn(state) {
     const hasBizS2 = hasDegreeLevel(state, 'S2') && hasMajorInHistory(state, ['manajemen', 'ekonomi', 'akuntansi', 'agribisnis'], { minRank: 5 });
     const hasBizS1 = hasMajorInHistory(state, BUSINESS_DEGREE_BONUSES.majors, { minRank: 4 });
     const bizDegreeMult = hasBizS2 ? BUSINESS_DEGREE_BONUSES.s2BonusMult : (hasBizS1 ? BUSINESS_DEGREE_BONUSES.s1BonusMult : 1);
+    const bizMacroMult = macroCondition === 'recession' ? 0.80 : macroCondition === 'boom' ? 1.18 : 1.0;
+    const bizAbroadNow = isCharacterAbroad(state);
     state.career.businesses = state.career.businesses.filter((biz) => {
-      const helperMult = 1 + Math.min(0.3, (biz.helpers?.length || 0) * 0.1);
-      const mult = (rng.int(75, 135) / 100) * helperMult * bizDegreeMult;
-      const annualProfit = Math.round(biz.monthlyNet * 12 * mult - biz.monthlyNet * 3);
-      biz.cashBox += annualProfit;
-      if (annualProfit < 0) biz.lossStreak += 1; else biz.lossStreak = 0;
+      const helperCount = biz.helpers?.length || 0;
+      const helperMult = 1 + Math.min(0.3, helperCount * 0.1);
+      const abroadDrag = bizAbroadNow ? (helperCount > 0 ? 0.78 : 0.48) : 1.0;
+      const mult = (rng.int(75, 135) / 100) * helperMult * bizDegreeMult * bizMacroMult * abroadDrag;
+      const grossAnnualProfit = Math.round(biz.monthlyNet * 12 * mult - biz.monthlyNet * 3);
+      // PPh Final UMKM 0,5% (PP 55/2022) atas omzet/laba positif tahunan
+      const umkmTax = grossAnnualProfit > 0 ? Math.round(grossAnnualProfit * 0.005) : 0;
+      biz.lastTaxPaid = umkmTax;
+      const netAnnualProfit = grossAnnualProfit - umkmTax;
+      biz.cashBox += netAnnualProfit;
+      if (netAnnualProfit < 0) biz.lossStreak += 1; else biz.lossStreak = 0;
       if (biz.lossStreak >= 2 || biz.cashBox < -biz.monthlyNet * 6) {
         addLog(state, `Usaha ${biz.name} terpaksa tutup karena terus merugi dua tahun berturut-turut.`, { tone: 'bad' });
         return false;
@@ -569,17 +791,39 @@ export function advanceTurn(state) {
     });
   }
 
+  const abroadForProps = isCharacterAbroad(state);
   state.finance.properties.forEach((p) => {
+    const propCond = typeof p.condition === 'number' && !Number.isNaN(p.condition) ? p.condition : 95;
+    const upgrades = Array.isArray(p.upgrades) ? p.upgrades : [];
+    const strat = RENT_PRICING_STRATEGIES[p.rentStrategy] || RENT_PRICING_STRATEGIES.standar;
+
     if ((p.monthlyRent || 0) > 0 && p.rented !== false && !p.isLand) {
-      addIncome(state, 'Sewa Kos', `Sewa tahunan ${p.name}`, p.monthlyRent * 12, { year: closedYear });
+      const condRentMult = propCond >= 75 ? 1.0 : propCond >= 45 ? 0.80 : 0.55;
+      const baseVacancy = propCond >= 75 ? 0.08 : propCond >= 45 ? 0.18 : 0.35;
+      const vacancyRisk = clampFloat(baseVacancy + (strat.vacancyDelta || 0), 0.02, 0.55);
+      const paidMonths = rng.chance(vacancyRisk) ? rng.int(8, 10) : 12;
+      const annualRent = Math.round(p.monthlyRent * paidMonths * condRentMult * (strat.rentMult || 1));
+      if (annualRent > 0) {
+        addIncome(state, 'Sewa Kos', `Sewa tahunan ${p.name} (${strat.label})`, annualRent, { year: closedYear });
+      }
+      if (paidMonths < 12) {
+        addLog(state, `Properti ${p.name} sempat kosong ${12 - paidMonths} bulan tahun ini (strategi ${strat.label}, kondisi ${propCond}%).`, { tone: 'warn' });
+      }
+      if (rng.chance(strat.incidentRisk || 0.06)) {
+        const dmg = rng.int(5, 10);
+        p.condition = clamp(propCond - dmg, 15, 100);
+        addLog(state, `Penyewa di ${p.name} meninggalkan kerusakan ringan pada interior (kondisi turun −${dmg}%).`, { tone: 'warn' });
+      }
     }
-    // Cek kewajiban hunian FLPP (tidak boleh kosong > 1 th atau disewakan ilegal)
+    // Cek kewajiban hunian FLPP (tidak boleh kosong > 1 th, ditinggal ke luar negeri, atau disewakan ilegal)
     if (p.isFlpp) {
+      if (abroadForProps) p.occupied = false;
       if (!p.occupied || p.rented) {
         p.flppEmptyYears = (p.flppEmptyYears || 0) + 1;
         if (p.flppEmptyYears > 1 && !p.flppClawbackDone) {
           p.flppClawbackDone = true;
           const clawback = Math.round((p.value || 150000000) * 0.15);
+          coverShortfallFromAdultBank(state, clawback, `Tarik rekening untuk penalti FLPP ${p.name}`, closedYear);
           spendMoney(state, 'Properti dan KPR', `Penalti pelanggaran hunian FLPP (${p.name})`, clawback, { mandatory: true, year: closedYear });
           addLog(state, `Rumah subsidi FLPP (${p.name}) ketahuan kosong/disewakan melebihi batas! Subsidi dicabut & terkena penalti ${rp(clawback)}.`, { tone: 'bad' });
         }
@@ -588,7 +832,61 @@ export function advanceTurn(state) {
       }
     }
     if ((p.upkeep || 0) > 0) {
-      spendMoney(state, 'Properti dan KPR', `Perawatan ${p.name}`, p.upkeep, { mandatory: true, year: closedYear });
+      const hasSolar = upgrades.includes('panel_surya');
+      const effUpkeep = hasSolar ? Math.round(p.upkeep * 0.65) : p.upkeep;
+      coverShortfallFromAdultBank(state, effUpkeep, `Tarik rekening untuk perawatan ${p.name}`, closedYear);
+      spendMoney(state, 'Properti dan KPR', hasSolar ? `Perawatan ${p.name} (hemat Panel Surya)` : `Perawatan ${p.name}`, effUpkeep, { mandatory: true, year: closedYear });
+    }
+    // Premi Asuransi Properti tahunan
+    if (p.insured && !p.isLand && p.insuredYearPaid !== closedYear) {
+      const premium = Math.max(eraCost(450000, closedYear), Math.round((p.value || 150000000) * 0.0035));
+      const canPayPrem = coverShortfallFromAdultBank(state, premium, `Tarik rekening untuk premi asuransi ${p.name}`, closedYear);
+      if (canPayPrem) {
+        spendMoney(state, 'Properti dan KPR', `Premi asuransi properti ${p.name}`, premium, { mandatory: false, year: closedYear });
+        p.insuredYearPaid = closedYear;
+      } else {
+        p.insured = false;
+        addLog(state, `Premi asuransi ${p.name} (${rp(premium)}) tidak terbayar sehingga polis proteksi berakhir.`, { tone: 'warn' });
+      }
+    }
+    // Risiko musiman (atap bocor, korsleting, banjir ringan) & proteksi asuransi 80%
+    if (!p.isLand) {
+      const hazardChance = propCond < 55 ? 0.14 : 0.05;
+      if (rng.chance(hazardChance)) {
+        const repairCost = Math.max(eraCost(1800000, closedYear), Math.round((p.value || 150000000) * 0.022));
+        if (p.insured) {
+          const ownShare = Math.round(repairCost * 0.2);
+          coverShortfallFromAdultBank(state, ownShare, `Tarik rekening untuk biaya klaim asuransi ${p.name}`, closedYear);
+          spendMoney(state, 'Properti dan KPR', `Biaya sendiri klaim perbaikan ${p.name}`, ownShare, { mandatory: true, year: closedYear });
+          addLog(state, `Hujan deras memicu kerusakan atap dan kelistrikan di ${p.name}, tetapi asuransi menanggung 80%! Kamu cukup membayar ${rp(ownShare)}.`, { tone: 'good' });
+        } else {
+          const canPayRep = coverShortfallFromAdultBank(state, repairCost, `Tarik rekening untuk perbaikan darurat ${p.name}`, closedYear);
+          if (canPayRep) {
+            spendMoney(state, 'Properti dan KPR', `Perbaikan darurat musiman ${p.name}`, repairCost, { mandatory: false, year: closedYear });
+            addLog(state, `Atap bocor dan korsleting musiman melanda ${p.name}! Tanpa asuransi, biaya perbaikan darurat menelan ${rp(repairCost)}.`, { tone: 'warn' });
+          } else {
+            p.condition = clamp((p.condition ?? propCond) - 12, 10, 100);
+            addLog(state, `Kerusakan musiman melanda ${p.name}, tetapi kas tidak cukup untuk perbaikan darurat (kondisi turun −12%).`, { tone: 'bad' });
+          }
+        }
+      }
+    }
+    // Manfaat fasilitas hunian tahunan bila ditempati sendiri di Indonesia
+    if (!p.isLand && !p.rented && p.occupied !== false && !abroadForProps) {
+      if (upgrades.includes('wfh_studio')) {
+        if (state.career?.jobId) {
+          state.career.performance = clamp((state.career.performance ?? 60) + 3, 0, 100);
+        }
+        applyStatDelta(state, { stres: -3 });
+      }
+      if (upgrades.includes('taman_interior')) {
+        applyStatDelta(state, { kebahagiaan: 4, stres: -3 });
+      }
+      if (upgrades.includes('ekspansi_kamar')) {
+        (state.npcs || []).filter((n) => n.alive && ((n.group === 'partner' && n.inHousehold) || (n.group === 'children' && !n.abandoned))).forEach((n) => {
+          n.closeness = clamp((n.closeness ?? 50) + 3);
+        });
+      }
     }
     // PBB terpisah dari perawatan: dukung saldo rekening dewasa bila kas kurang, sisanya tunggakan + denda
     const pbb = computeAnnualPbb(p);
@@ -600,13 +898,43 @@ export function advanceTurn(state) {
         const penalty = Math.round(pbb * 0.02);
         p.pbbArrears = (p.pbbArrears || 0) + pbb + penalty;
         p.pbbMissedYears = (p.pbbMissedYears || 0) + 1;
-        addLog(state, `Kas & saldo rekening tidak cukup membayar PBB ${p.name} (${rp(pbb)}). Tercatat tunggakan + denda menjadi ${rp(p.pbbArrears)}.`, { tone: 'warn' });
+        if (p.pbbMissedYears >= 3) {
+          const chronicFine = Math.round(p.pbbArrears * 0.05);
+          p.pbbArrears += chronicFine;
+          applyStatDelta(state, { repKampung: -3, stres: 4 });
+          addLog(state, `Surat teguran keras Pemda! Tunggakan PBB ${p.name} sudah ${p.pbbMissedYears} tahun dan dikenai denda administrasi tambahan ${rp(chronicFine)} (total ${rp(p.pbbArrears)}).`, { tone: 'bad' });
+        } else {
+          addLog(state, `Kas & saldo rekening tidak cukup membayar PBB ${p.name} (${rp(pbb)}). Tercatat tunggakan + denda menjadi ${rp(p.pbbArrears)}.`, { tone: 'warn' });
+        }
       }
     }
-    p.value = Math.round(p.value * 1.045);
+    const hasPbbArrears = (p.pbbArrears || 0) > 0;
+    const propAppMult = propCond < 45 ? 0.98 : (propCond >= 75 && !hasPbbArrears ? 1.045 : 1.018);
+    p.value = Math.round(p.value * propAppMult);
   });
+
+  // Perpanjangan tahunan Kontrak Rumah Sewa (rentedHome)
+  if (state.finance.rentedHome && !abroadForProps) {
+    const rh = state.finance.rentedHome;
+    if (rh.happinessBonus || rh.stressDelta) {
+      applyStatDelta(state, { kebahagiaan: rh.happinessBonus || 0, stres: rh.stressDelta || 0 });
+    }
+    if (rh.paidYear !== closedYear) {
+      const rentCost = Math.max(0, Math.round(rh.annualRent || 0));
+      const canPayRent = rentCost <= 0 || coverShortfallFromAdultBank(state, rentCost, `Tarik rekening untuk sewa ${rh.name}`, closedYear);
+      if (canPayRent && rentCost > 0) {
+        spendMoney(state, 'Properti dan KPR', `Perpanjangan kontrak ${rh.name}`, rentCost, { mandatory: false, year: closedYear });
+        rh.paidYear = closedYear;
+      } else if (rentCost > 0) {
+        state.finance.rentedHome = null;
+        applyStatDelta(state, { stres: 8, kebahagiaan: -6 });
+        addLog(state, `Kas dan saldo rekening tidak cukup memperpanjang kontrak ${rh.name} (${rp(rentCost)}). Pemilik rumah mengakhiri kontrak sewa.`, { tone: 'bad' });
+      }
+    }
+  }
   state.finance.vehicles.forEach((v) => {
     if ((v.upkeep || 0) > 0) {
+      coverShortfallFromAdultBank(state, v.upkeep, `Tarik rekening untuk servis ${v.name}`, closedYear);
       spendMoney(state, 'Kendaraan', `Pajak & servis ${v.name}`, v.upkeep, { mandatory: true, year: closedYear });
     }
     v.value = Math.round(v.value * 0.91);
@@ -620,27 +948,27 @@ export function advanceTurn(state) {
   const rawSaveBonus = Number(annualTraitFx.saveBonus || 0);
   const saveAdj = Math.max(-0.015, Math.min(0.015, rawSaveBonus > 0 ? 0.015 : rawSaveBonus < 0 ? -0.015 : 0));
   const depRate = 1.05 + saveAdj;
+  const rekRange = macroCondition === 'recession' ? [-10, 2] : macroCondition === 'boom' ? [4, 16] : [-3, 12];
+  const sahRange = macroCondition === 'recession' ? [-26, -4] : macroCondition === 'boom' ? [8, 34] : [-16, 26];
   state.finance.investments.deposito = Math.round((state.finance.investments.deposito || 0) * depRate);
-  state.finance.investments.reksadana = Math.round((state.finance.investments.reksadana || 0) * (1 + rng.int(-3, 12) / 100));
-  state.finance.investments.saham = Math.round((state.finance.investments.saham || 0) * (1 + rng.int(-16, 26) / 100));
+  state.finance.investments.reksadana = Math.round((state.finance.investments.reksadana || 0) * (1 + rng.int(rekRange[0], rekRange[1]) / 100));
+  state.finance.investments.saham = Math.round((state.finance.investments.saham || 0) * (1 + rng.int(sahRange[0], sahRange[1]) / 100));
 
   // Pembaruan kondisi aset, SBN/ORI, VIP perks, dan Aset Premium Nusantara
   processAnnualAssetsAndPremium(state, closedYear);
 
-  // Bagian 3.2: Gaya Hidup (Hanya dipotong jika sudah pisah rumah & tidak dipenjara!)
+  // Bagian 3.2: Tunjangan hidup beasiswa LN cair lebih dulu sebelum SPP/UKT & gaya hidup dipotong
   if (!imprisonedNow) {
-    applyAnnualLifestyle(state, closedYear);
-    if (age >= 17) {
-      if (state.finance.lifestyle === 'mewah' || state.finance.lifestyle === 'sultan' || state.finance.loans.length > 0) {
-        addHabitSignal(state, 'boros', 1);
-      } else if (state.finance.lifestyle === 'hemat' || (state.finance.lifestyle === 'sederhana' && state.finance.cash > 0)) {
-        addHabitSignal(state, 'hemat', 1);
-      }
+    const eduPre = state.edu;
+    if (
+      eduPre
+      && ['aktif_sekolah', 'aktif_kuliah'].includes(eduPre.statusAktif)
+      && (eduPre.region === 'ABROAD' || eduPre.institusi?.isAbroad)
+      && (eduPre.livingAllowanceYearly || 0) > 0
+    ) {
+      addIncome(state, 'Lainnya', `Tunjangan hidup beasiswa (${eduPre.beasiswa?.nama || 'LN'})`, eduPre.livingAllowanceYearly, { year: closedYear });
     }
   }
-
-  // Sistem Cicilan, SLIK OJK, Leasing/Mata Elang, Pinjol Legal OJK vs Pinjol Ilegal
-  processAnnualLoansAndCredit(state, closedYear);
 
   // Step 7.8 (dipindahkan sebelum tutup buku tahunan): Pendidikan Tahunan — Ekskul tahunAktif, Pengawasan Beasiswa, SPP/UKT Tahun ke-2+, Tunjangan LN, Ikatan Dinas & Homesick LN
   ensureAbroadEduFields(state);
@@ -697,16 +1025,44 @@ export function advanceTurn(state) {
             edu.tuitionArrears = null;
             addLog(state, `Orang tuaku melunasi SPP tahunan ${edu.institusi?.name || edu.jenjangAktif} sebesar ${rp(annualTuition)}.`, { tone: 'good' });
           } else {
-            edu.tuitionArrears = {
-              amount: annualTuition,
-              year,
-              instName: edu.institusi?.name || edu.jenjangAktif,
-              isSD: edu.jenjangAktif === 'SD/MI',
-              isUni,
-              warnings: (edu.tuitionArrears?.warnings || 0) + 1
-            };
-            addLog(state, `Peringatan tunggakan SPP/UKT! Tagihan ${rp(annualTuition)} di ${edu.tuitionArrears.instName} belum tercukupi. Segera pilih solusi penyelesaian.`, { tone: 'bad' });
-            state.modalQueue.push({ type: 'tuition_arrears', arrears: edu.tuitionArrears });
+            const isSD = edu.jenjangAktif === 'SD/MI';
+            const instName = edu.institusi?.name || edu.jenjangAktif;
+            const nextWarnings = (edu.tuitionArrears?.warnings || 0) + 1;
+            if (!isSD && nextWarnings >= 3) {
+              const wasAbroadStudent = isUni && (edu.region === 'ABROAD' || Boolean(edu.institusi?.isAbroad) || isCharacterAbroad(state));
+              edu.tuitionArrears = null;
+              edu.statusAktif = 'drop_out';
+              edu.cutiConsecutiveYears = 0;
+              if (edu.beasiswa) edu.beasiswa.aktif = false;
+              clearEkskulOnLeave(state);
+              clearStudentHousingOnLeave(state, { returnToOrigin: true });
+              if ((state.char?.visa?.blockedAccountAmount || 0) > 0) {
+                refundBlockedAccount(state, 'drop out tunggakan');
+              }
+              if (wasAbroadStudent && state.char?.visa?.category === 'student') {
+                setActiveVisa(state, {
+                  code: 'Grace Period',
+                  label: 'Masa Tenggang Pasca-DO',
+                  category: 'grace_period',
+                  country: state.char.country,
+                  yearsLeft: 1,
+                  partTimeOnly: true
+                });
+              }
+              applyStatDelta(state, { repKeluarga: -12, stres: 8, kebahagiaan: -8 });
+              addLog(state, `Karena tunggakan SPP/UKT berturut-turut di ${instName} tidak kunjung dilunasi, aku resmi dikeluarkan (Drop Out).`, { tone: 'bad' });
+            } else {
+              edu.tuitionArrears = {
+                amount: annualTuition,
+                year,
+                instName,
+                isSD,
+                isUni,
+                warnings: nextWarnings
+              };
+              addLog(state, `Peringatan tunggakan SPP/UKT! Tagihan ${rp(annualTuition)} di ${edu.tuitionArrears.instName} belum tercukupi. Segera pilih solusi penyelesaian.`, { tone: 'bad' });
+              state.modalQueue.push({ type: 'tuition_arrears', arrears: edu.tuitionArrears });
+            }
           }
         }
       }
@@ -731,12 +1087,67 @@ export function advanceTurn(state) {
         processAnnualStudentHousing(state, closedYear);
       }
 
-      // Homesick & tunjangan hidup beasiswa saat kuliah di luar negeri
+      // Homesick & pertumbuhan bahasa organik negara tuan rumah saat kuliah di luar negeri
       if (edu.region === 'ABROAD' || edu.institusi?.isAbroad) {
-        edu.homesick = clamp((edu.homesick || 0) + rng.int(-5, 8), 0, 100);
-        if (edu.livingAllowanceYearly > 0) {
-          addIncome(state, 'Lainnya', `Tunjangan hidup beasiswa (${edu.beasiswa?.nama || 'LN'})`, edu.livingAllowanceYearly, { year: closedYear });
+        const activePartnerAbroad = getPartner(state);
+        const hasPartnerWithPlayer = Boolean(activePartnerAbroad && activePartnerAbroad.alive && activePartnerAbroad.inHousehold);
+        const homesickDelta = rng.int(-5, 8) + (hasPartnerWithPlayer ? -4 : 0);
+        edu.homesick = clamp((edu.homesick || 0) + homesickDelta, 0, 100);
+        if (edu.homesick >= 70) {
+          applyStatDelta(state, { stres: 8, kebahagiaan: -6 });
+          addLog(state, `Rasa rindu kampung halaman (homesick) di ${state.char.country || 'luar negeri'} makin berat dan mulai mengganggu fokus belajarku.`, { tone: 'warn' });
+        } else if (edu.homesick >= 50) {
+          applyStatDelta(state, { stres: 4, kebahagiaan: -3 });
         }
+        // Imersi bahasa organik sesuai negara tempat kuliah
+        state.char.languages = state.char.languages || {};
+        const abroadProf = getAbroadEconomyProfile(state.char.country);
+        const hostLangKey = abroadProf?.langKey || 'inggris';
+        const hostGain = rng.int(4, 6);
+        state.char.languages[hostLangKey] = clamp((Number(state.char.languages[hostLangKey]) || 0) + hostGain, 0, 100);
+        if (hostLangKey !== 'inggris') {
+          state.char.languages.inggris = clamp((Number(state.char.languages.inggris) || 0) + 2, 0, 100);
+        }
+      }
+    } else if (edu.statusAktif === 'cuti_kuliah') {
+      // Kloter 4: Batas cuti akademik berturut-turut (maks 2 tahun tanpa registrasi ulang -> DO otomatis PDDIKTI)
+      edu.cutiConsecutiveYears = (Number(edu.cutiConsecutiveYears) || 0) + 1;
+      if (edu.cutiConsecutiveYears >= 2) {
+        const wasAbroadUni = edu.region === 'ABROAD' || Boolean(edu.institusi?.isAbroad) || isCharacterAbroad(state);
+        const instName = edu.institusi?.name || edu.jenjangAktif || 'kampus';
+        edu.statusAktif = 'drop_out';
+        edu.cutiConsecutiveYears = 0;
+        if (edu.beasiswa) edu.beasiswa.aktif = false;
+        clearEkskulOnLeave(state);
+        clearStudentHousingOnLeave(state, { returnToOrigin: true });
+        if ((state.char?.visa?.blockedAccountAmount || 0) > 0) {
+          refundBlockedAccount(state, 'drop out cuti terlalu lama');
+        }
+        if (wasAbroadUni && state.char?.visa?.category === 'student') {
+          setActiveVisa(state, {
+            code: 'Grace Period',
+            label: 'Masa Tenggang Pasca-DO',
+            category: 'grace_period',
+            country: state.char.country,
+            yearsLeft: 1,
+            partTimeOnly: true
+          });
+        }
+        applyStatDelta(state, { repKeluarga: -10, stres: 6, kebahagiaan: -6 });
+        addLog(state, `Karena tidak mendaftar ulang selama 2 tahun cuti berturut-turut, ${instName} menetapkan statusku Drop Out (DO).`, { tone: 'bad' });
+      } else {
+        addLog(state, `Masa cuti kuliahku berjalan (tahun ke-${edu.cutiConsecutiveYears}/2). Segera aktif kembali tahun depan agar tidak terkena DO otomatis.`, { tone: 'warn' });
+      }
+    }
+
+    // Bagian 3.2: Gaya Hidup & Ekonomi Rumah Tangga (setelah SPP/UKT & tunjangan hidup LN diproses)
+    applyAnnualLifestyle(state, closedYear, { macroCondition });
+    processAnnualHouseholdEconomy(state, closedYear);
+    if (age >= 17) {
+      if (state.finance.lifestyle === 'mewah' || state.finance.lifestyle === 'sultan' || state.finance.loans.length > 0) {
+        addHabitSignal(state, 'boros', 1);
+      } else if (state.finance.lifestyle === 'hemat' || (state.finance.lifestyle === 'sederhana' && state.finance.cash > 0)) {
+        addHabitSignal(state, 'hemat', 1);
       }
     }
 
@@ -856,6 +1267,10 @@ export function advanceTurn(state) {
     }
   }
 
+  // Sistem Cicilan, SLIK OJK, Leasing/Mata Elang, Pinjol Legal OJK vs Pinjol Ilegal & Bunga Utang Berjalan
+  processAnnualLoansAndCredit(state, closedYear);
+  processAnnualAutoDebt(state, closedYear);
+
   // Siklus tahunan Hub Kebugaran (perpanjang Gym anti-minus, Latihan Rutin anti-dobel, reset kuota & nutrisi)
   processAnnualFitnessTurn(state, closedYear, { inPrison: imprisonedNow });
 
@@ -897,6 +1312,14 @@ export function advanceTurn(state) {
     const childCityId = isCharacterAbroad(state)
       ? (state.char.abroadCity || state.char.country)
       : state.char.cityId;
+    const ayahCfg = state.char.gender === 'L' ? state.char.avatarConfig : (otherParent?.avatarConfig || null);
+    const ibuCfg = state.char.gender === 'P' ? state.char.avatarConfig : (otherParent?.avatarConfig || null);
+    const childAvatarConfig = inheritAvatar(ayahCfg, ibuCfg, {
+      gender: childGender,
+      age: 0,
+      religion: state.char.religion,
+      seed: `child|${year}|${childGender}|${rng.state}`
+    });
     const child = createNpc(rng, {
       role: childGender === 'L' ? 'Anak Laki-laki' : 'Anak Perempuan',
       group: 'children',
@@ -906,7 +1329,8 @@ export function advanceTurn(state) {
       cityId: childCityId,
       religion: state.char.religion,
       job: 'Bayi',
-      closeness: isOutOfWedlock ? 62 : 90
+      closeness: isOutOfWedlock ? 62 : 90,
+      avatarConfig: childAvatarConfig
     });
     child.otherParentId = otherParent?.id || null;
     child.otherParentName = otherParent?.name || null;
@@ -929,10 +1353,31 @@ export function advanceTurn(state) {
     state.char.pregnantOutOfWedlock = false;
 
     const livingParents = getParents(state);
+    // Biaya persalinan & perlengkapan bayi sesuai status BPJS / asuransi LN
+    const abroadBirth = isCharacterAbroad(state);
+    const hasAbroadInsBirth = abroadBirth && Boolean(state.career?.jobId && state.career?.isAbroadJob);
+    const hasBpjsBirth = !abroadBirth && isBpjsActive(state);
+    const birthMult = abroadBirth ? (getAbroadEconomyProfile(state.char.country).livingCostMult || 1.6) : 1;
+    const rawBirthCost = (hasBpjsBirth || hasAbroadInsBirth) ? 650000 : 6500000;
+    const deliveryCost = Math.round(eraCost(rawBirthCost, year) * birthMult);
+    if ((state.char.age || 0) >= 17 && deliveryCost > 0) {
+      coverShortfallFromAdultBank(state, deliveryCost, 'Tarik rekening untuk biaya persalinan', year);
+      spendMoney(state, 'Kesehatan', 'Biaya persalinan dan perlengkapan bayi', deliveryCost, { mandatory: true, year });
+    }
+    const birthCostNote = (state.char.age || 0) >= 17
+      ? ` Biaya persalinan dan perlengkapan bayi tercatat ${rp(deliveryCost)}${hasBpjsBirth ? ' (terbantu BPJS aktif)' : hasAbroadInsBirth ? ' (terbantu asuransi kantor)' : ''}.`
+      : '';
+
+    // Risiko kesehatan bila karakter perempuan tetap merokok / konsumsi alkohol saat hamil
+    if (state.char.gender === 'P' && (state.char.addictions || []).some((a) => a === 'Rokok' || a === 'Alkohol')) {
+      applyStatDelta(state, { kesehatan: -6, stres: 6 });
+      addLog(state, 'Dokter memperingatkan adanya komplikasi ringan saat persalinan akibat kebiasaan merokok atau alkohol selama masa kehamilan.', { tone: 'warn' });
+    }
+
     if (isOutOfWedlock) {
       applyStatDelta(state, { kebahagiaan: 6, stres: 14 }, { isMilestone: true });
       const parentLine = otherParent ? ` bersama ${otherParent.name}` : '';
-      addLog(state, `${child.role}ku lahir di luar pernikahan${parentLine}. Kuberi nama ${child.name}.`, { tone: 'twist' });
+      addLog(state, `${child.role}ku lahir di luar pernikahan${parentLine}. Kuberi nama ${child.name}.${birthCostNote}`, { tone: 'twist' });
       if (livingParents.length > 0 && !state.char.outOfWedlockExposed) {
         state.char.outOfWedlockStage = 2;
         state.char.outOfWedlockExposed = true;
@@ -952,7 +1397,7 @@ export function advanceTurn(state) {
       }
     } else {
       applyStatDelta(state, { kebahagiaan: 14, stres: 4 }, { isMilestone: true });
-      addLog(state, `Tangisan bayi memecah ruangan! ${child.role}ku lahir dengan selamat dan kuberi nama ${child.name}.`, { tone: 'good' });
+      addLog(state, `Tangisan bayi memecah ruangan! ${child.role}ku lahir dengan selamat dan kuberi nama ${child.name}.${birthCostNote}`, { tone: 'good' });
     }
   }
 
@@ -992,8 +1437,23 @@ export function advanceTurn(state) {
       n.job = 'Pelajar SMP';
       addLog(state, `${n.role}ku, ${n.name}, resmi melanjutkan ke bangku SMP.`);
     } else if ((n.group === 'siblings' || n.group === 'children') && n.age === 18) {
-      n.job = 'Mahasiswa / Pekerja';
+      n.job = 'Mahasiswa atau Pekerja';
       addLog(state, `${n.role}ku, ${n.name}, telah lulus SMA dan mulai menata kehidupan dewasanya.`);
+    }
+    // Pensiun otomatis orang tua & pasangan saat memasuki usia 58+
+    if ((n.group === 'parents' || n.group === 'partner') && !n.retired && n.age >= 58 && (n.monthlySalary || 0) > 0) {
+      n.retired = true;
+      const isFormalNpc = /(PNS|ASN|Guru|Dosen|Dokter|BUMN|Manajer|Direktur|TNI|Polri|Pegawai|Karyawan|Bank|Hakim|Jaksa|Insinyur|Akuntan|Apoteker)/i.test(n.job || '')
+        || ['kaya', 'sultan'].includes(n.strata || state.char.strata);
+      if (isFormalNpc) {
+        n.monthlySalary = Math.round(n.monthlySalary * 0.35);
+        n.job = 'Pensiunan';
+        addLog(state, `${n.role}ku, ${n.name} (${n.age} th), resmi memasuki masa pensiun dengan uang pensiun ${rp(n.monthlySalary)}/bln.`);
+      } else {
+        n.monthlySalary = 0;
+        n.job = 'Purna Tugas';
+        addLog(state, `${n.role}ku, ${n.name} (${n.age} th), sudah berhenti bekerja karena usia lanjut.`);
+      }
     }
     if (n.illness) {
       n.illnessYears += 1;
@@ -1032,6 +1492,9 @@ export function advanceTurn(state) {
               other._hadCrisis = true;
             }
           });
+        }
+        if (oldGroup === 'parents') {
+          processParentInheritance(state, year);
         }
       }
     }
@@ -1083,6 +1546,43 @@ export function advanceTurn(state) {
   state.char.avgHealthSum += state.char.stats.kesehatan;
   state.char.avgHealthCount += 1;
 
+  // Kloter 5: Progresi penyakit tidak diobati & pemulihan alami penyakit akut ringan
+  const ACUTE_MILD_ILLNESSES = new Set(['Flu Demam', 'Tipes Ringan']);
+  const activeIllnessesSnapshot = Array.isArray(state.char.illnesses) ? [...state.char.illnesses] : [];
+  for (const ill of activeIllnessesSnapshot) {
+    if (!ill || typeof ill !== 'object') continue;
+    const yrsSinceDiag = Math.max(0, year - (Number(ill.diagnosedYear) || year));
+    if (ACUTE_MILD_ILLNESSES.has(ill.name) && ill.severity === 'ringan' && yrsSinceDiag >= 1 && state.char.stats.kesehatan >= 65) {
+      removeIllness(state, ill.name);
+      addLog(state, `Daya tahan tubuhku membaik; ${ill.name} yang sempat kualami akhirnya pulih sendiri.`, { tone: 'good' });
+      continue;
+    }
+    if (!ill.treated) {
+      if (ill.severity === 'ringan' && yrsSinceDiag >= 2) {
+        ill.severity = 'sedang';
+        addLog(state, `${ill.name} yang tidak kunjung diobati selama ${yrsSinceDiag} tahun kini memburuk menjadi tingkat sedang.`, { tone: 'bad' });
+      } else if (ill.severity === 'sedang' && yrsSinceDiag >= 4) {
+        ill.severity = 'berat';
+        addLog(state, `Kondisi ${ill.name} yang dibiarkan tanpa pengobatan memburuk menjadi berat dan mulai mengancam keselamatan!`, { tone: 'bad' });
+      }
+    }
+  }
+
+  // Kloter 5: Kesepian lansia (usia 70+ tinggal sendiri & jarang bersosialisasi)
+  if (!imprisonedNow && age >= 70) {
+    const hasHouseholdCompanion = Boolean(
+      state.char.livingWithParents
+      || (Array.isArray(state.npcs) && state.npcs.some((n) => n && n.alive && n.inHousehold && ['partner', 'children', 'step_children', 'parents', 'siblings'].includes(n.group)))
+    );
+    const noSocYears = age - (state.char.lastDone?.social ?? age);
+    if (!hasHouseholdCompanion && noSocYears >= 2) {
+      applyStatDelta(state, { kebahagiaan: -4, stres: 3 });
+      if (noSocYears === 2 || noSocYears % 2 === 0) {
+        addLog(state, 'Di usia senja yang sunyi tanpa banyak kunjungan, rasa kesepian terasa begitu mendalam.', { tone: 'warn' });
+      }
+    }
+  }
+
   if (state.char.illnesses.length === 0 && rng.chance(0.08)) {
     const ill = rng.pick(age > 45 ? ['Hipertensi', 'Asam Urat', 'Maag Kronis', 'Flu Berat'] : ['Flu Demam', 'Tipes Ringan', 'Maag / GERD', 'DBD']);
     addIllness(state, ill, { diagnosedYear: year, severity: 'ringan' });
@@ -1091,9 +1591,25 @@ export function advanceTurn(state) {
 
   const baseP = 0.0004 + 0.0001 * Math.exp(0.084 * age);
   let pDeath = baseP * Math.pow(2, (50 - state.char.stats.kesehatan) / 25);
+  const severeUntreatedCount = (state.char.illnesses || []).filter((ill) => ill && typeof ill === 'object' && ill.severity === 'berat' && !ill.treated).length;
+  if (severeUntreatedCount > 0) {
+    pDeath += severeUntreatedCount * (age >= 45 ? 0.04 : 0.015);
+  }
+  if (age >= 55 && Array.isArray(state.char.addictions)) {
+    if (state.char.addictions.includes('Rokok')) pDeath += 0.015;
+    if (state.char.addictions.includes('Alkohol')) pDeath += 0.012;
+  }
+  if (age >= 60 && state.char.stats.kesehatan >= 75 && state.char.illnesses.length === 0) {
+    pDeath *= 0.78;
+  }
   if (state.char.stats.kesehatan < 15) pDeath += 0.25 * Math.pow((15 - state.char.stats.kesehatan) / 15, 2);
   if (age >= 1 && rng.chance(Math.min(0.9, pDeath))) {
-    triggerDeath(state, state.char.stats.kesehatan <= 15 ? 'Komplikasi kesehatan berat' : 'Usia lanjut dan sebab alami');
+    const deathCause = state.char.stats.kesehatan <= 15
+      ? 'Komplikasi kesehatan berat'
+      : severeUntreatedCount > 0
+        ? 'Komplikasi penyakit berat yang tidak tertangani'
+        : 'Usia lanjut dan sebab alami';
+    triggerDeath(state, deathCause);
     return;
   }
 

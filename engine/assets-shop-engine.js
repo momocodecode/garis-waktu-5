@@ -1,10 +1,12 @@
 import {
   SHOP_STORES, AUCTION_CATALOG, PREMIUM_ASSETS_CATALOG,
   VIP_PERKS_CATALOG, RECIPES_CATALOG, SOCIAL_PLATFORMS,
-  LEGACY_PHONE_ALIASES, isPhonePossession, resolvePhoneMeta
+  LEGACY_PHONE_ALIASES, isPhonePossession, resolvePhoneMeta,
+  KPR_SCHEMES, PROPERTY_UPGRADES_CATALOG, LAND_BUILD_PLANS,
+  RENTAL_HOME_CATALOG, RENT_PRICING_STRATEGIES
 } from '../data/assets-shop-data.js?v=v45';
 import { eraCost, rp } from '../data/eras.js?v=v45';
-import { clamp, getRng } from './rng.js?v=v45';
+import { clamp, clampFloat, getRng } from './rng.js?v=v45';
 import { addLog, setStage } from './journal.js?v=v45';
 import { currentYear, getQuotaCount, bumpQuota, applyStatDelta, isInPrison } from './rules.js?v=v45';
 import { processPayment } from './funding.js?v=v45';
@@ -89,16 +91,41 @@ export function getShopItem(storeId, itemId) {
   return item ? { store, item } : null;
 }
 
-export function getInstallmentPreview(item, year, storeType) {
+export function getInstallmentPreview(item, year, storeType, opts = {}) {
   const fullPrice = eraCost(item.price, year);
   if (storeType === 'property') {
     if (item.isLand || (item.dp && item.dp >= item.price)) return null;
-    const dp = eraCost(item.dp || Math.round(item.price * 0.2), year);
+    const requestedScheme = opts.useFlpp ? 'flpp' : (opts.kprScheme || 'konvensional');
+    const schemeKey = (requestedScheme === 'flpp' && item.id === 'rumah_kpr')
+      ? 'flpp'
+      : requestedScheme === 'syariah'
+        ? 'syariah'
+        : 'konvensional';
+    if (schemeKey === 'flpp') {
+      const dp = Math.round(fullPrice * 0.05);
+      const principal = Math.max(0, fullPrice - dp);
+      const tenorYears = clamp(Number(opts.tenorYears) || 20, 5, 20);
+      const rate = 0.05;
+      const annualInstallment = Math.round((principal * (1 + rate * Math.min(2, tenorYears * 0.45))) / tenorYears);
+      return { kind: 'kpr', kindLabel: 'KPR Subsidi FLPP', kprScheme: 'flpp', isFlpp: true, flatMargin: true, dp, principal, tenorYears, rate, annualInstallment };
+    }
+    if (schemeKey === 'syariah') {
+      const dpRatio = opts.dpRatio ? clampFloat(Number(opts.dpRatio), 0.15, 0.5) : 0.2;
+      const dp = Math.round(fullPrice * dpRatio);
+      const principal = Math.max(0, fullPrice - dp);
+      const tenorYears = clamp(Number(opts.tenorYears) || 10, 5, 15);
+      const rate = 0.075;
+      const annualInstallment = Math.round((principal * (1 + rate * Math.min(1.6, tenorYears * 0.38))) / tenorYears);
+      return { kind: 'kpr', kindLabel: 'KPR Syariah', kprScheme: 'syariah', isFlpp: false, flatMargin: true, dp, principal, tenorYears, rate, annualInstallment };
+    }
+    const dp = opts.dpRatio
+      ? Math.round(fullPrice * clampFloat(Number(opts.dpRatio), 0.15, 0.5))
+      : eraCost(item.dp || Math.round(item.price * 0.2), year);
     const principal = Math.max(0, fullPrice - dp);
-    const tenorYears = 10;
+    const tenorYears = opts.tenorYears ? clamp(Number(opts.tenorYears), 5, 20) : 10;
     const rate = 0.09;
     const annualInstallment = Math.round((principal * (1 + rate * Math.min(2, tenorYears * 0.45))) / tenorYears);
-    return { kind: 'kpr', kindLabel: 'KPR Bank', dp, principal, tenorYears, rate, annualInstallment };
+    return { kind: 'kpr', kindLabel: 'KPR Bank', kprScheme: 'konvensional', isFlpp: false, flatMargin: false, dp, principal, tenorYears, rate, annualInstallment };
   }
   if (!item.allowInstallment) return null;
   const kind = item.creditKind || 'paylater';
@@ -133,9 +160,16 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
   if (age < minAge) return { ok: false, msg: `${item.name} baru bisa dibeli mulai usia ${minAge}+ tahun.` };
 
   const payMode = opts.payMode === 'installment' ? 'installment' : 'cash';
-  const useFlpp = Boolean(opts.useFlpp && store.itemType === 'property' && item.id === 'rumah_kpr');
+  const useFlpp = Boolean((opts.useFlpp || opts.kprScheme === 'flpp') && store.itemType === 'property' && item.id === 'rumah_kpr');
   const fullPrice = eraCost(item.price, year);
-  let plan = payMode === 'installment' ? getInstallmentPreview(item, year, store.itemType) : null;
+  let plan = payMode === 'installment'
+    ? getInstallmentPreview(item, year, store.itemType, {
+      kprScheme: opts.kprScheme,
+      useFlpp,
+      dpRatio: opts.dpRatio,
+      tenorYears: opts.tenorYears
+    })
+    : null;
 
   // Pre-validate recipe unlock BEFORE charging money
   if (item.unlocksRecipe) {
@@ -147,24 +181,24 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
 
   if (useFlpp && payMode === 'installment') {
     if (state.char.country && state.char.country !== 'Indonesia') {
-      return { ok: false, msg: 'KPR Subsidi / FLPP hanya tersedia untuk WNI yang berdomisili di Indonesia.' };
+      return { ok: false, msg: 'KPR Subsidi FLPP hanya tersedia untuk WNI yang berdomisili di Indonesia.' };
     }
     const cityObj = getCity(state.char.cityId);
     const flppCheck = canApplyFlpp(state, cityObj?.region || 'Jawa');
     if (!flppCheck.ok) {
       return { ok: false, msg: flppCheck.reason };
     }
-    const dp = Math.round(fullPrice * 0.05);
-    const principal = Math.max(0, fullPrice - dp);
-    const tenorYears = Math.min(20, Math.max(5, Number(opts.tenorYears) || 20));
-    const rate = 0.05;
-    const annualInstallment = Math.round((principal * (1 + rate * Math.min(2, tenorYears * 0.45))) / tenorYears);
-    plan = { kind: 'kpr', kindLabel: 'KPR Subsidi FLPP', dp, principal, tenorYears, rate, annualInstallment, isFlpp: true };
+    plan = getInstallmentPreview(item, year, store.itemType, { kprScheme: 'flpp', useFlpp: true, tenorYears: opts.tenorYears || 20 });
   }
 
   if (payMode === 'installment') {
     if (!plan) return { ok: false, msg: `${item.name} hanya bisa dibeli secara tunai.` };
-    const check = canApproveOfficialCredit(state, 3, { kind: plan.kind });
+    const estAnnualInst = Math.max(100000, Math.round((plan.principal * (1 + plan.rate * Math.min(2, plan.tenorYears * 0.45))) / Math.max(1, plan.tenorYears)));
+    const check = canApproveOfficialCredit(state, 3, {
+      kind: plan.kind,
+      newAnnualInstallment: estAnnualInst,
+      newPrincipal: plan.principal
+    });
     if (!check.ok) {
       addLog(state, `Pengajuan cicilan (${plan.kindLabel}) untuk ${item.name} ditolak SLIK OJK / syarat kredit!`, {
         tone: 'warn',
@@ -220,6 +254,13 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
     setStage(state, 'alun_alun', 'happy', item.name);
   } else if (store.itemType === 'property') {
     const isFlppProp = Boolean(plan?.isFlpp);
+    const startRented = isFlppProp
+      ? false
+      : opts.occupyNow
+        ? false
+        : (!item.isLand && (item.monthlyRent || 0) > 0);
+    const hasExistingPrimary = fin.properties.some((x) => x && !x.isLand && x.isPrimaryHome);
+    const makePrimary = !item.isLand && !startRented && !hasExistingPrimary;
     const prop = {
       id: `p_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       itemId: item.id,
@@ -229,8 +270,14 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
       upkeep: eraCost(item.upkeep || 1500000, year),
       isLand: Boolean(item.isLand),
       condition: 100,
-      rented: isFlppProp ? false : (!item.isLand && (item.monthlyRent || 0) > 0),
-      occupied: isFlppProp ? true : !item.isLand,
+      rented: startRented,
+      occupied: !item.isLand && !startRented,
+      isPrimaryHome: makePrimary,
+      upgrades: [],
+      insured: false,
+      rentStrategy: 'standar',
+      housewarmingDone: false,
+      kprScheme: plan?.kprScheme || null,
       isFlpp: isFlppProp,
       flppEmptyYears: 0,
       pbbArrears: 0,
@@ -238,6 +285,10 @@ export function buyShopItem(state, storeId, itemId, opts = {}) {
     };
     fin.properties.push(prop);
     if (!prop.isLand) fin.everOwnedHouse = true;
+    if (makePrimary) {
+      state.char.livingWithParents = false;
+      if (fin.rentedHome) fin.rentedHome = null;
+    }
     createdAssetId = prop.id;
     applyStatDelta(state, { kebahagiaan: 12, repKeluarga: 6 });
   } else {
@@ -397,15 +448,14 @@ export function toggleRentProperty(state, propId) {
   if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
   if (p.isLand) return { ok: false, msg: 'Lahan kosong tidak bisa disewakan sebagai hunian.' };
   p.rented = !p.rented;
-  if (p.isFlpp) {
-    p.occupied = !p.rented;
-  }
+  p.occupied = !p.rented;
+  if (p.rented) p.isPrimaryHome = false;
   const flppWarn = (p.isFlpp && p.rented)
     ? ' Peringatan: rumah subsidi FLPP dilarang disewakan — jika dibiarkan melebihi 1 tahun, subsidi dapat dicabut & terkena denda clawback.'
     : '';
   addLog(state, p.rented
     ? `Aku menyewakan ${p.name} (${rp(p.monthlyRent || 0)}/bln) sebagai pemasukan pasif.${flppWarn}`
-    : `Aku menghentikan sewa ${p.name} untuk dipakai sendiri / keluarga.`, { tone: (p.isFlpp && p.rented) ? 'warn' : 'normal' });
+    : `Aku menghentikan sewa ${p.name} untuk dipakai sendiri bersama keluarga.`, { tone: (p.isFlpp && p.rented) ? 'warn' : 'normal' });
   return {
     ok: true,
     flppWarning: Boolean(p.isFlpp && p.rented),
@@ -453,6 +503,373 @@ export function sellPropertyItem(state, propId) {
   addIncome(state, 'Jual Aset', `Jual properti ${p.name}`, sellVal);
   addLog(state, `Aku menjual ${p.name} dan menerima dana ${rp(sellVal)}.`, { tone: 'good' });
   return { ok: true, resultCard: { title: 'Properti Terjual!', body: `Hasil penjualan ${p.name} sebesar ${rp(sellVal)} masuk ke kas.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+}
+
+// ===== 3B. KLOTER 7: KEHIDUPAN & MEKANISME RUMAH / PROPERTI =====
+export function setPrimaryHome(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  if (state.char?.country && state.char.country !== 'Indonesia') {
+    return { ok: false, msg: 'Kamu sedang berada di luar negeri sehingga belum bisa menempati rumah di Indonesia.' };
+  }
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (p.isLand) return { ok: false, msg: 'Lahan kosong harus dibangun terlebih dahulu sebelum dijadikan rumah utama.' };
+
+  fin.properties.forEach((other) => {
+    if (other) other.isPrimaryHome = false;
+  });
+  p.isPrimaryHome = true;
+  p.rented = false;
+  p.occupied = true;
+  state.char.livingWithParents = false;
+
+  let rentalNote = '';
+  if (fin.rentedHome) {
+    rentalNote = ` Kontrak sewa ${fin.rentedHome.name} otomatis diakhiri.`;
+    fin.rentedHome = null;
+  }
+  applyStatDelta(state, { kebahagiaan: 5, stres: -3 });
+  addLog(state, `Aku pindah dan menetapkan ${p.name} sebagai rumah utama tempat tinggalku.${rentalNote}`, { tone: 'good' });
+  return {
+    ok: true,
+    resultCard: {
+      title: 'Rumah Utama Ditetapkan!',
+      ribbonTone: 'mint',
+      body: `${p.name} kini menjadi hunian utamamu. Biaya gaya hidup bebas porsi sewa dan fasilitas rumah aktif memberi manfaat tahunan.${rentalNote}`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+export function installPropertyUpgrade(state, propId, upgradeId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (p.isLand) return { ok: false, msg: 'Bangun rumah atau kontrakan terlebih dahulu di atas lahan ini.' };
+  const upg = PROPERTY_UPGRADES_CATALOG.find((u) => u.id === upgradeId);
+  if (!upg) return { ok: false, msg: 'Fasilitas properti tidak ditemukan.' };
+  if (!Array.isArray(p.upgrades)) p.upgrades = [];
+  if (p.upgrades.includes(upg.id)) return { ok: false, msg: `${upg.name} sudah terpasang di ${p.name}.` };
+
+  const year = currentYear(state);
+  const cost = eraCost(upg.cost, year);
+  const sp = spendLiquidMoney(state, 'Properti dan KPR', `Pasang ${upg.name} (${p.name})`, cost, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  p.upgrades.push(upg.id);
+  p.value = Math.round((p.value || 0) + cost * (upg.valueAddRatio || 0.75));
+  if (upg.rentBoostPct && (p.monthlyRent || 0) > 0) {
+    p.monthlyRent = Math.round(p.monthlyRent * (1 + upg.rentBoostPct));
+  }
+  p.condition = clamp((p.condition ?? 90) + 8, 0, 100);
+  applyStatDelta(state, { kebahagiaan: 5 });
+  addLog(state, `Aku memasang ${upg.name} di ${p.name} (${rp(cost)}). Nilai pasar properti kini ${rp(p.value)}.`, { tone: 'good' });
+  return {
+    ok: true,
+    resultCard: {
+      title: 'Fasilitas Terpasang!',
+      ribbonTone: 'mint',
+      body: `${upg.name} selesai dipasang di ${p.name}. ${upg.desc}`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+export function buildOnLand(state, propId, planId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  if ((state.char?.age || 0) < 18) return { ok: false, msg: 'Membangun properti di atas lahan terbuka mulai usia 18 tahun.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (!p.isLand) return { ok: false, msg: 'Properti ini sudah berupa bangunan, bukan lahan kosong.' };
+  const plan = LAND_BUILD_PLANS.find((pl) => pl.id === planId);
+  if (!plan) return { ok: false, msg: 'Rencana pembangunan tidak ditemukan.' };
+
+  const year = currentYear(state);
+  const cost = eraCost(plan.cost, year);
+  const sp = spendLiquidMoney(state, 'Properti dan KPR', `${plan.name} di ${p.name}`, cost, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  const oldName = p.name;
+  const hasExistingPrimary = fin.properties.some((x) => x && x.id !== p.id && !x.isLand && x.isPrimaryHome);
+  p.isLand = false;
+  p.name = plan.newName;
+  p.monthlyRent = eraCost(plan.monthlyRent, year);
+  p.upkeep = eraCost(plan.upkeep, year);
+  p.value = Math.round(((p.value || 0) + cost) * (plan.valueMult || 1.15));
+  p.condition = 100;
+  p.rented = Boolean(plan.defaultRented);
+  p.occupied = !p.rented;
+  p.builtFromLand = true;
+  p.upgrades = Array.isArray(p.upgrades) ? p.upgrades : [];
+  p.rentStrategy = 'standar';
+  p.housewarmingDone = false;
+  fin.everOwnedHouse = true;
+
+  if (!p.rented && !hasExistingPrimary) {
+    p.isPrimaryHome = true;
+    state.char.livingWithParents = false;
+    if (fin.rentedHome) fin.rentedHome = null;
+  }
+
+  applyStatDelta(state, { kebahagiaan: 12, repKeluarga: 6, repKampung: 4 });
+  addLog(state, `Pembangunan rampung! ${oldName} kini berubah menjadi ${p.name} dengan biaya ${rp(cost)} (nilai taksir ${rp(p.value)}).`, { tone: 'good' });
+  return {
+    ok: true,
+    resultCard: {
+      title: 'Pembangunan Rampung!',
+      ribbonTone: 'mint',
+      body: `${p.name} berdiri megah di atas lahanmu! Nilai properti melonjak menjadi ${rp(p.value)}.`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+export function setPropertyRentStrategy(state, propId, strategyId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (p.isLand) return { ok: false, msg: 'Lahan kosong tidak memiliki strategi tarif sewa.' };
+  const strat = RENT_PRICING_STRATEGIES[strategyId];
+  if (!strat) return { ok: false, msg: 'Strategi sewa tidak dikenal.' };
+
+  p.rentStrategy = strat.id;
+  addLog(state, `Strategi sewa ${p.name} diubah ke ${strat.label} (${Math.round(strat.rentMult * 100)}% dari tarif standar).`);
+  return {
+    ok: true,
+    resultCard: {
+      title: `Strategi: ${strat.label}`,
+      ribbonTone: 'mint',
+      body: `${strat.desc} Estimasi sewa efektif ±${rp(Math.round((p.monthlyRent || 0) * strat.rentMult))}/bln.`,
+      barLabel: 'Kondisi',
+      barValue: Math.round(p.condition ?? 95)
+    }
+  };
+}
+
+export function togglePropertyInsurance(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (p.isLand) return { ok: false, msg: 'Asuransi bangunan hanya berlaku untuk properti yang sudah memiliki bangunan.' };
+
+  const year = currentYear(state);
+  const annualPremium = Math.max(eraCost(450000, year), Math.round((p.value || 150000000) * 0.0035));
+
+  if (p.insured) {
+    p.insured = false;
+    addLog(state, `Aku menonaktifkan polis asuransi bangunan untuk ${p.name}.`);
+    return {
+      ok: true,
+      insured: false,
+      resultCard: {
+        title: 'Asuransi Dinonaktifkan',
+        body: `${p.name} tidak lagi diproteksi asuransi bangunan.`,
+        barLabel: 'Kebahagiaan',
+        barValue: state.char.stats.kebahagiaan
+      }
+    };
+  }
+
+  if (p.insuredYearPaid !== year) {
+    const sp = spendLiquidMoney(state, 'Properti dan KPR', `Premi asuransi properti ${p.name}`, annualPremium, { mandatory: false });
+    if (!sp.ok) return sp;
+    p.insuredYearPaid = year;
+  }
+  p.insured = true;
+  addLog(state, `Aku mengaktifkan asuransi bangunan untuk ${p.name} (premi ±${rp(annualPremium)}/th). Risiko banjir, atap bocor, dan korsleting kini ditanggung hingga 80%!`, { tone: 'good' });
+  return {
+    ok: true,
+    insured: true,
+    premium: annualPremium,
+    resultCard: {
+      title: 'Asuransi Properti Aktif!',
+      ribbonTone: 'mint',
+      body: `Polis asuransi ${p.name} aktif (${rp(annualPremium)}/th). Kerusakan musiman akan ditanggung asuransi sebesar 80%.`,
+      barLabel: 'Kondisi',
+      barValue: Math.round(p.condition ?? 95)
+    }
+  };
+}
+
+export function hostHomeGathering(state, propId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  if (state.char?.country && state.char.country !== 'Indonesia') {
+    return { ok: false, msg: 'Tidak bisa menggelar acara rumah saat sedang berada di luar negeri.' };
+  }
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  if (p.isLand) return { ok: false, msg: 'Lahan kosong belum bisa dipakai untuk acara syukuran rumah.' };
+  if (p.rented) return { ok: false, msg: 'Properti sedang ditempati penyewa. Hentikan sewa terlebih dahulu untuk menggelar acara.' };
+
+  const quotaKey = `home_gathering_${p.id}`;
+  if (getQuotaCount(state.quotas.act, quotaKey) >= 1) {
+    return { ok: false, msg: `Acara kumpul keluarga di ${p.name} sudah digelar tahun ini.` };
+  }
+
+  const year = currentYear(state);
+  const isHousewarming = !p.housewarmingDone;
+  const cost = eraCost(isHousewarming ? 2500000 : 1200000, year);
+  const sp = spendLiquidMoney(state, 'Gaya Hidup', isHousewarming ? `Syukuran rumah baru ${p.name}` : `Kumpul keluarga di ${p.name}`, cost, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  bumpQuota(state.quotas.act, quotaKey);
+  markActivityDone(state, 'social');
+  if (isHousewarming) p.housewarmingDone = true;
+
+  const boost = isHousewarming ? 6 : 4;
+  (state.npcs || []).filter((n) => n.alive && ['parents', 'partner', 'children', 'siblings', 'friends'].includes(n.group)).forEach((n) => {
+    if (!isHousewarming && n.group === 'friends') return;
+    n.closeness = clamp((n.closeness ?? 50) + boost);
+  });
+
+  if (isHousewarming) {
+    applyStatDelta(state, { kebahagiaan: 10, stres: -6, repKeluarga: 8, repKampung: 6 });
+    addLog(state, `Aku menggelar syukuran rumah baru di ${p.name} (${rp(cost)}). Keluarga, sahabat, dan tetangga ikut mendoakan berkah!`, { tone: 'good' });
+  } else {
+    applyStatDelta(state, { kebahagiaan: 7, stres: -5, repKeluarga: 4 });
+    addLog(state, `Aku mengadakan kumpul keluarga hangat dan makan bersama di ${p.name} (${rp(cost)}).`, { tone: 'good' });
+  }
+
+  return {
+    ok: true,
+    isHousewarming,
+    resultCard: {
+      title: isHousewarming ? 'Syukuran Rumah Baru!' : 'Kumpul Keluarga Hangat',
+      ribbonTone: 'mint',
+      body: isHousewarming
+        ? `Acara selamatan ${p.name} berlangsung meriah! Keharmonisan keluarga (+${boost}) dan reputasi kampung ikut meningkat.`
+        : `Suasana ${p.name} terasa hangat penuh tawa. Kedekatan keluarga bertambah +${boost} dan stres mereda.`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+export function takeHomeEquityLoan(state, propId, ratio = 0.5) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  if ((state.char?.age || 0) < 18) return { ok: false, msg: 'Kredit agunan SHM terbuka mulai usia 18 tahun.' };
+  const fin = ensureCreditState(state);
+  const p = fin.properties.find((x) => x.id === propId);
+  if (!p) return { ok: false, msg: 'Properti tidak ditemukan.' };
+  const linkedLoan = fin.loans.find((l) => l.linkedAssetId === p.id && l.amount > 0);
+  if (linkedLoan) {
+    return { ok: false, msg: `Sertifikat ${p.name} masih dijaminkan pada ${linkedLoan.label} (sisa ${rp(linkedLoan.amount)}).` };
+  }
+  if ((p.pbbArrears || 0) > 0) {
+    return { ok: false, msg: `Lunasi tunggakan PBB ${p.name} (${rp(p.pbbArrears)}) terlebih dahulu sebelum mengajukan kredit agunan SHM.` };
+  }
+
+  const safeRatio = clampFloat(Number(ratio) || 0.5, 0.25, 0.6);
+  const principal = Math.round((p.value || 0) * safeRatio);
+  if (principal < 5000000) return { ok: false, msg: 'Nilai taksir properti terlalu kecil untuk diagunkan.' };
+
+  const tenorYears = 5;
+  const rate = 0.1;
+  const estAnnualInst = Math.max(100000, Math.round((principal * (1 + rate * Math.min(2, tenorYears * 0.45))) / tenorYears));
+  const check = canApproveOfficialCredit(state, 3, {
+    kind: 'kpr',
+    newAnnualInstallment: estAnnualInst,
+    newPrincipal: principal
+  });
+  if (!check.ok) {
+    return { ok: false, msg: check.reason };
+  }
+
+  const loan = createInstallmentLoan(state, {
+    kind: 'kpr',
+    label: `Agunan SHM · ${p.name}`,
+    principal,
+    rate,
+    tenorYears,
+    linkedAssetId: p.id,
+    linkedAssetType: 'property',
+    linkedAssetName: p.name
+  });
+  addIncome(state, 'Lainnya', `Pencairan Kredit Agunan SHM (${p.name})`, principal);
+  applyStatDelta(state, { stres: 5 });
+  addLog(state, `Aku menjaminkan SHM ${p.name} untuk Kredit Multiguna sebesar ${rp(principal)} (cicilan ±${rp(loan.annualInstallment)}/th selama ${tenorYears} th).`, { tone: 'warn' });
+  return {
+    ok: true,
+    loan,
+    principal,
+    resultCard: {
+      title: 'Kredit Agunan SHM Cair!',
+      ribbonTone: 'amber',
+      body: `Dana ${rp(principal)} masuk ke kas dengan jaminan ${p.name}. Cicilan tahunan ±${rp(loan.annualInstallment)}/th (${tenorYears} tahun).`,
+      barLabel: 'Stres',
+      barValue: state.char.hidden.stres
+    }
+  };
+}
+
+export function rentHomeContract(state, tierId) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  if ((state.char?.age || 0) < 18) return { ok: false, msg: 'Kontrak sewa rumah tahunan terbuka mulai usia 18 tahun.' };
+  if (state.char?.country && state.char.country !== 'Indonesia') {
+    return { ok: false, msg: 'Kontrak rumah tahunan ini khusus untuk domisili di Indonesia.' };
+  }
+  const fin = ensureCreditState(state);
+  const tier = RENTAL_HOME_CATALOG.find((t) => t.id === tierId);
+  if (!tier) return { ok: false, msg: 'Pilihan rumah sewa tidak ditemukan.' };
+  if (fin.rentedHome?.id === tier.id) return { ok: false, msg: `Kamu sudah menyewa ${tier.name}.` };
+
+  const year = currentYear(state);
+  const annualRent = eraCost(tier.annualRent, year);
+  const sp = spendLiquidMoney(state, 'Properti dan KPR', `Kontrak sewa tahunan ${tier.name}`, annualRent, { mandatory: false });
+  if (!sp.ok) return sp;
+
+  fin.rentedHome = {
+    id: tier.id,
+    name: tier.name,
+    annualRent,
+    startedYear: year,
+    paidYear: year,
+    happinessBonus: tier.happinessBonus || 0,
+    stressDelta: tier.stressDelta || 0
+  };
+  state.char.livingWithParents = false;
+  fin.properties.forEach((p) => { if (p) p.isPrimaryHome = false; });
+
+  applyStatDelta(state, { kebahagiaan: 4 + (tier.happinessBonus || 0), stres: tier.stressDelta || 0 });
+  addLog(state, `Aku menandatangani kontrak sewa tahunan ${tier.name} sebesar ${rp(annualRent)} per tahun dan mulai tinggal mandiri.`, { tone: 'good' });
+  return {
+    ok: true,
+    rentedHome: fin.rentedHome,
+    resultCard: {
+      title: 'Kontrak Rumah Aktif!',
+      ribbonTone: 'mint',
+      body: `Kamu kini menempati ${tier.name} (${rp(annualRent)}/th). Biaya gaya hidup otomatis menyesuaikan agar tidak kena tagihan sewa ganda.`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
+}
+
+export function endHomeRental(state) {
+  if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
+  const fin = ensureCreditState(state);
+  if (!fin.rentedHome) return { ok: false, msg: 'Kamu sedang tidak menyewa rumah tahunan.' };
+  const oldName = fin.rentedHome.name;
+  fin.rentedHome = null;
+  addLog(state, `Aku mengakhiri kontrak sewa ${oldName}.`);
+  return {
+    ok: true,
+    resultCard: {
+      title: 'Kontrak Sewa Berakhir',
+      body: `Kontrak ${oldName} telah dihentikan dan tidak akan diperpanjang tahun depan.`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
 }
 
 // ===== 4. AKSI DETAIL BARANG BERHARGA & KOLEKSI =====

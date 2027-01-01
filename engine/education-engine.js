@@ -39,7 +39,7 @@ import { ensureFitnessState } from './fitness-engine.js?v=v45';
 import {
   ensureAbroadEduFields, evaluateAbroadTrackEligibility, evaluateMandiriAbroadGates,
   getAbroadLivingCostYearly, relocateCharacterAbroad, resolveBondRuleForTrack,
-  depositBlockedAccount, refundBlockedAccount
+  depositBlockedAccount, refundBlockedAccount, setActiveVisa
 } from './abroad-engine.js?v=v45';
 import { getCountryRule } from '../data/visa-rules-data.js?v=v45';
 import {
@@ -1389,12 +1389,26 @@ export function actionRequestDropOut(state) {
   if (state.edu.jenjangAktif === 'SD/MI') return { ok: false, msg: 'Drop Out terkunci selama jenjang SD.' };
   if (!['aktif_sekolah', 'aktif_kuliah'].includes(state.edu.statusAktif)) return { ok: false, msg: 'Tidak sedang aktif belajar.' };
   const prev = state.edu.jenjangAktif;
+  const wasAbroadUni = state.edu.statusAktif === 'aktif_kuliah'
+    && (state.edu.region === 'ABROAD' || Boolean(state.edu.institusi?.isAbroad) || Boolean(state.char?.country && state.char.country !== 'Indonesia'));
   state.edu.statusAktif = 'drop_out';
+  state.edu.cutiConsecutiveYears = 0;
   state.edu.beasiswa.aktif = false;
   clearEkskulOnLeave(state);
   clearStudentHousingOnLeave(state, { returnToOrigin: true });
   if ((state.char?.visa?.blockedAccountAmount || 0) > 0) {
     refundBlockedAccount(state, 'drop out');
+  }
+  if (wasAbroadUni && state.char?.visa?.category === 'student') {
+    setActiveVisa(state, {
+      code: 'Grace Period',
+      label: 'Masa Tenggang Pasca-DO',
+      category: 'grace_period',
+      country: state.char.country,
+      yearsLeft: 1,
+      partTimeOnly: true
+    });
+    addLog(state, `Karena Drop Out dari kampus luar negeri, visa pelajarku di ${state.char.country} dicabut dan berubah menjadi masa tenggang 1 tahun untuk pindah sponsor atau pulang.`, { tone: 'warn' });
   }
   applyStatDelta(state, { repKeluarga: -14, kebahagiaan: -4, stres: -6 });
   addLog(state, `Aku memutuskan keluar (Drop Out) dari ${state.edu.institusi?.name || prev}.`, { tone: 'bad' });
@@ -1404,7 +1418,7 @@ export function actionRequestDropOut(state) {
 export function actionKejarPaket(state) {
   if (state.edu.statusAktif !== 'drop_out') return { ok: false, msg: 'Khusus pemulihan ijazah pasca-DO.' };
   const cost = eraCost(1500000, currentYear(state));
-  const spPaket = spendMoney(state, 'Pendidikan', 'Biaya ujian Kejar Paket', cost, { mandatory: false });
+  const spPaket = spendLiquidMoney(state, 'Pendidikan', 'Biaya ujian Kejar Paket', cost, { mandatory: false });
   if (!spPaket.ok) return spPaket;
   const target = (state.edu.ijazahTertinggi === 'SD' || state.edu.ijazahTertinggi === 'SD/MI')
     ? 'SMP/MTs (Paket B)'
@@ -1423,6 +1437,7 @@ export function actionCutiKuliah(state) {
   if (state.edu.statusAktif !== 'aktif_kuliah') return { ok: false, msg: 'Khusus mahasiswa aktif.' };
   if (state.edu.cutiUsed >= 2) return { ok: false, msg: 'Batas cuti maksimal 2 kali sudah terpakai.' };
   state.edu.cutiUsed += 1;
+  state.edu.cutiConsecutiveYears = 0;
   state.edu.statusAktif = 'cuti_kuliah';
   clearEkskulOnLeave(state);
   addLog(state, 'Aku mengajukan cuti akademik satu tahun.');
@@ -1431,6 +1446,7 @@ export function actionCutiKuliah(state) {
 
 export function actionResumeKuliah(state) {
   if (state.edu.statusAktif !== 'cuti_kuliah') return { ok: false, msg: 'Tidak sedang cuti.' };
+  state.edu.cutiConsecutiveYears = 0;
   state.edu.statusAktif = 'aktif_kuliah';
   addLog(state, 'Masa cutiku berakhir dan aku kembali aktif kuliah.', { tone: 'good' });
   return { ok: true, msg: 'Kembali aktif kuliah.' };
@@ -2954,8 +2970,11 @@ export function computeStudyMultiplier(state) {
     +(EXAM_CONSTANTS.STUDY_MULT_MIN + steps * EXAM_CONSTANTS.STUDY_MULT_STEP).toFixed(2)
   );
   const sysMods = getCrossSectionModifiers(state);
-  const mult = Math.max(0.78, Math.min(EXAM_CONSTANTS.STUDY_MULT_MAX, +(baseMult + sysMods.studyBurnoutPenalty).toFixed(2)));
-  return { studyHours, studyMult: mult, burnoutPenalty: sysMods.studyBurnoutPenalty, wsSum };
+  const isAbroadCollege = state.edu?.statusAktif === 'aktif_kuliah'
+    && (state.edu.region === 'ABROAD' || Boolean(state.edu.institusi?.isAbroad));
+  const homesickPenalty = (isAbroadCollege && Number(state.edu?.homesick || 0) >= 70) ? -0.06 : 0;
+  const mult = Math.max(0.78, Math.min(EXAM_CONSTANTS.STUDY_MULT_MAX, +(baseMult + sysMods.studyBurnoutPenalty + homesickPenalty).toFixed(2)));
+  return { studyHours, studyMult: mult, burnoutPenalty: sysMods.studyBurnoutPenalty, homesickPenalty, wsSum };
 }
 
 // Generate rapor: nilai mapel yang diuji = clamp(round((benar/soal * 100) * pengali_jam_belajar), 0, 100)

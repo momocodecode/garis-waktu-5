@@ -331,17 +331,25 @@ export function finalizeJobApplication(state, jobId, answeredWell) {
   }
   if (job.isAsn === 'cpns' || job.isMil) chance -= 0.1;
 
+  const careerGapYears = Math.max(0, Math.round(Number(state.career?.unemployedYears) || 0));
+  let gapPenaltyApplied = false;
+  if (careerGapYears >= 2 && !state.career?.jobId && state.edu?.statusAktif !== 'aktif_kuliah') {
+    chance -= Math.min(0.18, (careerGapYears - 1) * 0.05);
+    gapPenaltyApplied = true;
+  }
+
   if (!rng.chance(clamp(chance * 100, 6, 96) / 100)) {
     applyStatDelta(state, { kebahagiaan: -4, stres: 4 });
     const slikNote = slikPenaltyApplied ? ` (BI Checking / SLIK OJK ${getSlikMeta(slikCol).label} sangat memberatkan seleksi)` : '';
     const doxNote = doxPenaltyApplied ? ' (Jejak digital teror sebar data pinjol ilegal masih membayangi reputasimu)' : '';
     const overNote = acadElig.overqualified ? ' (Perusahaan menilai kualifikasimu terlalu tinggi / overqualified untuk posisi ini)' : '';
-    addLog(state, `Aku mengikuti wawancara posisi ${job.title}, tetapi belum lolos seleksi kali ini.${slikNote}${doxNote}${overNote}`, { tone: 'warn' });
+    const gapNote = gapPenaltyApplied ? ` (Jeda kerja ${careerGapYears} tahun membuat pewawancara ragu)` : '';
+    addLog(state, `Aku mengikuti wawancara posisi ${job.title}, tetapi belum lolos seleksi kali ini.${slikNote}${doxNote}${overNote}${gapNote}`, { tone: 'warn' });
     return {
       ok: false,
       resultCard: {
         title: 'Lamaran Belum Lolos',
-        body: `Instansi/perusahaan belum bisa menerimamu untuk posisi ${job.title} kali ini.${slikNote}${doxNote}${overNote}`,
+        body: `Instansi/perusahaan belum bisa menerimamu untuk posisi ${job.title} kali ini.${slikNote}${doxNote}${overNote}${gapNote}`,
         barLabel: 'Kebahagiaan',
         barValue: state.char.stats.kebahagiaan
       }
@@ -405,6 +413,7 @@ export function finalizeJobApplication(state, jobId, answeredWell) {
     }),
     spKantor: 0,
     firedLastJob: null,
+    unemployedYears: 0,
     retired: false
   };
   let visaUpgradeNote = '';

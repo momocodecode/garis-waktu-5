@@ -2,6 +2,9 @@
 // Berubah otomatis mengikuti usia, jenjang pendidikan, pekerjaan, gender, kulit, rambut, dan ekspresi.
 
 import { SKIN_TONES, HAIR_COLORS } from '../data/names.js?v=v45';
+import { HIJAB_IDS, generateSkinPalette, generateHairPalette } from '../data/avatar-v2-data.js?v=v45';
+import { migrateLegacyAvatar } from '../engine/avatar-v2-engine.js?v=v45';
+import { renderAvatarDataURL } from './avatar-v2-renderer.js?v=v45';
 
 const INK = '#1C2566';
 
@@ -109,8 +112,21 @@ export function renderPortraitSvg(charOrNpc, opts = {}) {
   const age = charOrNpc?.age ?? 10;
   const gender = charOrNpc?.gender || 'L';
   const av = charOrNpc?.avatar || {};
-  const skin = resolveSkin(av.skin);
-  const hair = resolveHair(av.hairColor, age);
+  const av2 = charOrNpc?.avatarConfig && charOrNpc.avatarConfig.v === 2 ? charOrNpc.avatarConfig : null;
+  const skin = av2
+    ? (() => {
+        const sp = generateSkinPalette(av2.genes?.skinTone ?? 0.45);
+        return { base: sp.base, shade: sp.shadow, hi: sp.highlight };
+      })()
+    : resolveSkin(av.skin);
+  const hair = age >= 62
+    ? { c: '#AEB6C9', hi: '#D6DCEB' }
+    : av2
+      ? (() => {
+          const hp = generateHairPalette(av2.genes?.hairColor || '#1C1B22', age >= 51 ? 0.55 : 0);
+          return { c: hp.base, hi: hp.highlight };
+        })()
+      : resolveHair(av.hairColor, age);
   const stageKey = opts.stageKey || (age < 6 ? 'bayi' : age < 12 ? 'sd' : age < 15 ? 'smp' : age < 18 ? 'sma' : age >= 60 ? 'lansia' : 'dewasa');
   const outfit = getOutfitConfig(stageKey, opts);
 
@@ -125,13 +141,19 @@ export function renderPortraitSvg(charOrNpc, opts = {}) {
   const headY = isBaby ? 45 : 43;
   const neckW = isBaby ? 10 : 12;
 
-  const headgear = av.headgear || 'none';
-  const hairStyle = av.hairStyle || (gender === 'P' ? 'panjang' : 'lurus');
-  const hasHijab = headgear === 'hijab';
-  const hasPeci = headgear === 'peci';
-  const hasTopi = headgear === 'topi';
-  const hasUdeng = headgear === 'udeng';
-  const hasGlasses = Boolean(av.glasses);
+  const v2Headwear = av2?.style?.headwear || null;
+  const headgear = v2Headwear
+    ? (HIJAB_IDS.has(v2Headwear) ? 'hijab' : v2Headwear)
+    : (av.headgear || 'none');
+  const v2Haircut = av2?.style?.haircut || null;
+  const hairStyle = v2Haircut
+    ? (v2Haircut === 'cepak' ? 'cepak' : v2Haircut === 'kribo' ? 'keriting' : v2Haircut === 'ikal' ? 'ikal' : (v2Haircut === 'lurus_panjang' || v2Haircut === 'gelombang') ? 'panjang' : 'lurus')
+    : (av.hairStyle || (gender === 'P' ? 'panjang' : 'lurus'));
+  const hasHijab = headgear === 'hijab' && !isBaby;
+  const hasPeci = headgear === 'peci' && !isBaby;
+  const hasTopi = headgear === 'topi' && !isBaby;
+  const hasUdeng = headgear === 'udeng' && !isBaby;
+  const hasGlasses = av2 ? (av2.style?.eyewear && av2.style.eyewear !== 'none' && !isBaby) : Boolean(av.glasses);
 
   // Rambut belakang untuk rambut panjang / ikal
   let backHair = '';
@@ -234,6 +256,54 @@ export function renderPortraitSvg(charOrNpc, opts = {}) {
   `;
 }
 
+function resolveEduStageFromStageKey(stageKey) {
+  if (stageKey === 'sd' || stageKey === 'smp' || stageKey === 'sma' || stageKey === 'kuliah') {
+    return stageKey;
+  }
+  return null;
+}
+
+/**
+ * Merender isi foto Polaroid menggunakan Mesin Avatar Pixel Art V2 yang tajam (single source of truth).
+ * Secara otomatis jatuh ke SVG bila dijalankan pada lingkungan tanpa Canvas 2D (mis. unit test Node.js).
+ */
+export function renderPolaroidPhotoHtml(charOrNpc, opts = {}) {
+  const age = charOrNpc?.age ?? 10;
+  const gender = charOrNpc?.gender || 'L';
+  const avCfg = charOrNpc?.avatarConfig && charOrNpc.avatarConfig.v === 2
+    ? charOrNpc.avatarConfig
+    : migrateLegacyAvatar(charOrNpc?.avatar || {}, {
+      age,
+      gender,
+      religion: charOrNpc?.religion || null,
+      seed: charOrNpc?.id || charOrNpc?.name || 'polaroid_char'
+    });
+  if (charOrNpc && charOrNpc.id && (!charOrNpc.avatarConfig || charOrNpc.avatarConfig.v !== 2)) {
+    charOrNpc.avatarConfig = avCfg;
+  }
+
+  const stageKey = opts.stageKey || (age < 6 ? 'bayi' : age < 12 ? 'sd' : age < 15 ? 'smp' : age < 18 ? 'sma' : age >= 60 ? 'lansia' : 'dewasa');
+  const context = {
+    age,
+    gender,
+    religion: charOrNpc?.religion || null,
+    happiness: charOrNpc?.stats?.kebahagiaan ?? 70,
+    eduStage: opts.eduStage || resolveEduStageFromStageKey(stageKey),
+    isWorking: Boolean(opts.isWorking || opts.isAsn || opts.jobCat || opts.jobTitle),
+    isAsn: Boolean(opts.isAsn),
+    jobCat: opts.jobCat || null,
+    jobTitle: opts.jobTitle || null,
+    id: charOrNpc?.id || null,
+    name: charOrNpc?.name || null
+  };
+
+  const dataUrl = renderAvatarDataURL(avCfg, context, 256);
+  if (dataUrl) {
+    return `<img class="polaroid-pixel-img" src="${dataUrl}" width="256" height="256" alt="Potret ${esc(charOrNpc?.name || 'Karakter')}" />`;
+  }
+  return renderPortraitSvg(charOrNpc, opts);
+}
+
 /**
  * Merender kartu Polaroid karakter lengkap dengan bingkai kertas putih, selotip, dan caption tulisan tangan.
  */
@@ -244,7 +314,7 @@ export function renderPolaroidCard(charOrNpc, opts = {}) {
   return `
     <div class="polaroid-frame polaroid-${sizeCls}">
       ${showTape ? '<span class="polaroid-tape" aria-hidden="true"></span>' : ''}
-      <div class="polaroid-photo">${renderPortraitSvg(charOrNpc, opts)}</div>
+      <div class="polaroid-photo">${renderPolaroidPhotoHtml(charOrNpc, opts)}</div>
       ${caption ? `<div class="polaroid-caption">${esc(caption)}</div>` : ''}
     </div>
   `;
@@ -303,7 +373,7 @@ export function renderMomentPolaroidHtml(moment, charOrNpc, opts = {}) {
     <div class="moment-polaroid-row">
       <div class="polaroid-frame polaroid-moment">
         <span class="polaroid-tape" aria-hidden="true"></span>
-        <div class="polaroid-photo">${renderPortraitSvg(charOrNpc, opts)}</div>
+        <div class="polaroid-photo">${renderPolaroidPhotoHtml(charOrNpc, opts)}</div>
         <div class="polaroid-caption">${esc(moment.caption || 'Kenangan')}</div>
         ${moment.stamp ? `<span class="ink-stamp is-mini is-red">${esc(moment.stamp)}</span>` : ''}
       </div>
