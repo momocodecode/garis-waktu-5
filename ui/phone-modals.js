@@ -60,6 +60,8 @@ function appGradient(appId, baseColor) {
     lokerku: 'linear-gradient(145deg, #38BDF8 0%, #0A66C2 100%)',
     pinjol: 'linear-gradient(145deg, #F87171 0%, #991B1B 100%)',
     jodohin: 'linear-gradient(145deg, #F472B6 0%, #DB2777 100%)',
+    pasar_modal: 'linear-gradient(145deg, #10B981 0%, #047857 100%)',
+    usaha: 'linear-gradient(145deg, #F59E0B 0%, #B45309 100%)',
     notes: 'linear-gradient(145deg, #FBBF24 0%, #D97706 100%)',
     settings: 'linear-gradient(145deg, #64748B 0%, #334155 100%)'
   };
@@ -75,6 +77,12 @@ function appGlyph(ico, size = 22) {
   }
   if (ico === 'tiktok') {
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>`;
+  }
+  if (ico === 'chart') {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-6"/><path d="M16 7h4v4"/></svg>`;
+  }
+  if (ico === 'store') {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8h14v-8"/><path d="M9 20v-5h6v5"/></svg>`;
   }
   return doodleIcon(ico, size);
 }
@@ -439,7 +447,8 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     };
     const isNight = typeof document !== 'undefined' && document.documentElement?.getAttribute('data-theme') === 'album-night';
     const clock = isNight ? '20:42' : '09:41';
-    const locTxt = state.char?.country && state.char.country !== 'Indonesia'
+    const inIndonesia = !state.char?.country || state.char.country === 'Indonesia';
+    const locTxt = !inIndonesia
       ? `${state.char.abroadCity || state.char.country} · ${state.char.country}`
       : 'Indonesia';
     const season = getSeason(year, state.char?.ageMonths || 0, state.char?.religion || 'Islam');
@@ -551,11 +560,12 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       <div class="phone-app-grid" id="phone-app-grid">
         ${gridApps.length === 0 ? `<div class="phone-home-note" style="grid-column:1/-1;text-align:center;">Aplikasi "${esc(ctx._phoneAppQuery || '')}" tidak ditemukan.</div>` : gridApps.map((app) => {
           const appBadge = getAppBadge(app);
+          const pinjolRiOnly = app.id === 'pinjol' && !inIndonesia;
           return `
             <button type="button" class="phone-app-tile ${app.unlocked ? '' : 'is-locked'}" data-app-modal="${esc(app.modalType)}" ${app.unlocked ? '' : `title="${esc(app.lockReason)}" disabled`}>
               <span class="phone-app-ico" style="background:${appGradient(app.id, app.color)};">${appGlyph(app.ico, 22)}</span>
               <span class="phone-app-name">${esc(app.displayName)}</span>
-              ${!app.unlocked ? `<span class="phone-app-lock">${esc(app.lockReason)}</span>` : ''}
+              ${!app.unlocked ? `<span class="phone-app-lock">${esc(app.lockReason)}</span>` : pinjolRiOnly ? `<span class="phone-app-lock">Khusus RI</span>` : ''}
               ${appBadge > 0 ? `<span class="phone-tile-badge">${appBadge}</span>` : ''}
             </button>
           `;
@@ -588,6 +598,22 @@ export function renderPhoneModal(modalRoot, state, ctx) {
       ctx.toast(`Now Playing: ${nextT.title} — ${nextT.artist}`);
       ctx.openModal({ type: 'phone_home' }, { replace: true });
     });
+    const launchAppModal = (targetType) => {
+      ctx._phoneFeedback = null;
+      if (targetType === 'nav_career_business') {
+        if (typeof ctx.navigateTo === 'function') {
+          ctx.navigateTo({ tab: 'school', karirMain: 'pekerjaan', jobSub: 'umkm' });
+        } else {
+          ctx.tab = 'school';
+          ctx.karirMain = 'pekerjaan';
+          ctx.jobSub = 'umkm';
+          ctx.tempModal = null;
+          ctx.render?.();
+        }
+        return;
+      }
+      ctx.openModal({ type: targetType });
+    };
     const searchInput = modalRoot.querySelector('#phone-app-search');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
@@ -602,21 +628,19 @@ export function renderPhoneModal(modalRoot, state, ctx) {
             ? `<div class="phone-home-note" style="grid-column:1/-1;text-align:center;">Aplikasi "${esc(ctx._phoneAppQuery || '')}" tidak ditemukan.</div>`
             : filtered.map((app) => {
                 const appBadge = getAppBadge(app);
+                const pinjolRiOnly = app.id === 'pinjol' && !inIndonesia;
                 return `
                   <button type="button" class="phone-app-tile ${app.unlocked ? '' : 'is-locked'}" data-app-modal="${esc(app.modalType)}" ${app.unlocked ? '' : `title="${esc(app.lockReason)}" disabled`}>
                     <span class="phone-app-ico" style="background:${appGradient(app.id, app.color)};">${appGlyph(app.ico, 22)}</span>
                     <span class="phone-app-name">${esc(app.displayName)}</span>
-                    ${!app.unlocked ? `<span class="phone-app-lock">${esc(app.lockReason)}</span>` : ''}
+                    ${!app.unlocked ? `<span class="phone-app-lock">${esc(app.lockReason)}</span>` : pinjolRiOnly ? `<span class="phone-app-lock">Khusus RI</span>` : ''}
                     ${appBadge > 0 ? `<span class="phone-tile-badge">${appBadge}</span>` : ''}
                   </button>
                 `;
               }).join('');
           gridEl.querySelectorAll('[data-app-modal]').forEach((btn) => {
             btn.addEventListener('click', () => {
-              if (!btn.disabled) {
-                ctx._phoneFeedback = null;
-                ctx.openModal({ type: btn.dataset.appModal });
-              }
+              if (!btn.disabled) launchAppModal(btn.dataset.appModal);
             });
           });
         }
@@ -628,10 +652,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
     });
     modalRoot.querySelectorAll('[data-app-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (!btn.disabled) {
-          ctx._phoneFeedback = null;
-          ctx.openModal({ type: btn.dataset.appModal });
-        }
+        if (!btn.disabled) launchAppModal(btn.dataset.appModal);
       });
     });
     return true;
@@ -949,6 +970,7 @@ export function renderPhoneModal(modalRoot, state, ctx) {
               <div>
                 <div class="phone-item-title">${esc(it.name)}</div>
                 <p class="phone-item-meta" style="margin-top:2px;">${esc(metaLine)}</p>
+                ${it.effectTag ? `<div class="shop-effect-tag">${esc(it.effectTag)}</div>` : ''}
               </div>
               <div style="display:flex;flex-direction:column;gap:5px;">
                 ${it.paylaterEligible ? `<span class="shop-paylater-tag">Bisa PayLater</span>` : ''}

@@ -55,6 +55,7 @@ import {
   trainFitnessClub
 } from '../engine/fitness-engine.js?v=v45';
 import { pxIcon } from './pixel-icons.js?v=v45';
+import { esc } from './ui-config.js?v=v45';
 import { playClick, playGood, playBad } from './sound-engine.js?v=v45';
 import { mountFitnessMiniGame, stopFitnessLoops as stopMiniGameLoops } from './fitness-minigames.js?v=v45';
 import { mountFitnessRunnerGame, stopRunnerLoop } from './fitness-runner-game.js?v=v45';
@@ -112,7 +113,7 @@ function renderResultViewHtml(res) {
         <div class="fit-result-head">
           <span class="fit-result-ico">${fitSvg(res.isNewStreakRecord || res.isNewDistanceRecord ? 'trophy' : 'run', 18)}</span>
           <div>
-            <div class="fit-result-title">Sesi Selesai · ${res.activity.name}</div>
+            <div class="fit-result-title">Sesi Selesai · ${esc(res.activity.name)}</div>
             <div class="fit-result-sub">${res.mode === 'skip' ? 'Langsung Selesai' : `Skor ${res.score} · Streak ${res.bestStreak}`}</div>
           </div>
         </div>
@@ -121,7 +122,7 @@ function renderResultViewHtml(res) {
           ${res.isNewDistanceRecord ? '<span class="fit-badge good">Rekor Jarak</span>' : '<span class="fit-badge">Tercatat</span>'}
         </div>
         ${res.coinReward > 0 ? `<div class="fit-banner-good">Menemukan uang receh di jalan sebesar ${rp(res.coinReward)}</div>` : ''}
-        ${res.newBuildUnlocked ? `<div class="fit-banner-good">Postur meningkat menjadi ${res.newBuildUnlocked.name} (Penampilan +${d.penampilan})</div>` : ''}
+        ${res.newBuildUnlocked ? `<div class="fit-banner-good">Postur meningkat menjadi ${esc(res.newBuildUnlocked.name)} (Penampilan +${d.penampilan})</div>` : ''}
         <div class="fit-delta-row">${badges.join('')}</div>
         <button class="btn-primary" id="btn-fit-result-done" style="width:100%;">Kembali ke Hub</button>
       </div>
@@ -133,8 +134,8 @@ function renderResultViewHtml(res) {
       <div class="fit-result-head">
         <span class="fit-result-ico">${fitSvg(res.isNewRecord ? 'trophy' : 'dumbbell', 18)}</span>
         <div>
-          <div class="fit-result-title">Sesi Selesai · ${res.exerciseLabel}</div>
-          <div class="fit-result-sub">${res.location.name} · ${res.mode === 'skip' ? 'Ringkas' : `Skor ${res.perfScore}`}</div>
+          <div class="fit-result-title">Sesi Selesai · ${esc(res.exerciseLabel)}</div>
+          <div class="fit-result-sub">${esc(res.location.name)} · ${res.mode === 'skip' ? 'Ringkas' : `Skor ${res.perfScore}`}</div>
         </div>
       </div>
       <div class="fit-result-metric">
@@ -175,8 +176,8 @@ function renderPrepViewHtml(state, modal, exercise, loc) {
     <div class="fit-prep-card">
       <div class="fit-prep-head">
         <div>
-          <div class="fit-prep-title">${exLabel}</div>
-          <div class="fit-prep-sub">${loc.name} · ${exercise.category === 'kekuatan' ? 'Kekuatan' : 'Ketahanan'}</div>
+          <div class="fit-prep-title">${esc(exLabel)}</div>
+          <div class="fit-prep-sub">${esc(loc.name)} · ${exercise.category === 'kekuatan' ? 'Kekuatan' : 'Ketahanan'}</div>
         </div>
         <button class="btn-sec" id="btn-fit-prep-back" style="padding:5px 10px;font-size:12px;">Kembali</button>
       </div>
@@ -249,9 +250,9 @@ function renderOutdoorSectionHtml(state) {
           const ageLocked = access.age < act.minAge;
           const disabled = ageLocked || outQuota.left <= 0;
           return `
-            <button class="fit-outdoor-btn ${disabled ? 'locked' : ''}" data-fit-outdoor="${act.id}" ${disabled ? 'disabled' : ''}>
-              <div class="fit-row-title">${act.name}</div>
-              <div class="fit-row-sub">${ageLocked ? `Min ${act.minAge} th` : act.tag}</div>
+            <button class="fit-outdoor-btn ${disabled ? 'locked' : ''}" data-fit-outdoor="${esc(act.id)}" ${disabled ? 'disabled' : ''}>
+              <div class="fit-row-title">${esc(act.name)}</div>
+              <div class="fit-row-sub">${ageLocked ? `Min ${act.minAge} th` : esc(act.tag)}</div>
               <div class="fit-outdoor-cta">${ageLocked ? 'Terkunci' : outQuota.left <= 0 ? 'Kuota Habis' : 'Mulai 15 dtk'}</div>
             </button>
           `;
@@ -272,7 +273,7 @@ function renderHomeEquipmentStripHtml(state, category) {
       </div>
       ${eq.ownedItems.length ? `
         <div class="fit-eq-badges">
-          ${eq.ownedItems.map((item) => `<span class="fit-eq-badge">${item.name}</span>`).join('')}
+          ${eq.ownedItems.map((item) => `<span class="fit-eq-badge">${esc(item.name)}</span>`).join('')}
         </div>
         ${bonusPct > 0 ? `<div class="fit-muted-line">Bonus progres Rumah aktif: +${bonusPct}%</div>` : ''}
       ` : '<div class="fit-muted-line">Belum ada alat rumah. Beli di Toko atau minta orang tua untuk membuka latihan baru.</div>'}
@@ -511,12 +512,12 @@ function renderShopTabHtml(state) {
       <div class="fit-shop-card ${owned ? 'owned' : ''}">
         <div class="fit-card-head">
           <div>
-            <div class="fit-ex-name">${item.name}</div>
-            <div class="fit-row-sub">${item.tierLabel} · Min ${item.minAge} th</div>
+            <div class="fit-ex-name">${esc(item.name)}</div>
+            <div class="fit-row-sub">${esc(item.tierLabel)} · Min ${item.minAge} th</div>
           </div>
           <span class="fit-badge ${owned ? 'good' : ''}">${owned ? 'Dimiliki' : rp(price)}</span>
         </div>
-        <div class="fit-muted-line">${item.desc}</div>
+        <div class="fit-muted-line">${esc(item.desc)}</div>
         ${owned ? '' : ageLocked ? `
           <div class="fit-warn-line">Terbuka mulai usia ${item.minAge} th.</div>
         ` : `

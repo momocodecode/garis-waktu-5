@@ -216,6 +216,10 @@ export function takeLoanProduct(state, productId) {
   const normId = productId === 'pinjol' ? 'pinjol_legal' : productId;
   const prod = LOAN_PRODUCTS[normId];
   if (!prod) return { ok: false, msg: 'Produk pinjaman tidak ditemukan.' };
+  const inIndonesia = !state.char?.country || state.char.country === 'Indonesia';
+  if (!inIndonesia && (normId === 'pinjol_legal' || normId === 'pinjol_ilegal')) {
+    return { ok: false, msg: 'Pengajuan Pinjol lokal khusus untuk domisili di Indonesia.' };
+  }
 
   const year = currentYear(state);
   const era = getEraInfo(year);

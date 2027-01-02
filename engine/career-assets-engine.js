@@ -12,7 +12,7 @@ import {
   currentYear, getQuotaCount, bumpQuota, canParentsSupport,
   getParents, applyStatDelta, buildParentRefusal, isGoodPersonality,
   checkRepeatInteractionAnger, isBothAdults, isInPrison, reconcileSharedNpcs,
-  applyPrisonConsequences
+  applyPrisonConsequences, addLegalGrievance
 } from './rules.js?v=v45';
 import { processPayment } from './funding.js?v=v45';
 import { addIncome, spendMoney, spendLiquidMoney, getLiquidFunds, openBankAccount, depositToBank, ensureMarketState, getMarketPortfolioSummary, getGoldUnitPrice, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
@@ -1602,6 +1602,16 @@ export function firePlayer(state, reason) {
     state.char.bpjsStatus = 'mandiri_aktif';
   }
   applyStatDelta(state, { kebahagiaan: -18, stres: 14, repSekolah: -15 });
+  const reasonStr = String(reason || '');
+  if (!/ott|kpk|penjara|tahanan|kriminal|korupsi/i.test(reasonStr)) {
+    const year = currentYear(state);
+    addLegalGrievance(state, {
+      kind: 'phk_sepihak',
+      title: `PHK Sepihak (${old.company || 'Perusahaan'})`,
+      defendant: old.company || 'Perusahaan Lama',
+      maxPayout: Math.max(eraCost(25000000, year), Math.round((old.salary || 0) * 6))
+    });
+  }
   addLog(state, `Kabar pahit: Aku dipecat (PHK) dari ${old.company} karena ${reason}. Instansi ini kini masuk Daftar Hitam lamaranku.`, { tone: 'bad' });
   state.modalQueue.push({ type: 'fired_modal', oldJob: old, reason });
   return { ok: true, msg: 'Kamu dipecat (PHK)!' };
@@ -2104,6 +2114,12 @@ export function resolveBusinessAnnualEvent(state, bizId, eventId, choiceId) {
   }
 
   if (eventId === 'mitra_curang') {
+    addLegalGrievance(state, {
+      kind: 'sengketa_bisnis',
+      title: `Sengketa Mitra Curang (${biz.name})`,
+      defendant: `Mitra Pemasok ${biz.name}`,
+      maxPayout: Math.max(eraCost(25000000, year), Math.round((biz.monthlyNet || 0) * 4))
+    });
     if (choiceId === 'sue') {
       const fee = Math.max(eraCost(1800000, year), Math.round(biz.monthlyNet * 0.6));
       biz.cashBox -= fee;
@@ -2907,7 +2923,7 @@ export function sellCrypto(state, code, opts = {}) {
   };
 }
 
-export function processAnnualMarketTurn(state, closedYear, macroCondition = 'normal') {
+export function processAnnualMarketTurn(state, closedYear, macroCondition = 'normal', opts = {}) {
   const m = ensureMarketState(state);
   const rng = getRng(state);
   const year = currentYear(state);
@@ -3013,6 +3029,46 @@ export function processAnnualMarketTurn(state, closedYear, macroCondition = 'nor
     if (coin.history.length > 40) coin.history = coin.history.slice(-40);
   }
 
+  // 2a. Risiko peretasan bursa kripto (~6%/tahun bila aset kripto bernilai besar)
+  //     100% terlindungi bila Dompet Dingin Laptop OS (coldWalletActive) aktif!
+  let cryptoHack = { triggered: false, protected: false, lostValue: 0, pctCut: 0 };
+  const totalCryptoBeforeHack = Object.values(m.crypto || {}).reduce(
+    (sum, c) => sum + Math.max(0, Number(c?.ownedUnits || 0)) * Math.max(0, Number(c?.price || 0)),
+    0
+  );
+  const bigCryptoThreshold = eraCost(5_000_000, year);
+  const eligibleForHack = opts.forceCryptoHack === true
+    ? totalCryptoBeforeHack > 0
+    : (opts.forceCryptoHack !== false && totalCryptoBeforeHack >= bigCryptoThreshold);
+  if (eligibleForHack && (opts.forceCryptoHack === true || rng.chance(0.06))) {
+    const coldProtected = Boolean(state.laptop?.coldWalletActive || state.phone?.laptop?.coldWalletActive);
+    if (coldProtected) {
+      cryptoHack = { triggered: true, protected: true, lostValue: 0, pctCut: 0 };
+      addLog(
+        state,
+        'Bursa kripto sempat diretas, namun asetmu aman 100% berkat Dompet Dingin Laptop OS!',
+        { tone: 'good' }
+      );
+    } else {
+      const pctCut = 0.15 + rng.next() * 0.10; // 15% - 25%
+      let lostValue = 0;
+      for (const coin of Object.values(m.crypto || {})) {
+        const units = Math.max(0, Number(coin?.ownedUnits || 0));
+        if (units <= 0) continue;
+        const cutUnits = units * pctCut;
+        coin.ownedUnits = Math.max(0, Number((units - cutUnits).toFixed(8)));
+        lostValue += Math.round(cutUnits * Math.max(0, Number(coin.price || 0)));
+      }
+      cryptoHack = { triggered: true, protected: false, lostValue, pctCut };
+      applyStatDelta(state, { stres: 10, kebahagiaan: -8 });
+      addLog(
+        state,
+        `WASPADA! Bursa kripto mengalami peretasan dan memangkas ${Math.round(pctCut * 100)}% portofolio kriptomu (-${rp(lostValue)}). Aktifkan Dompet Dingin di Laptop OS agar kripto kebal peretasan!`,
+        { tone: 'bad' }
+      );
+    }
+  }
+
   // 2b. Update dynamic gold price (safe haven rises strongly during recession)
   const prevGoldPrice = getGoldUnitPrice(state, year);
   let goldPctDelta;
@@ -3070,6 +3126,7 @@ export function processAnnualMarketTurn(state, closedYear, macroCondition = 'nor
     macroCondition,
     totalDividends,
     cryptoSentiment: m.cryptoSentiment,
+    cryptoHack,
     topMoverCode: summary.topMover?.code || null,
     worstDropCode: summary.worstDrop?.code || null
   };
@@ -3077,6 +3134,7 @@ export function processAnnualMarketTurn(state, closedYear, macroCondition = 'nor
   return {
     totalDividends,
     cryptoSentiment: m.cryptoSentiment,
+    cryptoHack,
     marketNews: m.marketNews,
     stocksValue: summary.stocksValue,
     cryptoValue: summary.cryptoValue

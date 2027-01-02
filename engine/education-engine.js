@@ -1505,6 +1505,16 @@ export function getFamilyYearlyEduBudget(state) {
   return Math.max(0, Math.round(cap * SCHOOL_SELECTION_CONSTANTS.PARENT_EDU_BUDGET_RATIO));
 }
 
+export function getEducationLiquidFunds(state) {
+  const ageNow = Number(state?.char?.age || 0);
+  const acc = state?.finance?.bankAccount;
+  const bankBal = (ageNow >= 17 && acc?.opened && !acc.dormant && ['reguler', 'simpel'].includes(acc.type))
+    ? Math.max(0, Math.round(acc.balance || 0))
+    : 0;
+  const cashNow = Math.max(0, Math.round(state?.finance?.cash || 0));
+  return cashNow + bankBal;
+}
+
 function getEffectiveRaporAvg(state) {
   const edu = state.edu || {};
   if (edu.lastReportCard && typeof edu.lastReportCard.avg === 'number') return edu.lastReportCard.avg;
@@ -1545,7 +1555,13 @@ export function evaluateAltTrack(state, school, track, year) {
   const reasons = [];
 
   if (track.reqStrata && !track.reqStrata.includes(state.char.strata)) {
-    reasons.push('Khusus keluarga prasejahtera');
+    const isNeedBasedTrack = track.reqStrata.includes('miskin') || track.reqStrata.includes('menengah_bawah');
+    const zeroFamBudgetAndTight = isNeedBasedTrack
+      && getFamilyYearlyEduBudget(state) <= 0
+      && getEducationLiquidFunds(state) < eraCost(15_000_000, year);
+    if (!zeroFamBudgetAndTight) {
+      reasons.push('Khusus keluarga prasejahtera');
+    }
   }
   if (track.reqIntel && intel < track.reqIntel) {
     reasons.push(`Cerdas ${intel}, butuh ${track.reqIntel}`);
@@ -1605,10 +1621,7 @@ export function evaluateSchoolAdmission(state, level, school) {
   const totalMandatoryWithBoarding = (annualCost + mandatoryBoardingCost) * durationYears;
 
   const familyYearlyEdu = getFamilyYearlyEduBudget(state);
-  const bankBal = (age >= 17 && state.finance?.bankAccount?.opened && state.finance.bankAccount.type === 'reguler')
-    ? Math.max(0, Math.round(state.finance.bankAccount.balance || 0))
-    : 0;
-  const playerCash = Math.max(0, Math.round(state.finance?.cash || 0)) + bankBal;
+  const playerCash = getEducationLiquidFunds(state);
   const hasActiveScholarship = isScholarshipValidForSchool(
     state.edu?.beasiswa,
     level,
@@ -1664,7 +1677,40 @@ export function evaluateSchoolAdmission(state, level, school) {
   }
 
   // Evaluasi jalur lain (beasiswa / prestasi / luar zonasi)
-  const altTracks = (school.altTracks || []).map((t) => evaluateAltTrack(state, school, t, year));
+  const rawTracks = (school.altTracks || []).map((t) => (
+    level === 'KULIAH' && !school.isAbroad && t.id === 'kip_kuliah'
+      ? { ...t, coversBoarding: true }
+      : t
+  ));
+  if (level === 'KULIAH' && !school.isAbroad && school.jenis !== 'kedinasan') {
+    if (school.group === 'negeri' && !rawTracks.some((t) => t.id === 'kip_kuliah')) {
+      rawTracks.push({
+        id: 'kip_kuliah',
+        label: 'Daftar KIP-Kuliah (Gratis UKT & Asrama)',
+        kind: 'beasiswa',
+        fundingType: 'kip_kuliah',
+        freeTuition: true,
+        coversBoarding: true,
+        reqStrata: ['miskin', 'menengah_bawah'],
+        reqRapor: Math.max(70, (school.minRapor || 75) - 4),
+        desc: 'Bebas UKT & bantuan hunian/asrama bagi keluarga prasejahtera.'
+      });
+    }
+    const hasMeritFreeTrack = rawTracks.some((t) => t.freeTuition && !t.reqStrata);
+    if (!hasMeritFreeTrack) {
+      rawTracks.push({
+        id: 'beasiswa_unggulan',
+        label: 'Beasiswa Unggulan / Prestasi (Gratis UKT & Asrama)',
+        kind: 'beasiswa',
+        fundingType: 'beasiswa_lain',
+        freeTuition: true,
+        coversBoarding: true,
+        reqMedalOrRapor: 90,
+        desc: 'Bebas UKT & asrama bagi mahasiswa berprestasi (medali atau rapor ≥ 90).'
+      });
+    }
+  }
+  const altTracks = rawTracks.map((t) => evaluateAltTrack(state, school, t, year));
   const hasEligibleWaiveTrack = altTracks.some((t) => t.eligible && t.waiveAcademic);
   const hasEligibleZonasiTrack = altTracks.some((t) => t.eligible && t.waiveZonasi);
   const hasEligibleFreeTrack = altTracks.some((t) => t.eligible && t.freeTuition);
@@ -1816,29 +1862,48 @@ export function enrollInstitution(state, level, instId, majorId = null, trackId 
 
   // Pra-validasi biaya hunian opsional tahun pertama + IPI agar gagal bayar tidak memodifikasi kota/uang
   const ageNow = Number(state.char.age || 0);
-  const adultBankBal = (ageNow >= 17 && state.finance?.bankAccount?.opened && state.finance.bankAccount.type === 'reguler')
-    ? Math.max(0, Math.round(state.finance.bankAccount.balance || 0))
-    : 0;
-  const cashNow = Math.max(0, Math.round(state.finance?.cash || 0));
-  const totalLiquidNow = cashNow + adultBankBal;
+  const totalLiquidNow = getEducationLiquidFunds(state);
 
+  const familyRemainingAfterIpi = Math.max(0, familyRemainingForIpi - familyCoversIpi);
   let optionalHousingCharge = 0;
   let optionalHousingLabel = '';
+  let deferredHousingNote = null;
   if (shouldChargeFees && !isAbroadInst && inst.housingMode !== 'boarding_mandatory') {
     const reqHousingId = opts?.housingId || null;
     if (reqHousingId && reqHousingId !== 'rumah_ortu') {
       const targetCityId = resolveSchoolCityId(state, inst);
       const hCost = computeHousingCostYearly(inst, reqHousingId, targetCityId, { freeBoarding });
-      const parentsCover = ageNow < 18 && state.char.kkStatus !== 'dicoret' && canParentsSupport(state, hCost).ok;
+      const parentsCover = (ageNow < 18 && state.char.kkStatus !== 'dicoret' && canParentsSupport(state, hCost).ok)
+        || (familyRemainingAfterIpi >= hCost && hCost > 0);
       if (!parentsCover && hCost > 0) {
-        if (totalLiquidNow < year1MandiriAbroadNeed + ipiSelfNeed + hCost) {
-          return {
-            ok: false,
-            msg: `Dana tidak cukup untuk biaya masuk, IPI & hunian tahun ke-1 (butuh ${rp(year1MandiriAbroadNeed + ipiSelfNeed + hCost)}, saldo ${rp(totalLiquidNow)}).`
-          };
+        const selfHousingNeed = Math.max(0, hCost - familyRemainingAfterIpi);
+        const hLabel = reqHousingId === 'asrama'
+          ? 'Asrama'
+          : reqHousingId === 'numpang_saudara'
+            ? 'Numpang Saudara'
+            : reqHousingId.replace('kos_', 'Kos ').replace(/\b\w/g, (m) => m.toUpperCase());
+        const canDeferBasicHousing = Boolean(opts?.deferHousing)
+          && ['asrama', 'numpang_saudara', 'kos_hemat'].includes(reqHousingId);
+
+        if (totalLiquidNow < year1MandiriAbroadNeed + ipiSelfNeed + selfHousingNeed) {
+          if (canDeferBasicHousing && totalLiquidNow >= year1MandiriAbroadNeed + ipiSelfNeed) {
+            const leftoverAfterTuition = Math.max(0, totalLiquidNow - year1MandiriAbroadNeed - ipiSelfNeed);
+            const firstMonthDeposit = Math.min(leftoverAfterTuition, Math.round(selfHousingNeed / 12));
+            optionalHousingCharge = firstMonthDeposit;
+            optionalHousingLabel = `${hLabel} (DP Bulan ke-1)`;
+            deferredHousingNote = `Sisa biaya ${hLabel} dibayar bertahap sepanjang tahun berjalan.`;
+          } else {
+            return {
+              ok: false,
+              canDeferHousing: ['asrama', 'numpang_saudara', 'kos_hemat'].includes(reqHousingId)
+                && totalLiquidNow >= year1MandiriAbroadNeed + ipiSelfNeed,
+              msg: `Dana tidak cukup untuk biaya masuk, IPI & hunian tahun ke-1 (butuh ${rp(year1MandiriAbroadNeed + ipiSelfNeed + selfHousingNeed)}, saldo ${rp(totalLiquidNow)}).`
+            };
+          }
+        } else {
+          optionalHousingCharge = selfHousingNeed;
+          optionalHousingLabel = hLabel;
         }
-        optionalHousingCharge = hCost;
-        optionalHousingLabel = reqHousingId === 'asrama' ? 'Asrama' : reqHousingId === 'numpang_saudara' ? 'Numpang Saudara' : reqHousingId.replace('kos_', 'Kos ').replace(/\b\w/g, (m) => m.toUpperCase());
       }
     }
   }
@@ -1887,8 +1952,11 @@ export function enrollInstitution(state, level, instId, majorId = null, trackId 
     }
     const housingRes = applyStudentHousingOnEnroll(state, inst, opts?.housingId || null, { freeBoarding });
     if (optionalHousingCharge > 0 && housingRes && housingRes.type !== 'rumah_ortu' && !housingRes.freeViaScholarship) {
-      const spH = spendMoney(state, 'Pendidikan', `Biaya ${housingRes.shortLabel || optionalHousingLabel} tahun ke-1`, optionalHousingCharge, { mandatory: false });
+      const spH = spendMoney(state, 'Pendidikan', `Biaya ${optionalHousingLabel || housingRes.shortLabel} tahun ke-1`, optionalHousingCharge, { mandatory: false });
       if (!spH.ok) return spH;
+    }
+    if (deferredHousingNote) {
+      addLog(state, `${deferredHousingNote} (${inst.name})`, { tone: 'normal' });
     }
   } else {
     state.edu.housing = null;

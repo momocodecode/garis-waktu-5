@@ -28,7 +28,7 @@ import {
   currentYear, getQuotaCount, bumpQuota, applyStatDelta,
   getParents, getPartner, isInPrison, getNpcCallName, getNpcBarLabel
 } from './rules.js?v=v45';
-import { spendMoney, withdrawFromBank } from './finance-engine.js?v=v45';
+import { spendMoney, spendLiquidMoney, withdrawFromBank, getGoldUnitPrice } from './finance-engine.js?v=v45';
 import { addHabitSignal } from './causal-engine.js?v=v45';
 import { markNpcContact } from './systemic-logic.js?v=v45';
 import { createNpc } from './state.js?v=v45';
@@ -1083,11 +1083,22 @@ export function splitDivorceAssets(state, partnerName, opts = {}) {
   const inv = fin.investments || {};
   const invKeys = ['deposito', 'reksadana', 'saham', 'sbn'];
   const invTotal = invKeys.reduce((s, k) => s + Math.max(0, Math.round(inv[k] || 0)), 0);
-  const goldUnit = eraCost(1450000, year);
+
+  const marketCryptoCoins = fin.market?.crypto && typeof fin.market.crypto === 'object'
+    ? Object.values(fin.market.crypto).filter((c) => c && (Number(c.ownedUnits) || 0) > 0 && (Number(c.price) || 0) > 0)
+    : [];
+  const marketCryptoVal = marketCryptoCoins.reduce(
+    (s, c) => s + Math.round(Math.max(0, Number(c.ownedUnits || 0)) * Math.max(0, Number(c.price || 0))),
+    0
+  );
+  const invKriptoRaw = Math.max(0, Math.round(inv.kripto || 0));
+  const cryptoValNow = marketCryptoVal > 0 ? marketCryptoVal : invKriptoRaw;
+
+  const goldUnit = getGoldUnitPrice(state, year);
   const goldGramsNow = Math.max(0, Number(fin.goldGrams || 0));
   const goldValNow = Math.round(goldGramsNow * goldUnit);
 
-  const totalDivisible = cashNow + bankNow + invTotal + goldValNow;
+  const totalDivisible = cashNow + bankNow + invTotal + cryptoValNow + goldValNow;
   const split = Math.round(totalDivisible * ratio);
   if (split <= 0) return 0;
 
@@ -1100,23 +1111,89 @@ export function splitDivorceAssets(state, partnerName, opts = {}) {
     spendMoney(state, 'Lainnya', `Pembagian harta gana-gini cerai (${partnerName})`, liquidTarget, { mandatory: true });
   }
 
-  // 2. Bila masih ada sisa kewajiban gana-gini, cairkan sebagian investasi dan emas agar aset tidak bisa disembunyikan
+  // 2. Bila likuiditas tidak cukup, potong proporsional dari investasi, kripto, dan emas
   let rem = split - liquidTarget;
-  if (rem > 0 && inv) {
-    for (const k of invKeys) {
-      if (rem <= 0) break;
-      const cur = Math.max(0, Math.round(inv[k] || 0));
-      if (cur <= 0) continue;
-      const take = Math.min(cur, rem);
-      inv[k] = cur - take;
-      rem -= take;
+  const nonLiquidTotal = invTotal + cryptoValNow + goldValNow;
+
+  const deductCryptoAmount = (targetTake) => {
+    const need = Math.max(0, Math.round(targetTake));
+    if (need <= 0) return 0;
+    const activeCoins = fin.market?.crypto && typeof fin.market.crypto === 'object'
+      ? Object.values(fin.market.crypto).filter((c) => c && (Number(c.ownedUnits) || 0) > 0 && (Number(c.price) || 0) > 0)
+      : [];
+    const curMarketVal = activeCoins.reduce(
+      (s, c) => s + Math.round(Math.max(0, Number(c.ownedUnits || 0)) * Math.max(0, Number(c.price || 0))),
+      0
+    );
+    if (curMarketVal > 0) {
+      const coinCut = Math.min(1, need / curMarketVal);
+      for (const coin of activeCoins) {
+        const units = Math.max(0, Number(coin.ownedUnits || 0));
+        const takeUnits = Math.min(units, Math.round(units * coinCut * 1_000_000) / 1_000_000);
+        coin.ownedUnits = Math.max(0, Math.round((units - takeUnits) * 1_000_000) / 1_000_000);
+        if (coin.ownedUnits === 0) coin.avgBuyPrice = 0;
+      }
+      const nextMarketVal = Object.values(fin.market.crypto).reduce(
+        (s, c) => s + Math.round(Math.max(0, Number(c?.ownedUnits || 0)) * Math.max(0, Number(c?.price || 0))),
+        0
+      );
+      if (fin.investments) fin.investments.kripto = nextMarketVal;
+      return Math.min(need, Math.max(0, curMarketVal - nextMarketVal));
     }
-  }
-  if (rem > 0 && goldGramsNow > 0 && goldUnit > 0) {
-    const gramsNeeded = Math.min(goldGramsNow, Number((rem / goldUnit).toFixed(2)));
-    const takenVal = Math.min(rem, Math.round(gramsNeeded * goldUnit));
-    fin.goldGrams = Math.max(0, Number((goldGramsNow - gramsNeeded).toFixed(2)));
-    rem -= takenVal;
+    const curKripto = Math.max(0, Math.round(inv.kripto || 0));
+    const taken = Math.min(curKripto, need);
+    if (fin.investments) fin.investments.kripto = Math.max(0, curKripto - taken);
+    return taken;
+  };
+
+  if (rem > 0 && nonLiquidTotal > 0) {
+    const cutRatio = Math.min(1, rem / nonLiquidTotal);
+
+    if (fin.investments) {
+      for (const k of invKeys) {
+        if (rem <= 0) break;
+        const cur = Math.max(0, Math.round(inv[k] || 0));
+        if (cur <= 0) continue;
+        const take = Math.min(cur, rem, Math.round(cur * cutRatio));
+        inv[k] = cur - take;
+        rem -= take;
+      }
+    }
+
+    if (rem > 0 && cryptoValNow > 0) {
+      const cryptoTake = Math.min(cryptoValNow, rem, Math.round(cryptoValNow * cutRatio));
+      rem -= deductCryptoAmount(cryptoTake);
+    }
+
+    if (rem > 0 && goldGramsNow > 0 && goldUnit > 0) {
+      const goldTargetTake = Math.min(goldValNow, rem, Math.round(goldValNow * cutRatio));
+      const gramsNeeded = Math.min(goldGramsNow, Number((goldTargetTake / goldUnit).toFixed(2)));
+      const takenVal = Math.min(rem, Math.round(gramsNeeded * goldUnit));
+      fin.goldGrams = Math.max(0, Number((goldGramsNow - gramsNeeded).toFixed(2)));
+      rem -= takenVal;
+    }
+
+    // Sapu sisa pembulatan kecil bila masih ada kewajiban gono-gini tersisa
+    if (rem > 0 && fin.investments) {
+      for (const k of invKeys) {
+        if (rem <= 0) break;
+        const cur = Math.max(0, Math.round(inv[k] || 0));
+        if (cur <= 0) continue;
+        const take = Math.min(cur, rem);
+        inv[k] = cur - take;
+        rem -= take;
+      }
+    }
+    if (rem > 0) {
+      rem -= deductCryptoAmount(rem);
+    }
+    if (rem > 0 && (fin.goldGrams || 0) > 0 && goldUnit > 0) {
+      const curGrams = Math.max(0, Number(fin.goldGrams || 0));
+      const gramsNeeded = Math.min(curGrams, Number((rem / goldUnit).toFixed(2)));
+      const takenVal = Math.min(rem, Math.round(gramsNeeded * goldUnit));
+      fin.goldGrams = Math.max(0, Number((curGrams - gramsNeeded).toFixed(2)));
+      rem -= takenVal;
+    }
   }
 
   return split;
@@ -1784,15 +1861,15 @@ export function visitDistantContact(state, npcId) {
   }
 
   const cost = entry.cost;
-  const paid = spendMoney(state, 'Transportasi', `Tiket mudik mengunjungi ${entry.npc.name} (${entry.destLabel})`, cost);
-  if (!paid) {
-    const bankBal = state.finance?.bankAccount?.balance || 0;
-    if (bankBal >= cost) {
-      withdrawFromBank(state, cost, `Tarik dana tiket mudik (${entry.destLabel})`);
-      spendMoney(state, 'Transportasi', `Tiket mudik mengunjungi ${entry.npc.name} (${entry.destLabel})`, cost);
-    } else {
-      return { ok: false, msg: `Dana tunai/bank tidak cukup untuk tiket mudik (${rp(cost)}).` };
-    }
+  const paid = spendLiquidMoney(
+    state,
+    'Transportasi',
+    `Tiket mudik mengunjungi ${entry.npc.name} (${entry.destLabel})`,
+    cost,
+    { mandatory: false }
+  );
+  if (!paid?.ok) {
+    return { ok: false, msg: `Dana tunai/bank tidak cukup untuk tiket mudik (${rp(cost)}).` };
   }
 
   bumpQuota(state.quotas.act, `mudik_${npcId}`);

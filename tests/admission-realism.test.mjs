@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createNewGame } from '../engine/state.js?v=v45';
 import { currentYear } from '../engine/rules.js?v=v45';
-import { getSchoolsForLevel, queueEducationTurnModals } from '../engine/education-engine.js?v=v45';
+import { getSchoolsForLevel, queueEducationTurnModals, getEducationLiquidFunds } from '../engine/education-engine.js?v=v45';
 import {
   ensureAdmissionFields, getEffectiveTrackLabel, setSmaTrack,
   computeTkaScore, computeUtbkScore,
@@ -12,7 +12,7 @@ import {
   canTakeGapYear, startAdmissionGapYear,
   evaluateSmaChance, evaluateCollegeChance, computeCombinedChance,
   validateCollegeFormSlots, evaluateMultiSlotAdmission,
-  enrollFromAdmissionOffer, findLocalSafetyNetSma
+  enrollFromAdmissionOffer, resolveOfferScholarshipPreview, findLocalSafetyNetSma
 } from '../engine/admission-engine.js?v=v45';
 import { renderAdmissionFlowModal, renderPostGradRoadmapHtml, renderSmaTrackModal } from '../ui/admission-form-modal.js?v=v45';
 import { renderFuturePlansPanel } from '../ui/screens/plans-tab.js?v=v45';
@@ -439,3 +439,125 @@ test('Penjurusan SMA Kelas 11 otomatis diantrekan bagi non-SMK & UI Mode Modern 
   renderFuturePlansPanel(el, c, { planPhase: 'karier', toast() {}, save() {}, refresh() {}, navigateTo() {}, openModal() {} });
   assert.ok(el.innerHTML.includes('data-reg-plan="karier_cpns_bumn"'), 'CPNS/BUMN tetap memakai Daftar Seleksi');
 });
+
+test('SMA Boarding (MAN IC Serpong) meneruskan jalur Beasiswa Asrama saat lolos SPMB sehingga bebas biaya & anti soft-lock', () => {
+  const s = makeCandidate({
+    age: 15,
+    cityId: 'bandung',
+    religion: 'Islam',
+    rapor: 95,
+    intel: 100,
+    tka: 96,
+    cash: 7_214_800,
+    parentBudgetYearly: 0
+  });
+  s.char.strataId = 'menengah';
+  const manIc = findSma(s, 'nat_sma_man_ic_serpong');
+  assert.ok(manIc, 'MAN Insan Cendekia Serpong harus ada');
+
+  const ev = evaluateSmaChance(s, manIc);
+  assert.equal(ev.blockedReason, null, 'Siswa berprestasi rapor 95 harus lolos syarat beasiswa MAN IC');
+  assert.ok(ev.eligibleScholarshipTrack?.freeTuition && ev.eligibleScholarshipTrack?.coversBoarding, 'Harus mendeteksi beasiswa SPP & Asrama');
+
+  const out = evaluateMultiSlotAdmission(s, [ev], { level: 'SMA', sharedShiftOverride: -2.0 });
+  assert.equal(out.usedSafetyNet, false);
+  assert.equal(out.acceptedOffer.school.id, manIc.id);
+  assert.equal(out.acceptedOffer.freeTuition, true);
+  assert.equal(out.acceptedOffer.freeBoarding, true);
+  assert.ok(out.acceptedOffer.trackId);
+
+  const cashBefore = s.finance.cash;
+  const enr = enrollFromAdmissionOffer(s, out.acceptedOffer, { housingId: 'asrama' });
+  assert.equal(enr.ok, true, `Seharusnya berhasil daftar via beasiswa tanpa terblokir saldo: ${enr.msg}`);
+  assert.equal(s.finance.cash, cashBefore, 'Saldo siswa tidak boleh terpotong Rp 16.5 jt saat memakai beasiswa asrama');
+  assert.equal(s.edu.beasiswa?.aktif, true);
+  assert.equal(s.edu.beasiswa?.coversBoarding, true);
+  assert.equal(s.edu.housing?.freeViaScholarship, true);
+});
+
+test('Regresi UI Luar Kota (Rapor/Cerdas tinggi, saldo tipis, anggaran ortu Rp 0): Beasiswa Unggulan/KIP-K + Asrama/Numpang Gratis & Cicil Hunian', () => {
+  // 1. Skenario Jason Tan diterima di UI (Jakarta) asal Bandung: Cerdas 100, Rapor 95, Kas Rp 1.384.800, Anggaran ortu Rp 0
+  const s = makeCandidate({
+    age: 18,
+    cityId: 'bandung',
+    rapor: 95,
+    intel: 100,
+    utbk: 760,
+    cash: 1_384_800,
+    parentBudgetYearly: 0
+  });
+  s.char.strata = 'menengah';
+  s.char.reputation.keluarga = 70;
+  const ui = findUni(s, 'pt_ui');
+  assert.ok(ui);
+
+  const rawOffer = {
+    level: 'KULIAH',
+    school: ui,
+    majorId: 'teknik_sipil',
+    majorName: 'Teknik Sipil / Industri',
+    pathway: 'snbt',
+    ipiCost: 0
+  };
+  const preview = resolveOfferScholarshipPreview(s, rawOffer);
+  assert.equal(preview.freeTuition, true, 'Mahasiswa berprestasi tanpa anggaran keluarga harus mendapat beasiswa UKT otomatis');
+  assert.equal(preview.freeBoarding, true, 'Beasiswa PTN harus ikut menanggung Asrama / Numpang Saudara');
+
+  // UI langkah Pilih Tempat Tinggal harus sinkron (menampilkan Gratis Beasiswa, bukan Rp 15.2 jt)
+  const mockRoot = { innerHTML: '', querySelector() { return null; }, querySelectorAll() { return []; } };
+  const modal = { nextLevel: 'KULIAH', _pendingOffer: rawOffer };
+  renderAdmissionFlowModal(
+    mockRoot,
+    s,
+    { toast() {}, save() {} },
+    modal,
+    { isFromQueue: false, canClose: true, dismissEdu() {}, rerender() {} }
+  );
+  assert.ok(mockRoot.innerHTML.includes('Gratis (Beasiswa)'), 'Preview hunian harus menampilkan Gratis (Beasiswa)');
+
+  // Daftar memilih Numpang Saudara berhasil tanpa terblokir Rp 4.200.000
+  const cashBefore = s.finance.cash;
+  const enrUi = enrollFromAdmissionOffer(s, rawOffer, { housingId: 'numpang_saudara' });
+  assert.equal(enrUi.ok, true, `Daftar UI via Numpang Saudara seharusnya sukses: ${enrUi.msg}`);
+  assert.equal(s.finance.cash, cashBefore, 'Kas Rp 1.384.800 tidak terpotong karena ditanggung bantuan hidup beasiswa');
+  assert.equal(s.edu.housing?.type, 'numpang_saudara');
+  assert.equal(s.edu.housing?.freeViaScholarship, true);
+
+  // 2. Mahasiswa non-beasiswa (rapor biasa, strata kaya, kas Rp 1.384.800 + UKT gratis dari beasiswa parsial tanpa coversBoarding):
+  //    deferHousing=true membuka jalan bayar bulanan untuk Numpang Saudara, tapi tetap menolak Kos Eksklusif
+  const tight = makeCandidate({
+    age: 18,
+    cityId: 'bandung',
+    rapor: 74,
+    intel: 72,
+    utbk: 580,
+    cash: 1_384_800,
+    parentBudgetYearly: 0
+  });
+  tight.char.strata = 'kaya';
+  tight.char.reputation.keluarga = 70;
+  const partialOffer = {
+    level: 'KULIAH',
+    school: findUni(tight, 'pt_ui'),
+    majorId: 'teknik_sipil',
+    majorName: 'Teknik Sipil / Industri',
+    pathway: 'snbt',
+    freeTuition: true,
+    freeBoarding: false,
+    ipiCost: 0
+  };
+  const failLux = enrollFromAdmissionOffer(tight, partialOffer, { housingId: 'kos_eksklusif', deferHousing: true });
+  assert.equal(failLux.ok, false, 'Kos Eksklusif tidak boleh dicicil saat dana kurang');
+
+  const okDefer = enrollFromAdmissionOffer(tight, partialOffer, { housingId: 'numpang_saudara', deferHousing: true });
+  assert.equal(okDefer.ok, true, `Numpang Saudara dengan opsi bayar bulanan harus lolos: ${okDefer.msg}`);
+  assert.equal(tight.edu.statusAktif, 'aktif_kuliah');
+  assert.equal(tight.edu.housing?.type, 'numpang_saudara');
+
+  // 3. Tabungan Pelajar (simpel) di usia 18+ harus terhitung dalam dana likuid pendidikan
+  const sav = makeCandidate({ age: 18, cityId: 'bandung', cash: 1_384_800, parentBudgetYearly: 0 });
+  sav.finance.bankAccount = { opened: true, type: 'simpel', bankName: 'BRI', balance: 20_000_000, dormant: false };
+  assert.equal(getEducationLiquidFunds(sav), 21_384_800);
+});
+
+

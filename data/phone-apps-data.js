@@ -105,6 +105,26 @@ export const PHONE_APPS = [
     desc: 'Cari jodoh lewat kartu swipe visual lengkap dengan bio singkat.'
   },
   {
+    id: 'pasar_modal',
+    name: 'Pasar Modal',
+    ico: 'chart',
+    color: '#059669',
+    minAge: 18,
+    requiresSmartphone: true,
+    modalType: 'investments_modal',
+    desc: 'Shortcut cepat Saham IDX, Kripto, & Emas Antam.'
+  },
+  {
+    id: 'usaha',
+    name: 'Usaha',
+    ico: 'store',
+    color: '#B45309',
+    minAge: 18,
+    requiresSmartphone: true,
+    modalType: 'nav_career_business',
+    desc: 'Shortcut cepat ke tab Wirausaha, Holding Group, & IPO.'
+  },
+  {
     id: 'notes',
     name: 'Catatan',
     ico: 'calendar',
@@ -347,6 +367,7 @@ export const ONLINE_SHOP_CATALOG = [
     minYear: 2010,
     minAge: 10,
     effect: { kesehatan: 2, stres: -2 },
+    effectTag: '+2 Sehat · -2 Stres',
     desc: 'Kebutuhan bulanan praktis tanpa antre ke pasar.'
   },
   {
@@ -359,6 +380,7 @@ export const ONLINE_SHOP_CATALOG = [
     minYear: 2010,
     minAge: 10,
     effect: { kecerdasan: 3, stres: -1 },
+    effectTag: '+3 Cerdas · -1 Stres',
     desc: 'Menambah wawasan dan kesiapan belajar/kerja.'
   },
   {
@@ -371,6 +393,7 @@ export const ONLINE_SHOP_CATALOG = [
     minYear: 2010,
     minAge: 10,
     giftGroup: 'parents',
+    effectTag: '+9 Akrab Ortu · Berbakti',
     desc: 'Dikirim langsung ke rumah orang tua (+kedekatan & berbakti).'
   },
   {
@@ -382,7 +405,112 @@ export const ONLINE_SHOP_CATALOG = [
     serviceFee: 5000,
     minAge: 15,
     giftGroup: 'partner',
+    effectTag: '+12 Akrab Pasangan',
     desc: 'Kejutan manis untuk pasangan agar hubungan makin erat.'
+  },
+  {
+    id: 'shop_kemeja_batik',
+    name: 'Kemeja Batik Sutra & Blazer Formal',
+    category: 'pakaian',
+    possessionId: 'att_batik_formal',
+    possessionCategory: 'pakaian',
+    possessionIco: 'bag',
+    basePrice: 850000,
+    shippingFee: 22000,
+    serviceFee: 6000,
+    minYear: 2010,
+    minAge: 16,
+    prestige: 5,
+    effect: { pesona: 2 },
+    effectTag: '+5% Wawancara Formal · Kado Tradisional',
+    desc: 'Busana formal elegan untuk bonus wawancara kerja & bisa dihadiahkan ke NPC.'
+  },
+  {
+    id: 'shop_jam_elegan',
+    name: 'Jam Tangan Mekanik Swiss',
+    category: 'aksesoris',
+    possessionId: 'att_jam_swiss',
+    possessionCategory: 'perhiasan',
+    possessionIco: 'spark',
+    basePrice: 4800000,
+    shippingFee: 35000,
+    serviceFee: 18000,
+    minYear: 2012,
+    minAge: 18,
+    prestige: 8,
+    paylaterEligible: true,
+    effect: { pesona: 3 },
+    effectTag: '+5% Wibawa Karier · Kado Mewah',
+    desc: 'Jam mekanik bergengsi penunjang karier elit & hadiah berkelas.'
+  },
+  {
+    id: 'shop_buku_investasi',
+    name: 'Buku Pintar Investasi & Bisnis',
+    category: 'buku',
+    possessionId: 'bk_invest_bisnis',
+    possessionCategory: 'buku',
+    possessionIco: 'scroll',
+    basePrice: 210000,
+    shippingFee: 15000,
+    serviceFee: 4000,
+    minYear: 2010,
+    minAge: 15,
+    prestige: 2,
+    effect: { kecerdasan: 3, disiplin: 2 },
+    effectTag: '+3 Cerdas · +2 Disiplin · Kado Cerdas',
+    desc: 'Panduan finansial, saham, dan strategi usaha; disukai NPC kutu buku.'
+  },
+  {
+    id: 'shop_kopi_v60',
+    name: 'Set Alat Seduh Kopi V60 & Grinder',
+    category: 'hobi',
+    possessionId: 'hb_kopi_v60',
+    possessionCategory: 'hobi',
+    possessionIco: 'bag',
+    basePrice: 640000,
+    shippingFee: 20000,
+    serviceFee: 5000,
+    minYear: 2012,
+    minAge: 16,
+    prestige: 4,
+    effect: { stres: -6, kebahagiaan: 4 },
+    effectTag: '-6 Stres · +4 Bahagia · Kado Hobi',
+    desc: 'Perlengkapan seduh kopi manual untuk melepas penat atau hadiah teman.'
+  },
+  {
+    id: 'shop_kamera_hobi',
+    name: 'Kamera Mirrorless Hobi & Vlog',
+    category: 'hobi',
+    possessionId: 'hb_kamera_vlog',
+    possessionCategory: 'hobi',
+    possessionIco: 'spark',
+    basePrice: 7600000,
+    shippingFee: 38000,
+    serviceFee: 20000,
+    minYear: 2013,
+    minAge: 15,
+    prestige: 7,
+    paylaterEligible: true,
+    effect: { kreativitas: 4, kebahagiaan: 4 },
+    effectTag: '+4 Kreatif · Kado Seni/Hobi',
+    desc: 'Kamera ringkas tajam untuk hobi fotografi, konten kreator, atau kado istimewa.'
+  },
+  {
+    id: 'shop_kado_kerajinan',
+    name: 'Guci Keramik & Tenun Nusantara',
+    category: 'kado',
+    possessionId: 'kd_guci_tenun',
+    possessionCategory: 'antik',
+    possessionIco: 'gift',
+    basePrice: 950000,
+    shippingFee: 28000,
+    serviceFee: 8000,
+    minYear: 2010,
+    minAge: 14,
+    prestige: 6,
+    effect: { kebahagiaan: 2 },
+    effectTag: 'Kado Unik · Cocok Sifat Tradisional/Seni',
+    desc: 'Kerajinan tangan khas Nusantara yang tersimpan di barangku & siap dihadiahkan.'
   },
   {
     id: 'shop_hp_mid',
@@ -395,6 +523,7 @@ export const ONLINE_SHOP_CATALOG = [
     minYear: 2010,
     minAge: 10,
     paylaterEligible: true,
+    effectTag: 'Buka Semua App Smartphone',
     desc: 'Membuka seluruh aplikasi modern di Menu HP.'
   },
   {
@@ -408,6 +537,7 @@ export const ONLINE_SHOP_CATALOG = [
     minYear: 2013,
     minAge: 13,
     paylaterEligible: true,
+    effectTag: 'Bonus Kreator & Kamera Pro',
     desc: 'Performa puncak & kamera terbaik untuk kreator konten.'
   }
 ];
@@ -424,43 +554,107 @@ export const ELECTRONICS_COMPUTERS = [
 export const LAPTOP_FREELANCE_PROJECTS = [
   {
     id: 'lp_web_umkm',
+    tier: 'Pemula',
     title: 'Landing Page & Toko Online UMKM',
     skillFocus: 'kecerdasan',
     minAge: 12,
     minIntel: 35,
+    minRep: 0,
+    minLogic: 0,
     basePay: 1800000,
     stress: 5,
     desc: 'Buat website katalog dan integrasi tombol WhatsApp untuk toko lokal.'
   },
   {
     id: 'lp_data_script',
+    tier: 'Pemula',
     title: 'Otomasi Data & Script Python/Excel',
     skillFocus: 'kecerdasan',
     minAge: 14,
     minIntel: 52,
+    minRep: 0,
+    minLogic: 0,
     basePay: 3600000,
     stress: 7,
     desc: 'Rapikan laporan keuangan ribuan baris menjadi dashboard otomatis.'
   },
   {
     id: 'lp_ui_design',
+    tier: 'Menengah',
     title: 'Desain UI/UX Aplikasi Startup',
     skillFocus: 'kreativitas',
     minAge: 15,
     minIntel: 48,
+    minRep: 0,
+    minLogic: 0,
     basePay: 5200000,
     stress: 8,
     desc: 'Rancang antarmuka mobile app & prototipe interaktif untuk klien startup.'
   },
   {
     id: 'lp_fullstack_remote',
+    tier: 'Menengah',
     title: 'Proyek Full-Stack & Audit API Remote',
     skillFocus: 'kecerdasan',
     minAge: 17,
     minIntel: 68,
+    minRep: 0,
+    minLogic: 0,
     basePay: 9500000,
     stress: 10,
     desc: 'Kontrak proyek remote berbayaran tinggi berbasis logika & performa perangkat.'
+  },
+  {
+    id: 'lp_sec_audit',
+    tier: 'Senior',
+    title: 'Audit Keamanan Web & Pentest',
+    skillFocus: 'kecerdasan',
+    minAge: 18,
+    minIntel: 72,
+    minRep: 20,
+    minLogic: 55,
+    basePay: 14500000,
+    stress: 11,
+    desc: 'Uji penetrasi & perkuat keamanan sistem aplikasi bisnis klien korporasi.'
+  },
+  {
+    id: 'lp_fintech_mobile',
+    tier: 'Senior',
+    title: 'Aplikasi Fintech & Integrasi QRIS',
+    skillFocus: 'kreativitas',
+    minAge: 18,
+    minIntel: 74,
+    minRep: 35,
+    minSkill: 55,
+    basePay: 18500000,
+    stress: 12,
+    desc: 'Bangun aplikasi dompet digital & pembayaran QRIS siap produksi untuk startup.'
+  },
+  {
+    id: 'lp_ai_pipeline',
+    tier: 'Principal',
+    title: 'Model AI & Data Pipeline Skala Besar',
+    skillFocus: 'kecerdasan',
+    minAge: 19,
+    minIntel: 82,
+    minRep: 50,
+    minLogic: 65,
+    basePay: 26000000,
+    stress: 14,
+    desc: 'Rancang mesin rekomendasi & analitik otomatis berskala jutaan transaksi.'
+  },
+  {
+    id: 'lp_enterprise_arch',
+    tier: 'Principal',
+    title: 'Arsitektur Sistem Enterprise & Cloud',
+    skillFocus: 'kecerdasan',
+    minAge: 21,
+    minIntel: 86,
+    minRep: 65,
+    minLogic: 72,
+    basePay: 36000000,
+    stress: 16,
+    desc: 'Kontrak arsitektur cloud berstandar global dengan bayaran konsultan elit.'
   }
 ];
 

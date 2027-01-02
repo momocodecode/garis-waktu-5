@@ -20,7 +20,7 @@ import {
 } from './student-housing-engine.js?v=v45';
 import {
   getSchoolsForLevel, evaluateSchoolAdmission, enrollInstitution,
-  startGapYear, getFamilyYearlyEduBudget, ensureEduState
+  startGapYear, getFamilyYearlyEduBudget, getEducationLiquidFunds, ensureEduState
 } from './education-engine.js?v=v45';
 
 function normalCdf(z) {
@@ -318,14 +318,16 @@ export function evaluateSmaChance(state, school) {
     ? `Khusus ${reqs.genderReq === 'L' ? 'Putra' : 'Putri'}` : null;
   const consent = evaluateOutOfCityParentConsent(state, school);
   const consentFail = consent.required && !consent.approved ? consent.reason : null;
-  const costFail = (evalInfo.shortfallYear1 > 0 && !evalInfo.altTracks.some((t) => t.eligible && t.freeTuition))
+  const eligibleScholarshipTrack = pickEligibleScholarshipTrack(evalInfo, school);
+  const costFail = (evalInfo.shortfallYear1 > 0 && !eligibleScholarshipTrack)
     ? `Dana kurang ${rp(evalInfo.shortfallYear1)}/th` : null;
 
   const blockedReason = ageFail || relFail || genFail || consentFail || costFail || null;
   const effScore = Math.round(tkaBase * 0.65 + rapor * 0.35 + medalBonus);
   const factors = [`TKA ${tkaBase} / Rapor ${rapor}`];
   if (medals > 0) factors.push(`Bonus Medali +${medalBonus}`);
-  if (reqs.zonasiLocalOnly && isLocal) factors.push('Zonasi Dalam Kota');
+  if (eligibleScholarshipTrack) factors.push(`Beasiswa: ${eligibleScholarshipTrack.label}`);
+  else if (reqs.zonasiLocalOnly && isLocal) factors.push('Zonasi Dalam Kota');
   else if (reqs.zonasiLocalOnly && !isLocal) factors.push('Luar Zonasi (Jalur Prestasi)');
   else if (school.housingMode === 'boarding_mandatory') factors.push('Seleksi Asrama Nasional');
 
@@ -366,10 +368,53 @@ export function evaluateSmaChance(state, school) {
     maxCap: rule.maxCap,
     factors: factors.slice(0, 3),
     evalInfo,
+    eligibleScholarshipTrack,
     isLocal,
     correlationGroup: corrGroup,
     blockedReason: null
   };
+}
+
+function pickEligibleScholarshipTrack(evalInfo, school) {
+  const tracks = Array.isArray(evalInfo?.altTracks) ? evalInfo.altTracks : [];
+  const freeTracks = tracks.filter((t) => t && t.eligible && t.freeTuition);
+  if (!freeTracks.length) return null;
+  return freeTracks.find((t) => t.coversBoarding) || freeTracks[0];
+}
+
+export function resolveOfferScholarshipPreview(state, offer) {
+  if (!offer || !offer.school) {
+    return { trackId: null, freeTuition: false, freeBoarding: false, scholarshipLabel: null, evalNow: null };
+  }
+  const level = offer.level || 'KULIAH';
+  const evalNow = evaluateSchoolAdmission(state, level, offer.school);
+  let trackId = offer.trackId || null;
+  let freeTuition = Boolean(offer.freeTuition || evalNow.hasActiveScholarship);
+  let freeBoarding = Boolean(offer.freeBoarding || evalNow.hasBoardingScholarship);
+  let scholarshipLabel = offer.scholarshipLabel
+    || (evalNow.hasActiveScholarship ? (state.edu?.beasiswa?.nama || 'Beasiswa Aktif') : null);
+
+  const isPaidMandiriIpi = offer.pathway === 'mandiri' || Number(offer.ipiCost) > 0;
+  if (!isPaidMandiriIpi) {
+    if (!freeTuition && !trackId && (evalNow.shortfallYear1 > 0 || evalNow.selfPerYearNeed > 0)) {
+      const autoSchol = pickEligibleScholarshipTrack(evalNow, offer.school);
+      if (autoSchol) {
+        trackId = autoSchol.id;
+        freeTuition = Boolean(autoSchol.freeTuition);
+        freeBoarding = Boolean(autoSchol.coversBoarding);
+        scholarshipLabel = autoSchol.label;
+      }
+    } else if (freeTuition && !freeBoarding && !trackId) {
+      const boardingSchol = pickEligibleScholarshipTrack(evalNow, offer.school);
+      if (boardingSchol?.coversBoarding) {
+        trackId = boardingSchol.id;
+        freeBoarding = true;
+        scholarshipLabel = boardingSchol.label;
+      }
+    }
+  }
+
+  return { trackId, freeTuition, freeBoarding, scholarshipLabel, evalNow };
 }
 
 export function evaluateCollegeChance(state, school, majorId, pathway = 'snbt', opts = {}) {
@@ -794,7 +839,19 @@ export function evaluateMultiSlotAdmission(state, slots = [], { level = 'KULIAH'
       const passed = roll <= ev.prob;
       outcomes.push({ ...ev, roll, passed });
       if (passed) {
-        acceptedOffer = { level: 'SMA', school: ev.school, majorId: null, pathway: 'spmb', label: `Pilihan ${i + 1}`, ipiCost: 0 };
+        const scholTrack = ev.eligibleScholarshipTrack || pickEligibleScholarshipTrack(ev.evalInfo, ev.school);
+        acceptedOffer = {
+          level: 'SMA',
+          school: ev.school,
+          majorId: null,
+          pathway: 'spmb',
+          label: `Pilihan ${i + 1}`,
+          ipiCost: 0,
+          trackId: scholTrack?.id || null,
+          freeTuition: Boolean(scholTrack?.freeTuition),
+          freeBoarding: Boolean(scholTrack?.coversBoarding),
+          scholarshipLabel: scholTrack?.label || null
+        };
       }
     }
 
@@ -843,15 +900,23 @@ export function evaluateMultiSlotAdmission(state, slots = [], { level = 'KULIAH'
     outcomes.push({ ...ev, roll, passed });
     if (passed) {
       if (ev.correlationGroup === 'snbt_utbk') snbtWon = true;
+      const colEval = evaluateSchoolAdmission(state, 'KULIAH', ev.school);
+      let scholTrack = null;
+      if (!ev.freeTuition && ev.pathway !== 'mandiri' && !(ev.ipiCost > 0)) {
+        if (colEval.shortfallYear1 > 0 || colEval.selfPerYearNeed > 0 || colEval.hasActiveScholarship) {
+          scholTrack = pickEligibleScholarshipTrack(colEval, ev.school);
+        }
+      }
       acceptedOffers.push({
         level: 'KULIAH',
         school: ev.school,
         majorId: ev.majorId,
         majorName: ev.majorName,
         pathway: ev.pathway,
-        trackId: ev.trackId || null,
-        freeTuition: Boolean(ev.freeTuition),
-        freeBoarding: Boolean(ev.freeBoarding),
+        trackId: ev.trackId || scholTrack?.id || null,
+        freeTuition: Boolean(ev.freeTuition || colEval.hasActiveScholarship || scholTrack?.freeTuition),
+        freeBoarding: Boolean(ev.freeBoarding || colEval.hasBoardingScholarship || scholTrack?.coversBoarding),
+        scholarshipLabel: ev.scholarshipLabel || scholTrack?.label || (colEval.hasActiveScholarship ? state.edu?.beasiswa?.nama : null) || null,
         ipiCost: ev.ipiCost || 0,
         label: `${ev.pathway.replace(/_/g, ' ').toUpperCase()} — ${ev.school.name}`
       });
@@ -875,6 +940,10 @@ export function runSnbpSelection(state, school, majorId) {
   const passed = rng.next() <= chance.prob;
   if (passed) {
     state.edu.snbpAccepted = { schoolId: school.id, majorId: chance.majorId, majorName: chance.majorName, schoolName: school.name };
+    const snbpEval = evaluateSchoolAdmission(state, 'KULIAH', school);
+    const snbpSchol = (snbpEval.shortfallYear1 > 0 || snbpEval.selfPerYearNeed > 0 || snbpEval.hasActiveScholarship)
+      ? pickEligibleScholarshipTrack(snbpEval, school)
+      : null;
     addLog(state, `Kabar gembira! Di usia ${age} tahun aku LOLOS jalur SNBP di ${school.name} (${chance.majorName}).`, { tone: 'good' });
     return {
       ok: true,
@@ -886,6 +955,10 @@ export function runSnbpSelection(state, school, majorId) {
         majorId: chance.majorId,
         majorName: chance.majorName,
         pathway: 'snbp',
+        trackId: snbpSchol?.id || null,
+        freeTuition: Boolean(snbpEval.hasActiveScholarship || snbpSchol?.freeTuition),
+        freeBoarding: Boolean(snbpEval.hasBoardingScholarship || snbpSchol?.coversBoarding),
+        scholarshipLabel: snbpSchol?.label || (snbpEval.hasActiveScholarship ? state.edu?.beasiswa?.nama : null) || null,
         ipiCost: 0,
         label: `SNBP — ${school.name}`
       }
@@ -944,24 +1017,29 @@ export function runKedinasanSelection(state, school, majorId) {
 }
 
 // Lock-in #5: Seluruh penerimaan dari formulir baru WAJIB melewati pintu terpusat enrollInstitution
-export function enrollFromAdmissionOffer(state, offer, { housingId = null } = {}) {
+export function enrollFromAdmissionOffer(state, offer, { housingId = null, deferHousing = false } = {}) {
   if (!offer || !offer.school) return { ok: false, msg: 'Tawaran seleksi tidak valid.' };
   const isAbroad = Boolean(offer.school.isAbroad);
-  const freeTuition = Boolean(offer.freeTuition);
-  const freeBoarding = Boolean(offer.freeBoarding);
+  const level = offer.level || 'KULIAH';
+  const resolved = resolveOfferScholarshipPreview(state, offer);
+  const trackId = resolved.trackId;
+  const freeTuition = resolved.freeTuition;
+  const freeBoarding = resolved.freeBoarding;
+
   const res = enrollInstitution(
     state,
-    offer.level || 'KULIAH',
+    level,
     offer.school.id,
     offer.majorId || null,
-    offer.trackId || null,
+    trackId,
     {
       bypassSelection: true,
-      chargeFees: !freeTuition || Boolean(offer.ipiCost > 0),
+      chargeFees: true,
       ipiCost: Math.max(0, Math.round(Number(offer.ipiCost) || 0)),
       freeTuition,
       freeBoarding,
       housingId: housingId || null,
+      deferHousing: Boolean(deferHousing),
       degreeLevel: offer.school.jenis === 'kedinasan' ? 'Kedinasan' : 'S1',
       durationYears: 4
     }

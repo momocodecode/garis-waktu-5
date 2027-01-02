@@ -7,7 +7,7 @@ import { isDomesticPtn, isDomesticPts } from '../data/admission-rules-data.js?v=
 import { currentYear } from '../engine/rules.js?v=v45';
 import { addLog } from '../engine/journal.js?v=v45';
 import {
-  getSchoolsForLevel, clearEkskulOnLeave, getFamilyYearlyEduBudget
+  getSchoolsForLevel, clearEkskulOnLeave, getFamilyYearlyEduBudget, getEducationLiquidFunds
 } from '../engine/education-engine.js?v=v45';
 import {
   getHousingOptionsForSchool, getDefaultHousingForSchool, isSchoolAtOriginCity
@@ -20,7 +20,7 @@ import {
   canTakeGapYear, startAdmissionGapYear,
   evaluateSmaChance, evaluateCollegeChance, computeCombinedChance,
   validateCollegeFormSlots, evaluateMultiSlotAdmission,
-  enrollFromAdmissionOffer, getEstimatedHousingCostForOffer
+  enrollFromAdmissionOffer, resolveOfferScholarshipPreview, getEstimatedHousingCostForOffer, findLocalSafetyNetSma
 } from '../engine/admission-engine.js?v=v45';
 import { getRng } from '../engine/rng.js?v=v45';
 import { FUTURE_PLANS_CATALOG } from '../data/future-plans-data.js?v=v45';
@@ -199,17 +199,38 @@ function renderQuizStep(root, state, ctx, modal, kind, { canClose, dismissEdu, r
 // ===== HELPER: LANGKAH PILIH TEMPAT TINGGAL (menggunakan student-housing-engine) =====
 function renderOfferHousingStep(root, state, ctx, modal, offer, { canClose, dismissEdu, rerender }) {
   const sch = offer.school;
-  const freeBoarding = Boolean(offer.freeBoarding);
+  const schol = resolveOfferScholarshipPreview(state, offer);
+  const freeTuition = Boolean(schol.freeTuition);
+  const freeBoarding = Boolean(schol.freeBoarding);
   const options = getHousingOptionsForSchool(state, sch, { freeBoarding });
+  const preferredFreeOpt = freeBoarding
+    ? options.find((o) => !o.locked && o.costYearly === 0)
+    : null;
   const selectedHousing = (modal._housingId && options.some((o) => o.id === modal._housingId && !o.locked))
     ? modal._housingId
-    : (options.find((o) => !o.locked)?.id || getDefaultHousingForSchool(state, sch));
+    : (preferredFreeOpt?.id || options.find((o) => !o.locked)?.id || getDefaultHousingForSchool(state, sch));
   modal._housingId = selectedHousing;
   const chosenOpt = options.find((o) => o.id === selectedHousing) || options[0];
   const famBudget = getFamilyYearlyEduBudget(state);
-  const effTuition = offer.freeTuition ? 0 : Math.max(0, Number(sch.biaya) || 0);
+  const liquidNow = getEducationLiquidFunds(state);
+  const rawAnnualTuition = schol.evalNow ? schol.evalNow.annualCost : Math.max(0, Number(sch.biaya) || 0);
+  const effTuition = freeTuition ? 0 : rawAnnualTuition;
   const ipiCost = Math.max(0, Number(offer.ipiCost) || 0);
-  const totalFirstYear = effTuition + ipiCost + (chosenOpt?.costYearly || 0);
+  const housingCost = chosenOpt?.costYearly || 0;
+
+  const famCoversTuition = Math.min(effTuition, famBudget);
+  const tuitionSelfNeed = Math.max(0, effTuition - famCoversTuition);
+  const famAfterTuition = Math.max(0, famBudget - famCoversTuition);
+  const famCoversIpi = Math.min(ipiCost, famAfterTuition);
+  const ipiSelfNeed = Math.max(0, ipiCost - famCoversIpi);
+  const famAfterIpi = Math.max(0, famAfterTuition - famCoversIpi);
+  const housingSelfNeed = Math.max(0, housingCost - famAfterIpi);
+  const totalUpfrontSelf = tuitionSelfNeed + ipiSelfNeed + housingSelfNeed;
+  const canDeferBasic = ['asrama', 'numpang_saudara', 'kos_hemat'].includes(selectedHousing)
+    && housingSelfNeed > 0
+    && totalUpfrontSelf > liquidNow
+    && liquidNow >= (tuitionSelfNeed + ipiSelfNeed);
+  const hasFreeAltHousing = options.some((o) => !o.locked && o.costYearly === 0 && o.id !== selectedHousing);
 
   root.innerHTML = `
     <div class="modal-backdrop">
@@ -224,6 +245,11 @@ function renderOfferHousingStep(root, state, ctx, modal, offer, { canClose, dism
           <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">
             Diterima di <strong style="color:var(--text);">${sch.name}</strong>${offer.majorName ? ` (${offer.majorName})` : ''} · ${sch.cityLabel || 'Lokal'}
           </div>
+          ${freeTuition ? `
+            <div class="panel-card" style="margin-bottom:8px;border-color:var(--mint);font-size:12px;color:var(--mint);font-weight:700;">
+              🎓 ${schol.scholarshipLabel || 'Beasiswa Aktif'} — bebas biaya UKT/SPP${freeBoarding ? ' serta gratis Asrama & Numpang Saudara!' : '!'}
+            </div>
+          ` : ''}
           <div class="choice-stack">
             ${options.map((opt) => {
               const isSel = opt.id === selectedHousing;
@@ -242,47 +268,80 @@ function renderOfferHousingStep(root, state, ctx, modal, offer, { canClose, dism
             }).join('')}
           </div>
           <div class="panel-card" style="margin-top:10px;font-size:12px;">
-            <div class="fin-row"><span>SPP / UKT tahunan</span><strong>${effTuition > 0 ? rp(effTuition) : 'Gratis'}</strong></div>
+            <div class="fin-row"><span>SPP / UKT tahunan</span><strong>${effTuition > 0 ? rp(effTuition) : (freeTuition ? 'Gratis (Beasiswa)' : 'Gratis')}</strong></div>
             ${ipiCost > 0 ? `<div class="fin-row"><span>Uang Pangkal (IPI) Mandiri</span><strong>${rp(ipiCost)}</strong></div>` : ''}
-            <div class="fin-row"><span>Hunian (${chosenOpt?.shortLabel || '-'})</span><strong>${chosenOpt?.costYearly > 0 ? rp(chosenOpt.costYearly) : 'Rp 0'}</strong></div>
+            <div class="fin-row"><span>Hunian (${chosenOpt?.shortLabel || '-'})</span><strong>${housingCost > 0 ? rp(housingCost) : (chosenOpt?.freeViaScholarship ? 'Gratis (Beasiswa)' : 'Rp 0')}</strong></div>
             <div class="fin-row"><span>Anggaran keluarga</span><strong>${rp(famBudget)}/th</strong></div>
+            <div class="fin-row"><span>Dana likuid (Kas + Bank)</span><strong style="font-variant-numeric:tabular-nums;">${rp(liquidNow)}</strong></div>
             <div class="fin-row" style="border-top:1px solid var(--border, #e2e8f0);padding-top:6px;margin-top:6px;">
-              <span><strong>Total Tahun ke-1</strong></span>
-              <strong style="font-variant-numeric:tabular-nums;">${totalFirstYear > 0 ? rp(totalFirstYear) : 'Gratis'}</strong>
+              <span><strong>Bayar Sendiri Tahun ke-1</strong></span>
+              <strong style="font-variant-numeric:tabular-nums;color:${totalUpfrontSelf > liquidNow ? 'var(--amber)' : 'var(--mint)'};">${totalUpfrontSelf > 0 ? rp(totalUpfrontSelf) : 'Gratis (Rp 0)'}</strong>
             </div>
           </div>
+          ${hasFreeAltHousing && totalUpfrontSelf > liquidNow ? `
+            <div class="panel-card" style="margin-top:8px;border-color:var(--mint);font-size:11.5px;color:var(--text-muted);">
+              Tip: Kamu punya pilihan hunian <strong>Gratis (Rp 0)</strong> di atas agar langsung bisa mendaftar tanpa mengeluarkan dana awal.
+            </div>
+          ` : ''}
+          ${modal._housingError ? `
+            <div class="panel-card" style="margin-top:8px;border-color:var(--danger);font-size:11.5px;color:var(--danger);">
+              ${modal._housingError}
+            </div>
+          ` : ''}
         </div>
-        <div style="padding-top:8px;">
-          <button class="btn-primary" id="adm-h-go" style="width:100%;min-height:48px;">Konfirmasi &amp; Daftar (${totalFirstYear > 0 ? rp(totalFirstYear) : 'Gratis'})</button>
+        <div class="choice-stack" style="padding-top:8px;gap:6px;">
+          ${canDeferBasic ? `
+            <button class="btn-primary" id="adm-h-defer" style="width:100%;min-height:48px;">
+              Daftar &amp; Bayar Hunian Bulanan (Tagihan Tahun Berjalan)
+            </button>
+            <button class="btn-sec" id="adm-h-go" style="width:100%;min-height:42px;font-size:12px;">
+              Bayar Lunas 1 Tahun (${rp(totalUpfrontSelf)})
+            </button>
+          ` : `
+            <button class="btn-primary" id="adm-h-go" style="width:100%;min-height:48px;">
+              Konfirmasi &amp; Daftar (${totalUpfrontSelf > 0 ? rp(totalUpfrontSelf) : 'Gratis'})
+            </button>
+          `}
         </div>
       </div>
     </div>`;
 
   root.querySelector('#adm-h-back')?.addEventListener('click', () => {
     modal._pendingOffer = null;
+    modal._housingError = null;
     rerender();
   });
   root.querySelectorAll('[data-adm-h]').forEach((b) => b.addEventListener('click', () => {
     modal._housingId = b.dataset.admH;
+    modal._housingError = null;
     rerender();
   }));
-  root.querySelector('#adm-h-go')?.addEventListener('click', () => {
-    const res = enrollFromAdmissionOffer(state, offer, { housingId: selectedHousing });
+  const submitHousing = (deferHousing = false) => {
+    const res = enrollFromAdmissionOffer(state, offer, { housingId: selectedHousing, deferHousing });
     ctx.toast(res.msg);
     if (res.ok) {
+      modal._housingError = null;
       ctx.save();
       dismissEdu();
+    } else {
+      modal._housingError = res.msg || 'Pendaftaran gagal.';
+      rerender();
     }
-  });
+  };
+  root.querySelector('#adm-h-go')?.addEventListener('click', () => submitHousing(false));
+  root.querySelector('#adm-h-defer')?.addEventListener('click', () => submitHousing(true));
 }
 
 function finalizeOfferOrHousing(state, ctx, modal, offer, { dismissEdu, rerender }) {
   const sch = offer.school;
+  const schol = resolveOfferScholarshipPreview(state, offer);
   if (!sch.isAbroad && sch.housingMode !== 'boarding_mandatory') {
-    const opts = getHousingOptionsForSchool(state, sch, { freeBoarding: Boolean(offer.freeBoarding) });
+    const opts = getHousingOptionsForSchool(state, sch, { freeBoarding: Boolean(schol.freeBoarding) });
     if (opts.length > 1) {
       modal._pendingOffer = offer;
-      modal._housingId = getDefaultHousingForSchool(state, sch);
+      modal._housingError = null;
+      const freeOpt = schol.freeBoarding ? opts.find((o) => !o.locked && o.costYearly === 0) : null;
+      modal._housingId = freeOpt?.id || getDefaultHousingForSchool(state, sch);
       rerender();
       return;
     }
@@ -291,8 +350,12 @@ function finalizeOfferOrHousing(state, ctx, modal, offer, { dismissEdu, rerender
   const res = enrollFromAdmissionOffer(state, offer, { housingId: hId });
   ctx.toast(res.msg);
   if (res.ok) {
+    modal._enrollError = null;
     ctx.save();
     dismissEdu();
+  } else {
+    modal._enrollError = res.msg || 'Pendaftaran gagal.';
+    rerender();
   }
 }
 
@@ -348,6 +411,13 @@ export function renderAdmissionFlowModal(root, state, ctx, modal, { isFromQueue,
 
     if (modal._step === 'sma_result' && modal._smaOutcome) {
       const { outcomes, acceptedOffer, usedSafetyNet } = modal._smaOutcome;
+      const scholLbl = acceptedOffer.scholarshipLabel || (acceptedOffer.freeTuition ? 'Beasiswa Penuh' : null);
+      const goLabel = acceptedOffer.freeTuition && acceptedOffer.freeBoarding
+        ? 'Lanjut Daftar (Beasiswa Penuh · Gratis)'
+        : acceptedOffer.freeTuition
+          ? 'Lanjut Daftar (Beasiswa · Gratis SPP)'
+          : `Lanjut Daftar${acceptedOffer.school.housingMode === 'boarding_mandatory' ? ' (Asrama Wajib)' : ''}`;
+      const safetyFallback = !usedSafetyNet ? findLocalSafetyNetSma(state) : null;
       root.innerHTML = `
         <div class="modal-backdrop">
           <div class="modal-box modal-box-wide">
@@ -376,14 +446,38 @@ export function renderAdmissionFlowModal(root, state, ctx, modal, { isFromQueue,
               ` : `
                 <div class="panel-card" style="margin-top:10px;border-color:var(--mint);font-size:12.5px;">
                   Selamat! Kamu diterima di <strong>${acceptedOffer.school.name}</strong> (${acceptedOffer.label}).
+                  ${scholLbl ? `<div style="margin-top:6px;font-size:11.5px;color:var(--mint);font-weight:700;">🎓 Jalur ${scholLbl} aktif — bebas biaya ${acceptedOffer.freeBoarding ? 'SPP & Asrama' : 'SPP'}!</div>` : ''}
                 </div>
               `}
+              ${modal._enrollError ? `
+                <div class="panel-card" style="margin-top:8px;border-color:var(--danger);font-size:11.5px;color:var(--danger);">
+                  ${modal._enrollError}
+                </div>
+              ` : ''}
             </div>
-            <button class="btn-primary" id="sma-res-go" style="width:100%;min-height:48px;margin-top:8px;">Lanjut Daftar${acceptedOffer.school.housingMode === 'boarding_mandatory' ? ' (Asrama Wajib)' : ''}</button>
+            <button class="btn-primary" id="sma-res-go" style="width:100%;min-height:48px;margin-top:8px;">${goLabel}</button>
+            ${safetyFallback && safetyFallback.id !== acceptedOffer.school.id ? `
+              <button class="btn-sec" id="sma-res-fallback" style="width:100%;min-height:42px;margin-top:6px;font-size:12px;">
+                Tolak &amp; Masuk ${safetyFallback.name} (Zonasi Gratis)
+              </button>
+            ` : ''}
           </div>
         </div>`;
       root.querySelector('#sma-res-go')?.addEventListener('click', () => {
         finalizeOfferOrHousing(state, ctx, modal, acceptedOffer, { dismissEdu, rerender });
+      });
+      root.querySelector('#sma-res-fallback')?.addEventListener('click', () => {
+        if (!safetyFallback) return;
+        const fallbackOffer = {
+          level: 'SMA',
+          school: safetyFallback,
+          majorId: null,
+          pathway: 'zonasi_aman',
+          label: 'Zonasi Negeri Gratis',
+          ipiCost: 0,
+          freeTuition: safetyFallback.biaya === 0
+        };
+        finalizeOfferOrHousing(state, ctx, modal, fallbackOffer, { dismissEdu, rerender });
       });
       return;
     }
@@ -417,11 +511,15 @@ export function renderAdmissionFlowModal(root, state, ctx, modal, { isFromQueue,
                 ${filtered.map((s) => {
                   const ev = evaluateSmaChance(state, s);
                   const brd = s.housingMode === 'boarding_mandatory' ? ` · Asrama ${rp(s.boardingCostYearly || 0)}/th` : '';
+                  const schBadge = ev.eligibleScholarshipTrack
+                    ? `<div style="font-size:10.5px;color:var(--mint);font-weight:700;">🎓 ${ev.eligibleScholarshipTrack.label} (Gratis${ev.eligibleScholarshipTrack.coversBoarding ? ' SPP & Asrama' : ' SPP'})</div>`
+                    : '';
                   return `
                     <button class="sch-card ${ev.blockedReason ? 'locked' : ''}" data-pick-sma="${s.id}" ${ev.blockedReason ? 'disabled' : ''} style="min-height:60px;text-align:left;">
                       <div class="sch-card-left">
                         <div class="sch-name">${s.nationalRank ? `#${s.nationalRank} ` : ''}${s.name}</div>
                         <div style="font-size:11px;color:var(--text-muted);">${s.cityLabel || 'Lokal'} · ${s.biaya > 0 ? rp(s.biaya) + '/th' : 'SPP Gratis'}${brd}</div>
+                        ${schBadge}
                         <div style="font-size:10.5px;color:${ev.blockedReason ? 'var(--danger)' : 'var(--text-muted)'};">${ev.blockedReason || ev.factors.join(' · ')}</div>
                       </div>
                       <div class="sch-card-right">${renderChancePill(ev)}</div>
@@ -798,9 +896,10 @@ export function renderAdmissionFlowModal(root, state, ctx, modal, { isFromQueue,
               <div class="choice-stack">
                 ${acceptedOffers.map((off, idx) => `
                   <button class="btn-primary" data-take-off="${idx}" style="min-height:48px;">
-                    Pilih ${off.school.name} (${off.majorName}${off.ipiCost > 0 ? ` · IPI ${rp(off.ipiCost)}` : ''})
+                    Pilih ${off.school.name} (${off.majorName}${off.ipiCost > 0 ? ` · IPI ${rp(off.ipiCost)}` : ''}${off.freeTuition ? ' · Beasiswa' : ''})
                   </button>
                 `).join('')}
+                <button class="btn-sec" id="cr-back" style="width:100%;min-height:42px;margin-top:4px;font-size:12px;">Kembali ke Persimpangan (Ganti Jalur / Gap Year / Kerja)</button>
               </div>
             ` : `
               <div class="panel-card" style="margin-top:10px;border-color:var(--amber);font-size:12px;">

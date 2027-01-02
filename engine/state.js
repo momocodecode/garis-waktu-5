@@ -660,6 +660,7 @@ export function createNewGame(config = {}) {
       habits: { belajar: 0, olahraga: 0, ibadah: 0, hemat: 0, begadang: 0 },
       illnesses: [],
       addictions: [],
+      legalGrievances: [],
       licenses: { ktp: false, ktpYear: null, ktpMissed: false, simC: false, simCTembak: false, simA: false, paspor: false, sims: {}, simFailedYear: {} },
       livingWithParents: true,
       livingChoicePrompted: false,

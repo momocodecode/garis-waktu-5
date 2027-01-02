@@ -77,6 +77,75 @@ export const ACTIVITIES_32 = [
   { id: 'surrender', name: 'Akhiri Hidup', cat: 'utilitas', ico: '🏳️', minAge: 0, limit: 1 }
 ];
 
+export const ACTIVITY_FILTER_TABS = [
+  { id: 'semua', label: 'Semua' },
+  { id: 'pengaruh', label: 'Pengaruh' },
+  { id: 'kesehatan_diri', label: 'Kesehatan & Diri' },
+  { id: 'hiburan_sosial', label: 'Hiburan & Sosial' },
+  { id: 'hukum_risiko', label: 'Hukum & Risiko' }
+];
+
+export const ACTIVITY_HUB_SECTIONS = [
+  {
+    id: 'status_pengaruh',
+    title: 'STATUS & PENGARUH',
+    filterCat: 'pengaruh',
+    highlight: true,
+    items: [
+      { id: 'royalty', title: 'Keraton', sub: 'Trah ningrat, gelar adat & pengaruh istana', ico: '👑', minAge: 6, requireRoyal: true, hideIfNotRoyal: true, openType: 'keraton_dashboard', tone: 'gold', keywords: 'keraton ningrat bangsawan gelar adat istana' },
+      { id: 'fame', title: 'Ketenaran', sub: 'Dashboard 2x2: podcast, iklan BA, memoar & brand pribadi', ico: '🌟', minAge: 16, requireFame: true, openType: 'fame_dashboard', tone: 'amber', keywords: 'ketenaran fame artis seleb iklan podcast memoar brand klarifikasi' },
+      { id: 'crime', title: 'Dunia Bawah', sub: 'Sindikat, aksi kriminal & operasi jaringan gelap', ico: '🚨', minAge: 8, openType: 'underworld_dashboard', tone: 'crimson', keywords: 'kriminal dunia bawah sindikat maling copet curanmor korupsi' },
+      { id: 'high_society', title: 'Lingkar Elite', sub: 'Klub eksklusif, jejaring taipan & galeri seni', ico: '💎', minAge: 18, requireElite: true, openType: 'elite_dashboard', tone: 'indigo', keywords: 'elite taipan konglomerat eksklusif klub' }
+    ]
+  },
+  {
+    id: 'kesehatan_diri',
+    title: 'KESEHATAN & PENGEMBANGAN DIRI',
+    filterCat: 'kesehatan_diri',
+    items: [
+      { id: 'doctor', title: 'Dokter & Klinik', sub: 'Periksa medis, BPJS, terapi & vaksinasi', ico: '🏥', minAge: 0, openType: 'activity_options', keywords: 'dokter klinik rumah sakit puskesmas bpjs sakit terapi vaksin' },
+      { id: 'fitness', title: 'Olahraga & Fitness', sub: 'Gym, jogging, latihan rumah & klub olahraga', ico: '💪', minAge: 6, openType: 'fitness_hub', keywords: 'olahraga fitness gym jogging lari kardio klub otot' },
+      { id: 'mind_body', title: 'Hobi & Belajar', sub: 'Toko buku, perpustakaan, berkebun & pola makan', ico: '📚', minAge: 6, openType: 'activity_options', keywords: 'hobi buku perpustakaan baca berkebun diet memori' },
+      { id: 'meditation', title: 'Meditasi', sub: 'Tarik napas, yoga & redakan stres harian', ico: '🧘', minAge: 10, openType: 'activity_options', keywords: 'meditasi yoga relaksasi stres tenang napas' },
+      { id: 'appearance_hub', title: 'Penampilan & Perawatan', sub: 'Gaya avatar, salon spa & klinik estetika', ico: '✨', minAge: 0, openType: 'appearance_hub', keywords: 'penampilan avatar aksesoris kacamata salon pangkas rambut spa bedah plastik skincare laser' },
+      { id: 'fertility', title: 'Kesuburan', sub: 'Konsultasi promil, KB & program bayi tabung', ico: '🧬', minAge: 18, openType: 'activity_options', keywords: 'kesuburan promil kb hamil bayi tabung' },
+      { id: 'rehab', title: 'Rehabilitasi', sub: 'Pulihkan kecanduan di BNN atau pesantren rehab', ico: '🩺', minAge: 15, openType: 'activity_options', keywords: 'rehab rehabilitasi kecanduan bnn rokok alkohol judi' }
+    ]
+  },
+  {
+    id: 'sosial_hiburan_mistis',
+    title: 'SOSIAL, HIBURAN & MISTIS',
+    filterCat: 'hiburan_sosial',
+    items: [
+      { id: 'love', title: 'Asmara', sub: 'Cari pasangan, ta\'aruf & aplikasi kencan', ico: '💘', minAge: 13, openType: 'activity_options', keywords: 'asmara cinta pacar taaruf dating app kencan jodoh' },
+      { id: 'adoption', title: 'Adopsi Anak', sub: 'Angkat anak kerabat atau melalui lembaga resmi', ico: '👶', minAge: 25, openType: 'activity_options', keywords: 'adopsi anak angkat panti keluarga' },
+      { id: 'spiritual_hub', title: 'Ibadah & Identitas', sub: 'Doa, sedekah, ziarah, pindah agama & ganti nama', ico: '🕌', minAge: 5, openType: 'spiritual_hub', keywords: 'ibadah doa agama sedekah zakat ziarah identitas ganti nama gender' },
+      { id: 'fishing', title: 'Mancing Galatama', abroadTitle: 'Memancing Danau / Laut', sub: 'Adu tangkas memancing & koleksi ikan langka', ico: '🎣', minAge: 8, openType: 'fishing_minigame_modal', keywords: 'mancing galatama ikan danau laut sungai' },
+      { id: 'movie', title: 'Bioskop', sub: 'Nonton film layar lebar sendiri atau bareng', ico: '🎬', minAge: 5, openType: 'activity_options', keywords: 'bioskop film nonton hiburan' },
+      { id: 'zoo', title: 'Kebun Binatang', sub: 'Rekreasi santai & wisata satwa nusantara', ico: '🐅', minAge: 4, openType: 'activity_options', keywords: 'kebun binatang zoo satwa wisata rekreasi' },
+      { id: 'nightlife', title: 'Nongkrong Malam', sub: 'Warkop, kafe malam, karaoke & klub hiburan', ico: '☕', minAge: 15, openType: 'activity_options', keywords: 'nongkrong warkop kafe malam kopi rokok karaoke klub' },
+      { id: 'cfd', title: 'Car Free Day', abroadTitle: 'Lari Pagi / Taman Kota', sub: 'Jalan santai, olahraga pagi & kulineran akhir pekan', ico: '🌤️', minAge: 6, openType: 'activity_options', keywords: 'cfd car free day taman kota lari pagi jajan kuliner' },
+      { id: 'vacation', title: 'Liburan', sub: 'Wisata domestik & pelesir mancanegara', ico: '✈️', minAge: 17, openType: 'activity_options', keywords: 'liburan wisata travel pelesir luar negeri bali' },
+      { id: 'race', title: 'Balap', sub: 'Sirkuit resmi, drag motor & adu kecepatan', ico: '🏍️', minAge: 15, openType: 'activity_options', keywords: 'balap motor mobil sirkuit balap liar' },
+      { id: 'pets', title: 'Hewan Peliharaan', sub: 'Adopsi kucing, burung kicau & teman di rumah', ico: '🐈', minAge: 6, openType: 'activity_options', keywords: 'hewan peliharaan kucing burung pet adopsi' },
+      { id: 'mystic_hub', title: 'Mistis & Properti Angker', sub: 'Ruwatan ustadz, orang pintar & konten uji nyali', ico: '🕯️', minAge: 10, openType: 'mystic_hub', keywords: 'mistis angker hantu ruwatan ustadz orang pintar paranormal uji nyali properti' }
+    ]
+  },
+  {
+    id: 'hukum_merantau_risiko',
+    title: 'HUKUM, MERANTAU & RISIKO',
+    filterCat: 'hukum_risiko',
+    items: [
+      { id: 'licences', title: 'Lisensi & Dokumen', sub: 'e-KTP, SIM 11 golongan, Paspor, NPWP & SKCK', ico: '📄', minAge: 0, openType: 'activity_options', keywords: 'lisensi dokumen ktp sim paspor npwp ikd skck kia' },
+      { id: 'emigrate', title: 'Merantau & Pindah', sub: 'Pindah kota, visa luar negeri, Ausbildung & WHV', ico: '🧳', minAge: 17, openType: 'activity_options', keywords: 'merantau pindah negara luar negeri visa ausbildung whv ppi' },
+      { id: 'lawsuit', title: 'Gugatan Hukum', sub: 'Tuntut sengketa nyata lewat LBH atau pengacara', ico: '⚖️', minAge: 18, openType: 'activity_options', keywords: 'gugatan hukum pengacara lbh tuntut pengadilan kasus sengketa' },
+      { id: 'will', title: 'Surat Wasiat', sub: 'Atur pembagian warisan & hibah keluarga', ico: '📜', minAge: 18, openType: 'activity_options', keywords: 'wasiat warisan hibah faraid wakaf' },
+      { id: 'chance_hub', title: 'Taruhan & Undian', sub: 'Judi, slot, lomba balap, undian & giveaway', ico: '🎰', minAge: 10, openType: 'chance_hub', keywords: 'taruhan judi slot kasino gaple sabung ayam burung kicau togel lotere undian doorprize giveaway' },
+      { id: 'surrender', title: 'Akhiri Hidup', sub: 'Tutup perjalanan hidup generasi saat ini', ico: '🏳️', minAge: 0, openType: 'activity_options', keywords: 'akhiri hidup menyerah surrender' }
+    ]
+  }
+];
+
 export const EMIGRATION_COUNTRIES = ABROAD_COUNTRIES.map((c) => ({
   id: c.id,
   name: c.name,

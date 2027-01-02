@@ -268,7 +268,7 @@ export const NATIONAL_SCHOOLS_SMA = [
     tradeoffs: { gradingStrictness: -8, freeHoursPenalty: 13, alumniBonus: 10, disciplineBonus: 7, langBoost: { inggris: 5, jerman_arab: 4 } },
     note: 'Madrasah asrama peringkat #1 nasional dengan persaingan masuk sangat ketat.',
     isNationalEntry: true,
-    altTracks: [{ id: 'beasiswa_kemenag', label: 'Beasiswa Asrama Kemenag', kind: 'beasiswa', freeTuition: true, coversBoarding: true, reqStrata: ['miskin', 'menengah_bawah'], reqRapor: 86, desc: 'Bebas biaya asrama & makan untuk siswa prasejahtera.' }, { id: 'jalur_prestasi', label: 'Jalur Prestasi Olimpiade', kind: 'prestasi', waiveAcademic: true, reqMedalOrRapor: 92, desc: 'Masuk lewat medali nasional atau rapor ≥ 92.' }]
+    altTracks: [{ id: 'beasiswa_kemenag', label: 'Beasiswa Asrama Kemenag', kind: 'beasiswa', freeTuition: true, coversBoarding: true, reqStrata: ['miskin', 'menengah_bawah'], reqRapor: 86, desc: 'Bebas biaya asrama & makan untuk siswa prasejahtera.' }, { id: 'jalur_prestasi', label: 'Beasiswa Prestasi & Olimpiade Kemenag', kind: 'beasiswa', waiveAcademic: true, freeTuition: true, coversBoarding: true, reqMedalOrRapor: 92, desc: 'Masuk lewat medali nasional atau rapor ≥ 92, bebas biaya asrama & makan.' }]
   },
   {
     id: 'nat_sma_pradita', name: 'SMA Pradita Dirgantara',

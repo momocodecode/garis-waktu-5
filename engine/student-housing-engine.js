@@ -124,6 +124,7 @@ export function computeHousingCostYearly(school, housingId, targetCityId = null,
     return eraCost(Math.max(0, Number(school?.boardingCostYearly) || 0));
   }
   if (housingId === 'numpang_saudara') {
+    if (freeBoarding) return 0;
     return eraCost(meta.monthlyBase * 12);
   }
   const cityId = targetCityId || school?.cityId || 'jakarta';
@@ -269,9 +270,10 @@ export function getHousingOptionsForSchool(state, school, { freeBoarding = false
     const canSaudara = repKel >= 55;
     opts.push({
       ...STUDENT_HOUSING_CATALOG.numpang_saudara,
-      costYearly: computeHousingCostYearly(school, 'numpang_saudara', cityId),
+      costYearly: computeHousingCostYearly(school, 'numpang_saudara', cityId, { freeBoarding }),
       locked: !canSaudara,
       mandatory: false,
+      freeViaScholarship: Boolean(freeBoarding),
       reason: canSaudara ? null : `Butuh Reputasi Keluarga ≥ 55 (kini ${repKel})`
     });
   }
@@ -341,7 +343,7 @@ export function applyStudentHousingOnEnroll(state, school, housingId = null, { f
     cityId: chosenId === 'rumah_ortu' ? (state.char.originCityId || state.char.cityId) : targetCityId,
     originCityId: state.char.originCityId || state.char.cityId,
     costYearly: yearlyCost,
-    freeViaScholarship: Boolean(freeBoarding && chosenId === 'asrama'),
+    freeViaScholarship: Boolean(freeBoarding && (chosenId === 'asrama' || chosenId === 'numpang_saudara')),
     isOutOfCity: !atHomeCity
   };
 
@@ -398,7 +400,7 @@ export function processAnnualStudentHousing(state, closedYear = currentYear(stat
   const meta = getHousingMeta(h.type);
   const cost = Math.max(0, Math.round(Number(h.costYearly) || 0));
   const age = Number(state?.char?.age || 0);
-  const isFree = Boolean(h.freeViaScholarship || (h.type === 'asrama' && state.edu?.beasiswa?.coversBoarding));
+  const isFree = Boolean(h.freeViaScholarship || ((h.type === 'asrama' || h.type === 'numpang_saudara') && state.edu?.beasiswa?.coversBoarding));
 
   // Efek suasana & disiplin hunian
   const delta = {};

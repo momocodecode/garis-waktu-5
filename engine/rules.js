@@ -105,6 +105,55 @@ export function isInPrison(state) {
   return Boolean(state?.char && Number(state.char.inPrison) > 0);
 }
 
+export function ensureLegalGrievances(state) {
+  if (!state?.char) return [];
+  if (!Array.isArray(state.char.legalGrievances)) {
+    state.char.legalGrievances = [];
+  }
+  const age = Number(state.char.age || 0);
+  state.char.legalGrievances = state.char.legalGrievances.filter(
+    (g) => g && typeof g === 'object' && g.id && Number(g.expiresAge ?? age) >= age
+  );
+  return state.char.legalGrievances;
+}
+
+export function getActiveLegalGrievances(state) {
+  return ensureLegalGrievances(state);
+}
+
+export function addLegalGrievance(state, grievance = {}) {
+  if (!state?.char) return null;
+  const list = ensureLegalGrievances(state);
+  const age = Number(state.char.age || 0);
+  const kind = String(grievance.kind || 'sengketa_umum');
+  const title = String(grievance.title || 'Sengketa Hukum').trim();
+  const defendant = String(grievance.defendant || 'Pihak Tergugat').trim();
+  const maxPayout = Math.max(1000000, Math.round(Number(grievance.maxPayout) || eraCost(15000000, currentYear(state))));
+  const expiresAge = Number.isFinite(Number(grievance.expiresAge))
+    ? Math.round(Number(grievance.expiresAge))
+    : age + 2;
+
+  const existing = list.find((g) => g.kind === kind && g.defendant === defendant);
+  if (existing) {
+    existing.title = title;
+    existing.maxPayout = Math.max(existing.maxPayout || 0, maxPayout);
+    existing.expiresAge = Math.max(existing.expiresAge || 0, expiresAge);
+    return existing;
+  }
+
+  const entry = {
+    id: String(grievance.id || `lg_${kind}_${age}_${Math.floor(Math.random() * 100000)}`),
+    kind,
+    title,
+    defendant,
+    maxPayout,
+    expiresAge
+  };
+  list.unshift(entry);
+  if (list.length > 8) list.length = 8;
+  return entry;
+}
+
 export function applyPrisonConsequences(state, years = 1, reason = 'vonis hukum') {
   if (!state?.char) return;
   const yrs = Math.max(1, Math.round(Number(years) || 1));

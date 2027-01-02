@@ -181,8 +181,8 @@ test('Kloter 0: prison consequences, gating across engines, and 4 prison actions
   advanceTurn(s);
   assert.ok(s.finance.cash <= cashBeforeTurn + 5_000_000, 'prisoner must not earn salary + THR during turn');
 
-  // Prison actions exist and work with quota
-  assert.equal(PRISON_ACTIONS.length, 4);
+  // Prison actions exist and work with quota (expanded to 8 dynamic actions in AKT-3)
+  assert.equal(PRISON_ACTIONS.length, 8);
   s.char.inPrison = 2;
   const rSport = runPrisonAction(s, 'lapas_olahraga');
   assert.equal(rSport.ok, true);

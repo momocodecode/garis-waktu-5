@@ -1,11 +1,12 @@
-// Dual-Device "Laptop OS" Mini Desktop Modal (Sprint 5)
-// Menampilkan antarmuka Desktop OS Mini (wallpaper, taskbar tahun, 6 ikon desktop):
+// Dual-Device "Laptop OS" Mini Desktop Modal (Sprint 5 + HP-2)
+// Menampilkan antarmuka Desktop OS Mini (wallpaper, taskbar tahun, 7 ikon desktop):
 // 1. Email Kerja & Bisnis
 // 2. Terminal Saham & Kripto (akses cepat ke Mini-Bursa IDX / Kripto)
-// 3. Proyek Freelance & Coding
+// 3. Proyek Freelance & Coding (8 proyek bertingkat)
 // 4. Dompet Dingin / Keamanan Aset
-// 5. Retas / Info Gelap
+// 5. Retas / Info Gelap (dengan Micro-Puzzle Hex Bypass + Skip)
 // 6. Minefield (Minesweeper Mini 6x6 interaktif)
+// 7. Shredder (Hapus Jejak Digital)
 
 import { eraCost, rp } from '../data/eras.js?v=v45';
 import { LAPTOP_FREELANCE_PROJECTS, LAPTOP_DARKWEB_OPS } from '../data/phone-apps-data.js?v=v45';
@@ -18,6 +19,8 @@ import {
   runLaptopFreelanceProject,
   computeLaptopFreelanceSynergy,
   activateColdWalletSecurity,
+  activateLaptopInternet,
+  runLaptopShredder,
   runLaptopDarkwebOp,
   completeLaptopMinefield,
   getMarketNewsForPhone
@@ -37,6 +40,45 @@ export function stopLaptopLoops() {
 
 function safeSound(fn) {
   try { fn(); } catch { /* ignore */ }
+}
+
+function readTalentVal(t) {
+  if (t && typeof t === 'object') {
+    const pot = Number(t.potential);
+    const sk = Number(t.skill);
+    if (Number.isFinite(pot) && Number.isFinite(sk)) return Math.round(pot * 0.5 + sk * 0.5);
+    if (Number.isFinite(sk)) return sk;
+    if (Number.isFinite(pot)) return pot;
+    return 50;
+  }
+  const n = Number(t);
+  return Number.isFinite(n) ? n : 50;
+}
+
+const HEX_CODE_POOL = ['A4', '7F', 'C2', '9E', '3B', 'D1', '5C', 'E8', '2A', 'F0', '6D', 'B7'];
+
+function buildDarkwebHexPuzzle(op) {
+  const pool = HEX_CODE_POOL.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const targetSeq = pool.slice(0, 4);
+  const nodes = pool.slice(0, 6);
+  for (let i = nodes.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [nodes[i], nodes[j]] = [nodes[j], nodes[i]];
+  }
+  return {
+    opId: op.id,
+    opTitle: op.title,
+    targetSeq,
+    nodes,
+    matched: [],
+    timeLeft: 10,
+    mistakes: 0,
+    lastErr: ''
+  };
 }
 
 function buildMinefieldBoard(size = 6, minesCount = 5) {
@@ -155,11 +197,29 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
   const unreadMailCount = emails.filter((m) => !m.resolved).length;
   const freelanceUsed = state.quotas?.phone?.laptopFreelance || 0;
   const darkOpsUsed = state.quotas?.phone?.laptopDarkOp || 0;
+  const shredderUsed = state.quotas?.phone?.laptopShredder || 0;
+  const heatVal = Math.max(0, Math.round(Number(state.underworld?.heat || 0)));
+
+  const isOnline = Boolean(state.phone?.internetActive);
+  const netCost = eraCost(360000, year);
 
   const openApp = (appName) => {
     stopLaptopLoops();
+    if (appName !== 'darkweb') ctx._darkwebPuzzle = null;
     ctx.tempModal = { type: 'laptop_desktop', app: appName };
     renderLaptopModal(root, ctx.tempModal, state, ctx, { closeTemp });
+  };
+
+  const renderOfflineNetBanner = () => {
+    if (isOnline) return '';
+    return `
+      <div class="laptop-feedback is-err" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <span>📡 Koneksi internet sedang mati. Aktifkan paket internet setahun agar proyek &amp; operasi online di Laptop bisa berjalan.</span>
+        <button type="button" class="btn-primary laptop-sm-btn" id="lp-enable-internet" style="width:100%;">
+          Aktifkan Paket Internet &amp; Lanjut (${esc(rp(netCost))})
+        </button>
+      </div>
+    `;
   };
 
   const renderFeedbackBanner = () => {
@@ -183,7 +243,8 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
       { id: 'freelance', icon: '💻', label: 'Freelance & Coding', badge: Math.max(0, 3 - freelanceUsed), tone: 'violet' },
       { id: 'security', icon: '🛡️', label: 'Dompet Dingin', badge: lp.coldWalletActive ? 'ON' : '!', tone: lp.coldWalletActive ? 'mint' : 'amber' },
       { id: 'darkweb', icon: '🕶️', label: 'Retas / Info Gelap', badge: 0, tone: 'dark' },
-      { id: 'minefield', icon: '💣', label: 'Minefield Mini', badge: 0, tone: 'slate' }
+      { id: 'minefield', icon: '💣', label: 'Minefield Mini', badge: 0, tone: 'slate' },
+      { id: 'shredder', icon: '🧹', label: 'Shredder (Hapus Jejak)', badge: heatVal > 0 ? `${heatVal}%` : 0, tone: 'rose' }
     ];
 
     appBodyHtml = `
@@ -203,7 +264,7 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
           `).join('')}
         </div>
         <div class="laptop-desktop-tip">
-          Pilih ikon aplikasi untuk bekerja remote, cek pasar modal, amankan kripto, atau rehat main Minefield.
+          Pilih ikon aplikasi untuk kerja remote, pantau pasar modal, hapus jejak digital, amankan kripto, atau rehat main Minefield.
         </div>
       </div>
     `;
@@ -313,16 +374,19 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
     windowTitle = 'Proyek Freelance & Coding';
     const intel = Number(state.char?.stats?.kecerdasan || 50);
     const kreativitas = Number(state.char?.hidden?.kreativitas || 50);
-    const talents = state.char?.talents || {};
+    const logika = readTalentVal(state.char?.talents?.logika);
+    const keteramp = readTalentVal(state.char?.talents?.keterampilan);
+    const flRep = Math.max(0, Math.round(Number(state.career?.freelanceReputation || 0)));
     const remaining = Math.max(0, 3 - freelanceUsed);
 
     appBodyHtml = `
       <div class="laptop-app-pane">
         ${renderFeedbackBanner()}
+        ${renderOfflineNetBanner()}
         <div class="laptop-pane-head">
           <div>
             <strong>Portal Freelance &amp; Coding</strong>
-            <div class="laptop-pane-sub">Cerdas ${intel} · Kreatif ${kreativitas} · Logika ${talents.logika ?? 50} · Keterampilan ${talents.keterampilan ?? 50} · Sisa ${remaining}/3.</div>
+            <div class="laptop-pane-sub">Reputasi ${flRep}/100 · Cerdas ${intel} · Logika ${logika} · Skill ${keteramp} · Sisa ${remaining}/3.</div>
           </div>
           <button type="button" class="btn-sec laptop-back-btn" id="lp-go-desktop">Desktop</button>
         </div>
@@ -330,24 +394,41 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
         <div class="laptop-list">
           ${LAPTOP_FREELANCE_PROJECTS.map((pr) => {
             const syn = computeLaptopFreelanceSynergy(state, pr);
-            const estPay = eraCost(Math.round(pr.basePay * (0.85 + (intel / 100) * 0.55) * (0.85 + (own.perfScore / 220)) * syn.mult), year);
-            const locked = age < pr.minAge || intel < pr.minIntel || remaining <= 0;
+            const estPay = eraCost(Math.round(pr.basePay * (0.85 + ((pr.skillFocus === 'kreativitas' ? kreativitas : intel) / 100) * 0.55) * (0.85 + (own.perfScore / 220)) * syn.mult), year);
+            const needRep = (pr.minRep || 0) > 0 && flRep < pr.minRep;
+            const needLogic = (pr.minLogic || 0) > 0 && logika < pr.minLogic;
+            const needSkill = (pr.minSkill || 0) > 0 && keteramp < pr.minSkill;
+            const locked = age < pr.minAge || intel < pr.minIntel || needRep || needLogic || needSkill || remaining <= 0;
             const reason = age < pr.minAge
               ? `Min ${pr.minAge} th`
               : intel < pr.minIntel
-                ? `Butuh Cerdas ${pr.minIntel}`
-                : remaining <= 0
-                  ? 'Kuota Habis'
-                  : '';
+                ? `Cerdas ${pr.minIntel}`
+                : needRep
+                  ? `Rep ${pr.minRep}`
+                  : needLogic
+                    ? `Logika ${pr.minLogic}`
+                    : needSkill
+                      ? `Skill ${pr.minSkill}`
+                      : remaining <= 0
+                        ? 'Kuota Habis'
+                        : '';
+            const reqBits = [`Cerdas ${pr.minIntel}`];
+            if (pr.minRep > 0) reqBits.push(`Rep ${pr.minRep}`);
+            if (pr.minLogic > 0) reqBits.push(`Logika ${pr.minLogic}`);
+            if (pr.minSkill > 0) reqBits.push(`Skill ${pr.minSkill}`);
+            const tierCls = pr.tier === 'Principal' ? 'is-principal' : pr.tier === 'Senior' ? 'is-senior' : pr.tier === 'Menengah' ? 'is-mid' : 'is-entry';
             return `
               <div class="laptop-card">
                 <div class="laptop-card-top">
-                  <div class="laptop-card-title">${esc(pr.title)}</div>
+                  <div class="laptop-card-title">
+                    ${pr.tier ? `<span class="laptop-tier-badge ${tierCls}">${esc(pr.tier)}</span>` : ''}
+                    ${esc(pr.title)}
+                  </div>
                   <span class="tag-pill mint">~${esc(rp(estPay))}</span>
                 </div>
                 <p class="laptop-card-body">${esc(pr.desc)}</p>
                 <div class="laptop-card-foot">
-                  <span class="laptop-pane-sub">Min Cerdas ${pr.minIntel} · Sukses ${syn.successPct}%${syn.label ? ` · ${esc(syn.label)}` : ''} · Stres +${pr.stress}</span>
+                  <span class="laptop-pane-sub">Min ${esc(reqBits.join(' · '))} · Sukses ${syn.successPct}%${syn.label ? ` · ${esc(syn.label)}` : ''} · Stres +${pr.stress}</span>
                   <button type="button" class="btn-primary laptop-sm-btn" data-lp-freelance="${esc(pr.id)}" ${locked ? 'disabled' : ''}>
                     ${locked ? esc(reason) : 'Kerjakan'}
                   </button>
@@ -396,14 +477,52 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
         `}
       </div>
     `;
-  } else if (activeApp === 'darkweb') {
-    windowTitle = 'Terminal Gelap (Dunia Bawah)';
-    const remaining = Math.max(0, 2 - darkOpsUsed);
-    const intel = Number(state.char?.stats?.kecerdasan || 50);
+  } else if (activeApp === 'shredder') {
+    windowTitle = 'Shredder · Penghancur Bukti';
+    const logika = readTalentVal(state.char?.talents?.logika);
+    const remShred = Math.max(0, 1 - shredderUsed);
+    const canRunShredder = heatVal > 0 && remShred > 0;
+    const heatTone = heatVal >= 65 ? 'is-danger' : heatVal >= 30 ? 'is-warn' : 'is-safe';
 
     appBodyHtml = `
       <div class="laptop-app-pane is-darkweb">
         ${renderFeedbackBanner()}
+        <div class="laptop-pane-head">
+          <div>
+            <strong>🧹 Penghancur Bukti (Shredder)</strong>
+            <div class="laptop-pane-sub">Hapus log, metadata, &amp; jejak digital secara mandiri tanpa biaya.</div>
+          </div>
+          <button type="button" class="btn-sec laptop-back-btn" id="lp-go-desktop">Desktop</button>
+        </div>
+
+        <div class="laptop-card is-dark-card">
+          <div class="laptop-card-top">
+            <div class="laptop-card-title">Status Jejak Digital (Heat Aparat)</div>
+            <span class="tag-pill ${heatVal > 0 ? 'red' : 'mint'}">${heatVal}%</span>
+          </div>
+          <div class="laptop-shredder-meter">
+            <div class="laptop-shredder-fill ${heatTone}" style="width:${Math.min(100, heatVal)}%;"></div>
+          </div>
+          <p class="laptop-card-body" style="margin-top:8px;">
+            Bakat Logika: <strong>${logika}/100</strong> · Biaya: <strong>Rp 0</strong> · Kuota: <strong>${remShred}/1 tahun ini</strong>.<br>
+            Berhasil menurunkan Heat aparat sebesar <strong>8–16%</strong> (risiko gagal sangat kecil bila Logika tinggi).
+          </p>
+          <button type="button" class="btn-primary" id="lp-run-shredder" style="width:100%;" ${canRunShredder ? '' : 'disabled'}>
+            ${heatVal <= 0 ? 'Jejak Digital Sudah Bersih (Heat 0%)' : remShred <= 0 ? 'Kuota Shredder Tahun Ini Habis' : '🧹 Jalankan Shredder Sekarang (Rp 0)'}
+          </button>
+        </div>
+      </div>
+    `;
+  } else if (activeApp === 'darkweb') {
+    windowTitle = 'Terminal Gelap (Dunia Bawah)';
+    const remaining = Math.max(0, 2 - darkOpsUsed);
+    const intel = Number(state.char?.stats?.kecerdasan || 50);
+    const puzzle = ctx._darkwebPuzzle;
+
+    appBodyHtml = `
+      <div class="laptop-app-pane is-darkweb">
+        ${renderFeedbackBanner()}
+        ${renderOfflineNetBanner()}
         <div class="laptop-pane-head">
           <div>
             <strong>root@shadow-node:~#</strong>
@@ -412,33 +531,71 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
           <button type="button" class="btn-sec laptop-back-btn" id="lp-go-desktop">Desktop</button>
         </div>
 
-        <div class="laptop-dark-warn">
-          ⚠️ PERINGATAN: Aktivitas siber ilegal menurunkan Integritas &amp; jika terlacak aparat langsung divonis penjara + SKCK kotor permanen!
-        </div>
-        <button type="button" class="btn-sec" id="lp-jump-underworld" style="width:100%;margin-bottom:8px;">🕶️ Buka Dashboard Dunia Bawah (Sindikat &amp; Double Life)</button>
-
-        <div class="laptop-list">
-          ${LAPTOP_DARKWEB_OPS.map((op) => {
-            const effRisk = Math.round(Math.max(0.10, op.risk - (intel - 50) * 0.002 - (lp.coldWalletActive ? 0.05 : 0)) * 100);
-            const estLoot = eraCost(Math.round(op.lootBase * (0.9 + (own.perfScore / 250))), year);
-            const locked = age < op.minAge || remaining <= 0;
-            return `
-              <div class="laptop-card is-dark-card">
-                <div class="laptop-card-top">
-                  <div class="laptop-card-title">${esc(op.title)}</div>
-                  <span class="tag-pill red">Risiko ${effRisk}%</span>
-                </div>
-                <p class="laptop-card-body">${esc(op.desc)}</p>
-                <div class="laptop-card-foot">
-                  <span class="laptop-pane-sub">Potensi ${esc(rp(estLoot))} · Penjara ${op.prisonYears} th</span>
-                  <button type="button" class="btn-danger laptop-sm-btn" data-lp-dark="${esc(op.id)}" ${locked ? 'disabled' : ''}>
-                    ${age < op.minAge ? `Min ${op.minAge} th` : remaining <= 0 ? 'Batas Habis' : 'Jalankan'}
-                  </button>
-                </div>
+        ${puzzle ? `
+          <div class="laptop-hex-stage">
+            <div class="laptop-hex-head">
+              <div>
+                <div class="laptop-term-lbl">⚡ BYPASS FIREWALL · COCOKKAN 4 KODE HEX</div>
+                <div class="laptop-pane-sub">Target: <strong>${esc(puzzle.opTitle)}</strong> · Menang = <strong>+15% peluang lolos</strong> &amp; bonus hasil!</div>
               </div>
-            `;
-          }).join('')}
-        </div>
+              <span class="laptop-hex-timer ${puzzle.timeLeft <= 3 ? 'is-low' : ''}" id="lp-hex-timer">${puzzle.timeLeft} dtk</span>
+            </div>
+
+            <div class="laptop-hex-seq" aria-label="Urutan target 4 kode hex">
+              ${puzzle.targetSeq.map((code, idx) => {
+                const isDone = idx < puzzle.matched.length;
+                const isCur = idx === puzzle.matched.length;
+                return `<span class="laptop-hex-slot ${isDone ? 'is-done' : isCur ? 'is-cur' : ''}">${isDone ? '✓ ' : ''}${esc(code)}</span>`;
+              }).join('')}
+            </div>
+
+            ${puzzle.lastErr ? `<div class="laptop-hex-err">${esc(puzzle.lastErr)}</div>` : ''}
+
+            <div class="laptop-hex-grid">
+              ${puzzle.nodes.map((code) => {
+                const used = puzzle.matched.includes(code);
+                return `
+                  <button type="button" class="laptop-hex-node ${used ? 'is-used' : ''}" data-hex-code="${esc(code)}" ${used ? 'disabled' : ''}>
+                    0x${esc(code)}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="laptop-hex-actions">
+              <button type="button" class="btn-danger laptop-sm-btn" id="lp-hex-skip">Eksekusi Instan (Skip)</button>
+              <button type="button" class="btn-sec laptop-sm-btn" id="lp-hex-cancel">Batal</button>
+            </div>
+          </div>
+        ` : `
+          <div class="laptop-dark-warn">
+            ⚠️ PERINGATAN: Aktivitas siber ilegal menurunkan Integritas &amp; jika terlacak aparat langsung divonis penjara + SKCK kotor permanen!
+          </div>
+          <button type="button" class="btn-sec" id="lp-jump-underworld" style="width:100%;margin-bottom:8px;">🕶️ Buka Dashboard Dunia Bawah (Sindikat &amp; Double Life)</button>
+
+          <div class="laptop-list">
+            ${LAPTOP_DARKWEB_OPS.map((op) => {
+              const effRisk = Math.round(Math.max(0.10, op.risk - (intel - 50) * 0.002 - (lp.coldWalletActive ? 0.05 : 0)) * 100);
+              const estLoot = eraCost(Math.round(op.lootBase * (0.9 + (own.perfScore / 250))), year);
+              const locked = age < op.minAge || remaining <= 0;
+              return `
+                <div class="laptop-card is-dark-card">
+                  <div class="laptop-card-top">
+                    <div class="laptop-card-title">${esc(op.title)}</div>
+                    <span class="tag-pill red">Risiko ${effRisk}%</span>
+                  </div>
+                  <p class="laptop-card-body">${esc(op.desc)}</p>
+                  <div class="laptop-card-foot">
+                    <span class="laptop-pane-sub">Potensi ${esc(rp(estLoot))} · Penjara ${op.prisonYears} th · Bypass -15% risiko</span>
+                    <button type="button" class="btn-danger laptop-sm-btn" data-lp-dark="${esc(op.id)}" ${locked ? 'disabled' : ''}>
+                      ${age < op.minAge ? `Min ${op.minAge} th` : remaining <= 0 ? 'Batas Habis' : 'Retas'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       </div>
     `;
   } else if (activeApp === 'minefield') {
@@ -515,7 +672,7 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
 
         <div class="laptop-taskbar">
           <button type="button" class="laptop-start-btn" id="lp-taskbar-home">⊞ Desktop</button>
-          <span class="laptop-taskbar-meta">Tahun ${year} · ${age} th · ${lp.coldWalletActive ? '🛡️ Aman' : '🌐 Online'}</span>
+          <span class="laptop-taskbar-meta">Tahun ${year} · ${age} th · ${lp.coldWalletActive ? '🛡️ Aman · ' : ''}${isOnline ? '🌐 Online' : '📡 Offline'}</span>
         </div>
       </div>
     </div>
@@ -525,12 +682,13 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
   const handleClose = () => {
     stopLaptopLoops();
     ctx._laptopFeedback = null;
+    ctx._darkwebPuzzle = null;
     closeTemp();
   };
   root.querySelector('#lp-close')?.addEventListener('click', handleClose);
   root.querySelector('#lp-bd')?.addEventListener('click', (e) => { if (e.target.id === 'lp-bd') handleClose(); });
-  root.querySelector('#lp-taskbar-home')?.addEventListener('click', () => { ctx._laptopFeedback = null; openApp('desktop'); });
-  root.querySelector('#lp-go-desktop')?.addEventListener('click', () => { ctx._laptopFeedback = null; openApp('desktop'); });
+  root.querySelector('#lp-taskbar-home')?.addEventListener('click', () => { ctx._laptopFeedback = null; ctx._darkwebPuzzle = null; openApp('desktop'); });
+  root.querySelector('#lp-go-desktop')?.addEventListener('click', () => { ctx._laptopFeedback = null; ctx._darkwebPuzzle = null; openApp('desktop'); });
   root.querySelector('#lp-fb-close')?.addEventListener('click', () => {
     ctx._laptopFeedback = null;
     root.querySelector('.laptop-feedback')?.remove();
@@ -566,11 +724,75 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
     ctx.openModal({ type: 'investments_modal', _invTab: 'kripto' });
   });
 
+  // Helper eksekusi Darkweb Op (baik via Bypass Puzzle menang, Skip, maupun 1-klik internet)
+  const executeDarkwebOp = (opId, puzzleWon = false) => {
+    stopLaptopLoops();
+    ctx._darkwebPuzzle = null;
+    const dRes = runLaptopDarkwebOp(state, opId, { puzzleWon });
+    if (dRes?.needInternet) {
+      ctx._pendingLaptopAction = { kind: 'darkweb', id: opId };
+    } else {
+      ctx._pendingLaptopAction = null;
+    }
+    if (dRes?.caught) {
+      ctx._laptopFeedback = null;
+      ctx.save();
+      ctx.showActionOutcome(dRes);
+      return;
+    }
+    ctx._laptopFeedback = { ok: Boolean(dRes?.ok), needInternet: Boolean(dRes?.needInternet), msg: dRes?.msg || '' };
+    if (dRes?.ok) { safeSound(playGood); ctx.save(); ctx.toast(dRes.msg, { inline: true }); }
+    else safeSound(playBad);
+    openApp('darkweb');
+  };
+
+  // Bind 1-klik Aktifkan Paket Internet & Lanjut
+  root.querySelector('#lp-enable-internet')?.addEventListener('click', () => {
+    const netRes = activateLaptopInternet(state);
+    if (!netRes?.ok) {
+      safeSound(playBad);
+      ctx._laptopFeedback = { ok: false, msg: netRes?.msg || 'Gagal mengaktifkan paket internet.' };
+      openApp(activeApp);
+      return;
+    }
+    safeSound(playGood);
+    ctx.save();
+    const pending = ctx._pendingLaptopAction;
+    ctx._pendingLaptopAction = null;
+    if (pending && pending.kind === 'freelance' && activeApp === 'freelance') {
+      const fRes = runLaptopFreelanceProject(state, pending.id);
+      ctx._laptopFeedback = { ok: Boolean(fRes?.ok), msg: fRes?.msg || netRes.msg };
+      if (fRes?.ok) { ctx.save(); ctx.toast(fRes.msg, { inline: true }); }
+      else safeSound(playBad);
+      openApp('freelance');
+      return;
+    }
+    if (pending && pending.kind === 'darkweb' && activeApp === 'darkweb') {
+      const opObj = LAPTOP_DARKWEB_OPS.find((o) => o.id === pending.id);
+      if (opObj) {
+        ctx._laptopFeedback = { ok: true, msg: `${netRes.msg} Selesaikan Bypass Hex atau pilih Eksekusi Instan.` };
+        ctx._darkwebPuzzle = buildDarkwebHexPuzzle(opObj);
+        openApp('darkweb');
+        return;
+      }
+      executeDarkwebOp(pending.id, false);
+      return;
+    }
+    ctx._laptopFeedback = { ok: true, msg: netRes.msg };
+    ctx.toast(netRes.msg, { inline: true });
+    openApp(activeApp);
+  });
+
   // Bind Freelance projects
   root.querySelectorAll('[data-lp-freelance]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const res = runLaptopFreelanceProject(state, btn.dataset.lpFreelance);
-      ctx._laptopFeedback = { ok: Boolean(res?.ok), msg: res?.msg || '' };
+      if (res?.needInternet) {
+        ctx._pendingLaptopAction = { kind: 'freelance', id: btn.dataset.lpFreelance };
+      } else {
+        ctx._pendingLaptopAction = null;
+      }
+      ctx._laptopFeedback = { ok: Boolean(res?.ok), needInternet: Boolean(res?.needInternet), msg: res?.msg || '' };
       if (res?.ok) { safeSound(playGood); ctx.save(); ctx.toast(res.msg, { inline: true }); }
       else safeSound(playBad);
       openApp('freelance');
@@ -586,27 +808,98 @@ export function renderLaptopModal(root, modal, state, ctx, { closeTemp }) {
     openApp('security');
   });
 
-  // Bind Darkweb ops & jump to Underworld Dashboard
+  // Bind Shredder (Hapus Jejak)
+  root.querySelector('#lp-run-shredder')?.addEventListener('click', () => {
+    const res = runLaptopShredder(state);
+    ctx._laptopFeedback = { ok: Boolean(res?.ok && res?.success !== false), msg: res?.msg || '' };
+    if (res?.ok) {
+      safeSound(res.success ? playGood : playBad);
+      ctx.save();
+      ctx.toast(res.msg, { inline: true });
+    } else {
+      safeSound(playBad);
+    }
+    openApp('shredder');
+  });
+
+  // Bind Darkweb ops, Micro-Puzzle Hex & jump to Underworld Dashboard
   root.querySelector('#lp-jump-underworld')?.addEventListener('click', () => {
     stopLaptopLoops();
+    ctx._darkwebPuzzle = null;
     ctx.openModal({ type: 'underworld_dashboard' });
   });
   root.querySelectorAll('[data-lp-dark]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const res = runLaptopDarkwebOp(state, btn.dataset.lpDark);
-      if (res?.caught) {
-        stopLaptopLoops();
-        ctx._laptopFeedback = null;
-        ctx.save();
-        ctx.showActionOutcome(res);
+      const opId = btn.dataset.lpDark;
+      if (!state.phone?.internetActive) {
+        executeDarkwebOp(opId, false);
         return;
       }
-      ctx._laptopFeedback = { ok: Boolean(res?.ok), msg: res?.msg || '' };
-      if (res?.ok) { safeSound(playGood); ctx.save(); ctx.toast(res.msg, { inline: true }); }
-      else safeSound(playBad);
+      const opObj = LAPTOP_DARKWEB_OPS.find((o) => o.id === opId);
+      if (!opObj) {
+        executeDarkwebOp(opId, false);
+        return;
+      }
+      safeSound(playClick);
+      ctx._laptopFeedback = null;
+      ctx._darkwebPuzzle = buildDarkwebHexPuzzle(opObj);
       openApp('darkweb');
     });
   });
+
+  if (activeApp === 'darkweb' && ctx._darkwebPuzzle) {
+    const puzzle = ctx._darkwebPuzzle;
+    activeLaptopTimer = setInterval(() => {
+      if (!ctx._darkwebPuzzle || ctx._darkwebPuzzle !== puzzle) {
+        stopLaptopLoops();
+        return;
+      }
+      puzzle.timeLeft -= 1;
+      const tEl = root.querySelector('#lp-hex-timer');
+      if (tEl) {
+        tEl.textContent = `${Math.max(0, puzzle.timeLeft)} dtk`;
+        if (puzzle.timeLeft <= 3) tEl.classList.add('is-low');
+      }
+      if (puzzle.timeLeft <= 0) {
+        stopLaptopLoops();
+        executeDarkwebOp(puzzle.opId, false);
+      }
+    }, 1000);
+
+    root.querySelector('#lp-hex-skip')?.addEventListener('click', () => {
+      safeSound(playClick);
+      executeDarkwebOp(puzzle.opId, false);
+    });
+    root.querySelector('#lp-hex-cancel')?.addEventListener('click', () => {
+      stopLaptopLoops();
+      ctx._darkwebPuzzle = null;
+      safeSound(playClick);
+      openApp('darkweb');
+    });
+    root.querySelectorAll('[data-hex-code]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const picked = btn.dataset.hexCode;
+        const expected = puzzle.targetSeq[puzzle.matched.length];
+        if (picked === expected) {
+          puzzle.matched.push(picked);
+          puzzle.lastErr = '';
+          safeSound(playClick);
+          if (puzzle.matched.length >= puzzle.targetSeq.length) {
+            safeSound(playGood);
+            executeDarkwebOp(puzzle.opId, true);
+            return;
+          }
+          openApp('darkweb');
+        } else {
+          puzzle.mistakes += 1;
+          puzzle.timeLeft = Math.max(1, puzzle.timeLeft - 1);
+          puzzle.lastErr = `Node 0x${picked} salah! Cari 0x${expected} (-1 dtk).`;
+          safeSound(playBad);
+          openApp('darkweb');
+        }
+      });
+    });
+  }
 
   // Bind Minefield
   if (activeApp === 'minefield' && ctx._minefieldBoard) {

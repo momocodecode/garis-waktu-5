@@ -2,7 +2,7 @@ import { CITIES, getCity, getEraInfo, eraCost, rp, getSeason } from '../data/era
 import { pickNameProfile } from '../data/names.js?v=v45';
 import { clamp, clampFloat, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog, setStage, pickVariedTemplate, resolveAnnualOpenerPoolKey } from './journal.js?v=v45';
-import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, removeIllness, canParentsSupport, getNpcCallName } from './rules.js?v=v45';
+import { currentYear, resetAnnualQuotas, applyStatDelta, getParents, getPartner, isInPrison, addIllness, removeIllness, canParentsSupport, getNpcCallName, addLegalGrievance } from './rules.js?v=v45';
 import { firePlayer, processAnnualMarketTurn, processAnnualBusinessesTurn, processAnnualPoliticsTurn } from './career-assets-engine.js?v=v45';
 import { GAMEPLAY_CONSTANTS } from '../data/sim-data.js?v=v45';
 import { checkAnnualTilang } from './license-engine.js?v=v45';
@@ -42,7 +42,7 @@ import { processAnnualFitnessTurn } from './fitness-engine.js?v=v45';
 import { processAnnualStatRebalance, resetAnnualStatGain } from './stat-balance-engine.js?v=v45';
 import {
   processAnnualUnderworldTurn, processAnnualKeratonTurn, processAnnualEliteTurn,
-  ELITE_PHILANTHROPY_RIBBON_THRESHOLD
+  processAnnualFameTurn, ELITE_PHILANTHROPY_RIBBON_THRESHOLD
 } from './underworld-engine.js?v=v45';
 
 export const PROGRESSIVE_UNLOCK_MILESTONES = [
@@ -925,7 +925,13 @@ export function advanceTurn(state) {
       if (rng.chance(0.14) && (p.tenantArrears || 0) === 0) {
         const overdue = Math.round(p.monthlyRent * 2);
         p.tenantArrears = overdue;
-        addLog(state, `Penyewa di ${p.name} menunggak 2 bulan sewa (${rp(overdue)}). Kelola dan tagih di menu Properti.`, { tone: 'warn' });
+        addLegalGrievance(state, {
+          kind: 'sengketa_properti',
+          title: `Sengketa Tunggakan Sewa (${p.name})`,
+          defendant: `Penyewa ${p.name}`,
+          maxPayout: Math.max(eraCost(12000000, closedYear), Math.round(overdue * 1.5))
+        });
+        addLog(state, `Penyewa di ${p.name} menunggak 2 bulan sewa (${rp(overdue)}). Kelola dan tagih di menu Properti atau gugat di Pengadilan.`, { tone: 'warn' });
       }
       if (rng.chance(strat.incidentRisk || 0.06)) {
         const dmg = rng.int(5, 10);
@@ -1095,6 +1101,7 @@ export function advanceTurn(state) {
   processAnnualPoliticsTurn(state, closedYear);
   processAnnualKeratonTurn(state, closedYear);
   processAnnualEliteTurn(state);
+  processAnnualFameTurn(state, closedYear);
 
   // Bagian 3.2: Tunjangan hidup beasiswa LN cair lebih dulu sebelum SPP/UKT & gaya hidup dipotong
   if (!imprisonedNow) {

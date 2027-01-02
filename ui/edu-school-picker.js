@@ -3,7 +3,7 @@ import { rp } from '../data/eras.js?v=v45';
 import { currentYear } from '../engine/rules.js?v=v45';
 import {
   getSchoolsForLevel, evaluateSchoolAdmission, enrollInstitution,
-  startGapYear, clearEkskulOnLeave
+  getEducationLiquidFunds, startGapYear, clearEkskulOnLeave
 } from '../engine/education-engine.js?v=v45';
 import {
   getHousingOptionsForSchool, getDefaultHousingForSchool,
@@ -98,19 +98,26 @@ export function renderEduSchoolPickerModal(root, state, ctx, modal, { isFromQueu
     modal._housingId = selectedHousing;
     const chosenOpt = options.find((o) => o.id === selectedHousing) || options[0];
     const effTuition = freeTuition ? 0 : ev.annualCost;
-    const totalYearly = effTuition + (chosenOpt?.costYearly || 0);
+    const housingCost = chosenOpt?.costYearly || 0;
+    const totalYearly = effTuition + housingCost;
     const famBudget = Math.max(0, Number(ev.familyYearlyEdu) || 0);
-    const ageNow = Number(state.char?.age || 0);
-    const bankBal = (ageNow >= 17 && state.finance?.bankAccount?.opened && state.finance.bankAccount.type === 'reguler')
-      ? Math.max(0, Math.round(state.finance.bankAccount.balance || 0))
-      : 0;
-    const liquidNow = Math.max(0, Math.round(state.finance?.cash || 0)) + bankBal;
+    const liquidNow = getEducationLiquidFunds(state);
     const combinedFunds = famBudget + liquidNow;
+    const tuitionSelfNeed = Math.max(0, effTuition - famBudget);
+    const famLeftAfterTuition = Math.max(0, famBudget - effTuition);
+    const housingSelfNeed = Math.max(0, housingCost - famLeftAfterTuition);
+    const selfUpfrontNeed = tuitionSelfNeed + housingSelfNeed;
+    const canDeferBasic = ['asrama', 'numpang_saudara', 'kos_hemat'].includes(selectedHousing)
+      && housingSelfNeed > 0
+      && selfUpfrontNeed > liquidNow
+      && liquidNow >= tuitionSelfNeed;
     const hStatus = totalYearly <= 0 || famBudget >= totalYearly
       ? { text: 'AMAN', cls: 'aman' }
       : combinedFunds >= totalYearly
         ? { text: 'BERAT', cls: 'berat' }
-        : { text: 'TERLALU MAHAL', cls: 'tidak' };
+        : canDeferBasic
+          ? { text: 'CICIL BULANAN', cls: 'berat' }
+          : { text: 'TERLALU MAHAL', cls: 'tidak' };
 
     root.innerHTML = `
       <div class="modal-backdrop" id="edutr-bd">
@@ -148,7 +155,7 @@ export function renderEduSchoolPickerModal(root, state, ctx, modal, { isFromQueu
             </div>
             <div class="panel-card" style="margin-top:10px;font-size:12.5px;">
               <div class="fin-row"><span>SPP / UKT tahunan</span><strong>${effTuition > 0 ? rp(effTuition) : 'Gratis'}</strong></div>
-              <div class="fin-row"><span>Hunian (${chosenOpt?.shortLabel || '-'})</span><strong>${chosenOpt?.costYearly > 0 ? rp(chosenOpt.costYearly) : 'Rp 0'}</strong></div>
+              <div class="fin-row"><span>Hunian (${chosenOpt?.shortLabel || '-'})</span><strong>${housingCost > 0 ? rp(housingCost) : (chosenOpt?.freeViaScholarship ? 'Gratis (Beasiswa)' : 'Rp 0')}</strong></div>
               <div class="fin-row"><span>Anggaran keluarga / tabungan</span><strong style="font-variant-numeric:tabular-nums;">${rp(famBudget)} / ${rp(liquidNow)}</strong></div>
               <div class="fin-row" style="border-top:1px solid var(--border, #e2e8f0);padding-top:6px;margin-top:6px;align-items:center;">
                 <span><strong>Total Gabungan / Tahun</strong></span>
@@ -159,10 +166,19 @@ export function renderEduSchoolPickerModal(root, state, ctx, modal, { isFromQueu
               </div>
             </div>
           </div>
-          <div style="padding-top:10px;">
-            <button class="btn-primary" id="ed-h-confirm" style="width:100%;min-height:48px;">
-              Konfirmasi &amp; Daftar (${totalYearly > 0 ? rp(totalYearly) + '/th' : 'Gratis'})
-            </button>
+          <div class="choice-stack" style="padding-top:10px;gap:6px;">
+            ${canDeferBasic ? `
+              <button class="btn-primary" id="ed-h-defer" style="width:100%;min-height:48px;">
+                Daftar &amp; Bayar Hunian Bulanan (Tagihan Tahun Berjalan)
+              </button>
+              <button class="btn-sec" id="ed-h-confirm" style="width:100%;min-height:42px;font-size:12px;">
+                Bayar Lunas 1 Tahun (${rp(selfUpfrontNeed)})
+              </button>
+            ` : `
+              <button class="btn-primary" id="ed-h-confirm" style="width:100%;min-height:48px;">
+                Konfirmasi &amp; Daftar (${totalYearly > 0 ? rp(totalYearly) + '/th' : 'Gratis'})
+              </button>
+            `}
           </div>
         </div>
       </div>`;
@@ -176,13 +192,16 @@ export function renderEduSchoolPickerModal(root, state, ctx, modal, { isFromQueu
       modal._housingId = b.dataset.pickH;
       rerender();
     }));
-    root.querySelector('#ed-h-confirm')?.addEventListener('click', () => {
+    const doEnroll = (deferHousing = false) => {
       const res = enrollInstitution(state, level, sch.id, modal._majorId || majorSel, modal._selectedTrackId || null, {
-        housingId: selectedHousing
+        housingId: selectedHousing,
+        deferHousing
       });
       ctx.toast(res.msg);
       if (res.ok) { ctx.save(); dismissEdu(); }
-    });
+    };
+    root.querySelector('#ed-h-confirm')?.addEventListener('click', () => doEnroll(false));
+    root.querySelector('#ed-h-defer')?.addEventListener('click', () => doEnroll(true));
     return;
   }
 

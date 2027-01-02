@@ -2,9 +2,12 @@ import { getSeason, getEraInfo, rp, eraCost } from '../../data/eras.js?v=v45';
 import { EKSKUL_CATALOG, CLIQUES } from '../../data/education-data.js?v=v45';
 import { OLYMPIAD_LIST, getOlympiadsForLevel } from '../../data/olympiad-data.js?v=v45';
 import { REL_GROUPS } from '../../data/relationships-data.js?v=v45';
-import { ACTIVITIES_32, ACTIVITY_CATEGORIES, BABY_ACTIONS, TODDLER_ACTIONS } from '../../data/activities-data.js?v=v45';
-import { currentYear, getQuotaCount, getParents, isInPrison } from '../../engine/rules.js?v=v45';
-import { PRISON_ACTIONS, runPrisonAction } from '../../engine/activity-engine.js?v=v45';
+import {
+  ACTIVITIES_32, ACTIVITY_CATEGORIES, ACTIVITY_FILTER_TABS, ACTIVITY_HUB_SECTIONS,
+  BABY_ACTIONS, TODDLER_ACTIONS
+} from '../../data/activities-data.js?v=v45';
+import { currentYear, getQuotaCount, bumpQuota, getParents, isInPrison, getActiveLegalGrievances } from '../../engine/rules.js?v=v45';
+import { PRISON_ACTIONS, getPrisonActionCost, runPrisonAction } from '../../engine/activity-engine.js?v=v45';
 import { renderCareerPanel } from './career-tab.js?v=v45';
 import { renderWeeklySchedulePanel } from './schedule-tab.js?v=v45';
 import { renderLesPanel, renderSkillsPanel } from './les-tab.js?v=v45';
@@ -20,10 +23,10 @@ import {
 } from '../../engine/education-engine.js?v=v45';
 import { getEffectiveDegreeHistory } from '../../data/degree-career-rules.js?v=v45';
 import {
-  performBabyOrToddlerAction, spendTimeWithAll, gatherAndGreetFamily,
+  performBabyOrToddlerAction, gatherAndGreetFamily,
   isNpcInRelasi, canAskOutNpc, performRoleRelAction
 } from '../../engine/relationship-engine.js?v=v45';
-import { getYearsSinceContact } from '../../engine/systemic-logic.js?v=v45';
+import { getYearsSinceContact, markNpcContact } from '../../engine/systemic-logic.js?v=v45';
 import { getPartnerLocationStatus, getDistantRelativesForMudik } from '../../engine/partner-engine.js?v=v45';
 import { getHousingOptionsForSchool } from '../../engine/student-housing-engine.js?v=v45';
 import { getEffectiveTrackLabel } from '../../engine/admission-engine.js?v=v45';
@@ -32,7 +35,7 @@ import { drawPixelAvatar } from '../pixel-avatar.js?v=v45';
 import { pxIcon, iconFor } from '../pixel-icons.js?v=v45';
 import { getLifeStageInfo, classifyJournalMoment, renderMomentPolaroidHtml } from '../polaroid-portrait.js?v=v45';
 import { getOwnedLaptopInfo } from '../../engine/phone-engine.js?v=v45';
-import { isHighSocietyUnlocked } from '../../engine/underworld-engine.js?v=v45';
+import { isHighSocietyUnlocked, isFameUnlocked } from '../../engine/underworld-engine.js?v=v45';
 import { esc } from '../ui-config.js?v=v45';
 
 function barColor(v) {
@@ -624,14 +627,39 @@ export function renderAssetsTab(el, state, ctx) {
 
 // ===== 4. RELASI =====
 export function renderRelTab(el, state, ctx) {
+  const npcs = Array.isArray(state.npcs) ? state.npcs : [];
   const hasLivingParents = getParents(state).length > 0;
   const coreFamGroups = new Set(['parents', 'step_parents', 'partner', 'children', 'step_children', 'siblings', 'step_siblings', 'grandparents', 'in_laws']);
-  const livingCoreFamCount = (state.npcs || []).filter((n) => n && n.alive && !n.abandoned && coreFamGroups.has(n.group)).length;
+  const livingCoreFam = npcs.filter((n) => n && n.alive && !n.abandoned && coreFamGroups.has(n.group));
+  const extraGreetContacts = npcs.filter((n) => (
+    n && n.alive && !n.abandoned && (
+      n.group === 'grandchildren'
+      || (n.group === 'friends' && n.inRelasi !== false && !n.isEnemy && (n.isBestFriend || (n.closeness ?? 0) >= 55))
+    )
+  ));
+  const greetableCount = livingCoreFam.length + extraGreetContacts.length;
   const familyGatherUsed = getQuotaCount(state.quotas?.act || {}, 'family_gather') >= 1;
   const inJail = isInPrison(state);
   const distantTargets = getDistantRelativesForMudik(state);
+  const descendants = npcs.filter((n) => n && (n.group === 'children' || n.group === 'step_children' || n.group === 'grandchildren'));
+  const descendantsCount = descendants.length;
+  const livingChildrenCount = descendants.filter((n) => n.alive && (n.group === 'children' || n.group === 'step_children')).length;
+  const livingGrandchildrenCount = descendants.filter((n) => n.alive && n.group === 'grandchildren').length;
+  const canSetLiving = state.char.age >= 18 && hasLivingParents && state.char.kkStatus !== 'dicoret';
   const relQuery = String(ctx._relQuery || '').trim().toLowerCase();
   const relCat = ctx._relCat || 'semua';
+
+  const greetLocked = familyGatherUsed || inJail || greetableCount === 0;
+  const greetBadge = inJail
+    ? 'Di Lapas'
+    : familyGatherUsed
+      ? 'Sudah th ini'
+      : greetableCount === 0
+        ? 'Kosong'
+        : '1×/th';
+  const greetSub = greetableCount > 0
+    ? `${greetableCount} keluarga & teman dekat`
+    : 'Belum ada kontak dekat';
 
   el.innerHTML = `
     ${renderFocusHintStripHtml(state, 'relasi')}
@@ -648,52 +676,48 @@ export function renderRelTab(el, state, ctx) {
         <option value="late"${relCat === 'late' ? ' selected' : ''}>Mendiang</option>
       </select>
     </div>
-    <div class="menu-list" style="margin-bottom:8px;">
-      ${livingCoreFamCount > 0 ? `
-        <button class="menu-row rel-qol-row ${familyGatherUsed || inJail ? 'locked' : ''}" id="rel-family-gather" ${familyGatherUsed || inJail ? 'disabled' : ''}>
-          <div class="menu-left">
-            <span class="menu-ico">${pxIcon('heart', 16)}</span>
-            <div style="text-align:left;min-width:0;">
-              <div class="menu-label">Kumpul &amp; Sapa Semua Keluarga</div>
-              <div style="font-size:11px;color:var(--text-muted);">${livingCoreFamCount} anggota keluarga inti · 1 klik</div>
-            </div>
-          </div>
-          <span class="tag-pill ${familyGatherUsed ? '' : 'mint'}">${inJail ? 'Di Lapas' : familyGatherUsed ? 'Sudah th ini' : '1×/th'}</span>
-        </button>
-      ` : ''}
-      ${!inJail && (distantTargets.length > 0 || state.char.age >= 17) ? `
-        <button class="menu-row" id="rel-mudik-btn">
-          <div class="menu-left">
-            <span class="menu-ico" style="font-size:15px;">🚆</span>
-            <div style="text-align:left;min-width:0;">
-              <div class="menu-label">Mudik / Kunjungi Kontak</div>
-              <div style="font-size:11px;color:var(--text-muted);">${distantTargets.length > 0 ? `${distantTargets.length} kontak beda kota / LDR` : 'Kunjungi orang tua atau pasangan jarak jauh'}</div>
-            </div>
-          </div>
-          <span class="tag-pill ${distantTargets.length > 0 ? 'amber' : ''}">${distantTargets.length > 0 ? `${distantTargets.length} LDR` : 'Info'}</span>
-        </button>
-      ` : ''}
-      <button class="menu-row" id="rel-tree">
-        <div class="menu-left"><span class="menu-ico">${pxIcon('tree', 16)}</span><span class="menu-label">Silsilah Keluarga</span></div>
-        <span class="chev">${pxIcon('chev', 12)}</span>
+    <div class="rel-quick-grid" aria-label="Aksi Cepat Relasi">
+      <button type="button" class="rel-quick-btn is-primary ${greetLocked ? 'locked' : ''}" id="rel-family-gather" ${greetLocked ? 'disabled' : ''}>
+        <div class="rel-quick-top">
+          <span class="menu-ico">${pxIcon('heart', 15)}</span>
+          <span class="tag-pill ${greetLocked ? '' : 'mint'}">${esc(greetBadge)}</span>
+        </div>
+        <div class="rel-quick-title">Sapa Semua Kontak</div>
+        <div class="rel-quick-sub">${esc(greetSub)}</div>
       </button>
-      ${state.char.age >= 18 && hasLivingParents && state.char.kkStatus !== 'dicoret' ? `
-        <button class="menu-row" id="rel-living">
-          <div class="menu-left"><span class="menu-ico">${pxIcon(state.char.livingWithParents ? 'rumah' : 'bag', 16)}</span><span class="menu-label">Atur Tempat Tinggal</span></div>
-          <span class="tag-pill cyan">${state.char.livingWithParents ? 'Ikut Ortu' : 'Mandiri'}</span>
+      ${!inJail && distantTargets.length > 0 ? `
+        <button type="button" class="rel-quick-btn is-accent" id="rel-mudik-btn">
+          <div class="rel-quick-top">
+            <span class="menu-ico">${pxIcon('map', 15)}</span>
+            <span class="tag-pill amber">${distantTargets.length} LDR</span>
+          </div>
+          <div class="rel-quick-title">Mudik / Kunjungi (${distantTargets.length})</div>
+          <div class="rel-quick-sub">Temui kontak beda kota/negara</div>
         </button>
       ` : ''}
-      ${state.char.age >= 12 ? `
-        <button class="menu-row" id="rel-all">
-          <div class="menu-left"><span class="menu-ico">${pxIcon('rel', 16)}</span><span class="menu-label">Habiskan Waktu Bersama Semua</span></div>
-          <span class="chev">${pxIcon('chev', 12)}</span>
+      <button type="button" class="rel-quick-btn" id="rel-tree">
+        <div class="rel-quick-top">
+          <span class="menu-ico">${pxIcon('tree', 15)}</span>
+          <span class="chev">${pxIcon('chev', 11)}</span>
+        </div>
+        <div class="rel-quick-title">Pohon Keluarga</div>
+        <div class="rel-quick-sub">Lihat silsilah generasi</div>
+      </button>
+      ${descendantsCount > 0 ? `
+        <button type="button" class="rel-quick-btn is-accent" id="rel-children-hub">
+          <div class="rel-quick-top">
+            <span class="menu-ico">${pxIcon('people', 15)}</span>
+            <span class="tag-pill cyan">${descendantsCount}</span>
+          </div>
+          <div class="rel-quick-title">Hub Anak &amp; Cucu</div>
+          <div class="rel-quick-sub">${livingChildrenCount} anak${livingGrandchildrenCount > 0 ? ` · ${livingGrandchildrenCount} cucu` : ''}</div>
         </button>
       ` : ''}
     </div>
     <div id="rel-sections-mount">
     ${(() => {
-      const bfCount = state.npcs.filter((n) => n.alive && n.isBestFriend).length;
-      const enemyCount = state.npcs.filter((n) => n.alive && n.group === 'friends' && n.isEnemy).length;
+      const bfCount = npcs.filter((n) => n.alive && n.isBestFriend).length;
+      const enemyCount = npcs.filter((n) => n.alive && n.group === 'friends' && n.isEnemy).length;
       const familyKeys = new Set([
         'parents', 'step_parents', 'siblings', 'step_siblings',
         'grandparents', 'grandchildren', 'nieces', 'extended', 'in_laws'
@@ -707,8 +731,8 @@ export function renderRelTab(el, state, ctx) {
         let extraTags = '';
         if (n.alive && n.group === 'partner') {
           const loc = getPartnerLocationStatus(state, n);
-          extraTags = `<span class="tag-pill ${loc.badgeTone}">${loc.label}</span>`;
-          if (n.visa?.code) extraTags += `<span class="tag-pill cyan">${n.visa.code}</span>`;
+          extraTags = `<span class="tag-pill ${esc(loc.badgeTone)}">${esc(loc.label)}</span>`;
+          if (n.visa?.code) extraTags += `<span class="tag-pill cyan">${esc(n.visa.code)}</span>`;
         } else if (n.alive && n.group === 'children') {
           extraTags = (n.isOutOfWedlock && !n.acknowledged)
             ? '<span class="tag-pill amber">Luar Nikah</span>'
@@ -718,50 +742,57 @@ export function renderRelTab(el, state, ctx) {
           else if (n.exKind === 'fling') extraTags += '<span class="tag-pill cyan">Fling</span>';
         }
         if (n.alive && (n.autoMaintain === 'santai' || n.autoMaintain === 'hangat')) {
-          extraTags += `<span class="tag-pill mint">Otomatis</span>`;
+          extraTags += '<span class="tag-pill mint">Otomatis</span>';
         }
         const subMeta = n.group === 'children' && n.otherParentName
           ? ` · Bersama ${esc(n.otherParentName)}`
           : '';
+        const closeVal = Math.max(0, Math.min(100, Math.round(Number(n.closeness ?? 50))));
         return `
         <button class="npc-row" data-npc="${esc(n.id)}">
           <div class="avatar-frame sm"><canvas data-npccv="${esc(n.id)}"></canvas></div>
           <div class="npc-info">
             <div class="npc-name">${esc(n.name)} ${n.isBestFriend ? '<span class="tag-pill cyan">Sahabat</span>' : ''}${n.isEnemy ? '<span class="tag-pill red">Musuh</span>' : ''}${extraTags}${gapYrs >= 2 ? `<span class="tag-pill amber">Tak disapa ${gapYrs} th</span>` : ''}</div>
             <div class="npc-role">${esc(n.classRole || n.role)}${n.nickname && n.nickname !== n.name ? ` ("${esc(n.nickname)}")` : ''} · ${n.age} th${subMeta}</div>
-            ${n.alive ? `<div class="mini-bar"><div class="mini-fill" style="width:${n.closeness}%;background:${barColor(n.closeness)};"></div></div>` : ''}
+            ${n.alive ? `<div class="mini-bar"><div class="mini-fill" style="width:${closeVal}%;background:${barColor(closeVal)};"></div></div>` : ''}
           </div>
           <span class="chev">${pxIcon('chev', 12)}</span>
         </button>`;
       };
       const sections = [
-        { key: 'partner', title: 'Pasangan', items: state.npcs.filter((n) => n.group === 'partner' && matchQuery(n)) },
-        { key: 'children', title: 'Anak', items: state.npcs.filter((n) => (n.group === 'children' || n.group === 'step_children') && matchQuery(n)) },
+        { key: 'partner', title: 'Pasangan', items: npcs.filter((n) => n.group === 'partner' && matchQuery(n)) },
+        { key: 'children', title: 'Anak', items: npcs.filter((n) => (n.group === 'children' || n.group === 'step_children') && matchQuery(n)) },
         {
           key: 'family',
           title: 'Keluarga',
+          actionHtml: canSetLiving
+            ? `<button type="button" class="rel-living-chip" id="rel-living">${pxIcon(state.char.livingWithParents ? 'rumah' : 'bag', 12)} ${state.char.livingWithParents ? 'Ikut Ortu' : 'Mandiri'}</button>`
+            : '',
           items: REL_GROUPS
             .filter((g) => familyKeys.has(g.key))
-            .flatMap((g) => state.npcs.filter((n) => n.group === g.key && matchQuery(n)))
+            .flatMap((g) => npcs.filter((n) => n.group === g.key && matchQuery(n)))
         },
         {
           key: 'friends',
           title: 'Sahabat & Teman',
           badge: `Sahabat ${bfCount}/2${enemyCount ? ` · ${enemyCount} Musuh` : ''}`,
-          items: state.npcs
+          items: npcs
             .filter((n) => n.group === 'friends' && n.inRelasi !== false && matchQuery(n))
             .sort((a, b) => Number(Boolean(b.isBestFriend)) - Number(Boolean(a.isBestFriend)) || (b.closeness ?? 0) - (a.closeness ?? 0))
         },
-        { key: 'exes', title: 'Mantan & Fling', items: state.npcs.filter((n) => n.group === 'exes' && matchQuery(n)) },
-        { key: 'pets', title: 'Peliharaan', items: state.npcs.filter((n) => n.group === 'pets' && matchQuery(n)) },
-        { key: 'late', title: 'Mendiang', items: state.npcs.filter((n) => n.group === 'late' && matchQuery(n)) }
+        { key: 'exes', title: 'Mantan & Fling', items: npcs.filter((n) => n.group === 'exes' && matchQuery(n)) },
+        { key: 'pets', title: 'Peliharaan', items: npcs.filter((n) => n.group === 'pets' && matchQuery(n)) },
+        { key: 'late', title: 'Mendiang', items: npcs.filter((n) => n.group === 'late' && matchQuery(n)) }
       ].filter((sec) => relCat === 'semua' || sec.key === relCat);
       const html = sections.map((sec) => {
         if (!sec.items.length) return '';
         return `
           <div class="section-bar">
-            <span class="section-title">${sec.title}</span>
-            ${sec.badge ? `<span class="tag-pill cyan">${sec.badge}</span>` : ''}
+            <span class="section-title">${esc(sec.title)}</span>
+            <div class="rel-sec-right">
+              ${sec.badge ? `<span class="tag-pill cyan">${esc(sec.badge)}</span>` : ''}
+              ${sec.actionHtml || ''}
+            </div>
           </div>
           <div class="menu-list">${sec.items.map(renderNpcRow).join('')}</div>`;
       }).join('');
@@ -785,13 +816,56 @@ export function renderRelTab(el, state, ctx) {
     ctx.openModal({ type: 'mudik_visit_modal' });
   });
   el.querySelector('#rel-family-gather')?.addEventListener('click', () => {
-    ctx.runAction(() => gatherAndGreetFamily(state));
+    ctx.runAction(() => {
+      if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa menyapa semua kontak selama di lapas.' };
+      if (getQuotaCount(state.quotas?.act || {}, 'family_gather') >= 1) {
+        return { ok: false, msg: 'Sapa Semua Kontak sudah dilakukan tahun ini.' };
+      }
+      const boostExtras = (list) => {
+        for (const c of list) {
+          c.closeness = Math.max(0, Math.min(100, (c.closeness ?? 50) + (c.isBestFriend ? 6 : 5)));
+          c.trust = Math.max(0, Math.min(100, (c.trust ?? 55) + 2));
+          markNpcContact(state, c);
+        }
+      };
+      if (livingCoreFam.length > 0) {
+        const res = gatherAndGreetFamily(state);
+        if (!res?.ok) return res;
+        if (extraGreetContacts.length > 0) {
+          boostExtras(extraGreetContacts);
+          const total = (res.count || livingCoreFam.length) + extraGreetContacts.length;
+          res.count = total;
+          res.msg = `Berhasil menyapa ${total} kontak (${livingCoreFam.length} keluarga inti & ${extraGreetContacts.length} teman/cucu)!`;
+        } else {
+          res.msg = `Berhasil menyapa ${res.count || livingCoreFam.length} kontak keluarga inti!`;
+        }
+        res.inline = true;
+        return res;
+      }
+      if (extraGreetContacts.length === 0) {
+        return { ok: false, msg: 'Belum ada kontak keluarga atau teman dekat yang bisa disapa.' };
+      }
+      if (!state.quotas) state.quotas = { act: {} };
+      if (!state.quotas.act) state.quotas.act = {};
+      bumpQuota(state.quotas.act, 'family_gather');
+      boostExtras(extraGreetContacts);
+      if (state.char?.stats) {
+        state.char.stats.kebahagiaan = Math.max(0, Math.min(100, (state.char.stats.kebahagiaan ?? 50) + 5));
+        state.char.stats.stres = Math.max(0, Math.min(100, (state.char.stats.stres ?? 20) - 3));
+      }
+      return {
+        ok: true,
+        inline: true,
+        count: extraGreetContacts.length,
+        msg: `Berhasil menyapa ${extraGreetContacts.length} teman dekat & cucu!`
+      };
+    });
   });
   el.querySelector('#rel-tree')?.addEventListener('click', () => { ctx.openModal({ type: 'family_tree' }); });
+  el.querySelector('#rel-children-hub')?.addEventListener('click', () => { ctx.openModal({ type: 'children_hub_modal' }); });
   el.querySelector('#rel-living')?.addEventListener('click', () => { ctx.openModal({ type: 'living_choice' }); });
-  el.querySelector('#rel-all')?.addEventListener('click', () => ctx.confirmAction({ category: 'RELASI', ribbonTone: 'mint', ico: 'rel', title: 'Habiskan Waktu Bersama Semua', prompt: 'Kumpul bersama kerabat dan teman terdekat hari ini?', cost: 0, cta: 'Kumpul Bersama', onConfirm: () => spendTimeWithAll(state) }));
   el.querySelectorAll('[data-npccv]').forEach((cv) => {
-    const npc = state.npcs.find((n) => n.id === cv.dataset.npccv);
+    const npc = npcs.find((n) => n.id === cv.dataset.npccv);
     if (npc) drawPixelAvatar(cv, npc);
   });
   el.querySelectorAll('[data-npc]').forEach((b) => b.addEventListener('click', () => {
@@ -807,75 +881,249 @@ export function renderActivitiesTab(el, state, ctx) {
     clearTimeout(activeActHoldTimer);
     activeActHoldTimer = null;
   }
-  const age = state.char.age;
-  const year = currentYear(state);
+  const age = Number(state.char?.age) || 0;
   const cat = ctx.actCat || 'semua';
   const imprisoned = isInPrison(state);
-  const PRISON_ALLOWED_ACTS = new Set(['doctor', 'pray', 'mind_body', 'will', 'surrender', 'time_machine']);
+  const abroadNow = Boolean(state?.char?.country && state.char.country !== 'Indonesia');
+  const activeGrievances = getActiveLegalGrievances(state);
+  const hauntedCount = (state.finance?.properties || []).filter((p) => p && p.haunted).length;
+  const PRISON_ALLOWED_IDS = new Set(['doctor', 'spiritual_hub', 'pray', 'mind_body', 'will', 'surrender']);
 
-  const isLockedAct = (a) => {
-    if (imprisoned && !PRISON_ALLOWED_ACTS.has(a.id)) return 'Di Lapas';
-    if (age < a.minAge) return `Min ${a.minAge} th`;
-    if (a.requireFame && state.char.hidden.ketenaran < 20) return 'Belum Terkenal';
-    if (a.requireRoyal && !state.char.isRoyal) return 'Khusus Trah';
-    if (a.requireElite && !isHighSocietyUnlocked(state)) return 'Khusus Elite';
+  const allMenuItems = ACTIVITY_HUB_SECTIONS.flatMap((sec) => sec.items);
+
+  const isLockedItem = (item) => {
+    if (imprisoned && !PRISON_ALLOWED_IDS.has(item.id)) return 'Di Lapas';
+    if (age < (item.minAge || 0)) return `Min ${item.minAge} th`;
+    if (item.requireFame && !isFameUnlocked(state)) return 'Belum Terkenal';
+    if (item.requireRoyal && !state.char?.isRoyal) return 'Khusus Trah';
+    if (item.requireElite && !isHighSocietyUnlocked(state)) return 'Khusus Elite';
     return null;
   };
 
-  const renderActRow = (a) => {
-    const lockMsg = isLockedAct(a);
+  const getItemTitle = (item) => {
+    if (abroadNow && item.abroadTitle) return item.abroadTitle;
+    return item.title || item.name || item.id;
+  };
+
+  const getItemSub = (item) => {
+    if (abroadNow && item.id === 'cfd') return 'Jalan santai, lari pagi & kulineran taman kota';
+    if (item.id === 'lawsuit') {
+      return activeGrievances.length > 0
+        ? `${activeGrievances.length} kasus hukum aktif siap diajukan ke pengadilan`
+        : 'Belum ada sengketa aktif — kasus nyata muncul otomatis';
+    }
+    if (item.id === 'mystic_hub') {
+      return hauntedCount > 0
+        ? `${hauntedCount} properti angker siap diruwat atau dibuat konten uji nyali`
+        : item.sub;
+    }
+    return item.sub || '';
+  };
+
+  const getItemBadgeHtml = (item, lockMsg) => {
+    if (lockMsg) return `<span class="tag-pill">${esc(lockMsg)}</span>`;
+    if (item.id === 'lawsuit' && activeGrievances.length > 0) {
+      return `<span class="act-live-badge is-alert">${activeGrievances.length} Kasus</span>`;
+    }
+    if (item.id === 'mystic_hub' && hauntedCount > 0) {
+      return `<span class="act-live-badge is-mystic">${hauntedCount} Angker</span>`;
+    }
+    return '';
+  };
+
+  const openActivityItem = (aid) => {
+    const found = allMenuItems.find((x) => x.id === aid);
+    if (aid === 'fitness' || aid === 'jogging' || aid === 'gym') { ctx.openModal({ type: 'fitness_hub' }); return; }
+    if (aid === 'appearance_hub') { ctx.openModal({ type: 'appearance_hub' }); return; }
+    if (aid === 'chance_hub') { ctx.openModal({ type: 'chance_hub' }); return; }
+    if (aid === 'spiritual_hub') { ctx.openModal({ type: 'spiritual_hub' }); return; }
+    if (aid === 'mystic_hub') { ctx.openModal({ type: 'mystic_hub' }); return; }
+    if (aid === 'crime') { ctx.openModal({ type: 'underworld_dashboard' }); return; }
+    if (aid === 'fame') { ctx.openModal({ type: 'fame_dashboard' }); return; }
+    if (aid === 'royalty') { ctx.openModal({ type: 'keraton_dashboard' }); return; }
+    if (aid === 'high_society') { ctx.openModal({ type: 'elite_dashboard' }); return; }
+    if (aid === 'fishing') { ctx.openModal({ type: 'fishing_minigame_modal' }); return; }
+    if (found?.openType && found.openType !== 'activity_options') {
+      ctx.openModal({ type: found.openType });
+      return;
+    }
+    ctx.openModal({ type: 'activity_options', actId: aid });
+  };
+
+  const renderActRow = (item) => {
+    const lockMsg = isLockedItem(item);
+    const title = getItemTitle(item);
+    const sub = getItemSub(item);
+    const badgeHtml = getItemBadgeHtml(item, lockMsg);
     return `
-      <div class="menu-row ${lockMsg ? 'locked' : ''}" data-open-act="${a.id}" data-locked="${lockMsg ? '1' : '0'}">
-        <div class="menu-left">
-          <span class="menu-ico">${iconFor(a.ico, 16)}</span>
-          <span class="menu-label">${a.name}</span>
+      <div class="menu-row act-pocket-row ${lockMsg ? 'locked' : ''}" data-open-act="${esc(item.id)}" data-locked="${lockMsg ? '1' : '0'}">
+        <div class="menu-left act-pocket-left">
+          <span class="menu-ico act-pocket-ico">${iconFor(item.ico, 16)}</span>
+          <div class="act-pocket-text">
+            <div class="menu-label act-pocket-title">${esc(title)}</div>
+            ${sub ? `<div class="act-pocket-sub">${esc(sub)}</div>` : ''}
+          </div>
         </div>
         <div class="menu-right">
-          ${lockMsg ? `<span class="tag-pill">${lockMsg}</span>` : ''}
+          ${badgeHtml}
           <span class="chev">${pxIcon('chev', 12)}</span>
         </div>
       </div>`;
   };
 
-  const HIDDEN_FITNESS_DUPLICATES = new Set(['jogging', 'gym']);
-  const ageEligibleActs = ACTIVITIES_32.filter((a) => !HIDDEN_FITNESS_DUPLICATES.has(a.id) && age >= (a.minAge || 0));
-  const visibleCats = ACTIVITY_CATEGORIES.filter((c) => c.id === 'semua' || ageEligibleActs.some((a) => a.cat === c.id));
-  const effectiveCat = visibleCats.some((c) => c.id === cat) ? cat : 'semua';
-  const favActs = ageEligibleActs.filter((a) => state.favorites.includes(a.id));
-  const filtered = ageEligibleActs.filter((a) => effectiveCat === 'semua' || a.cat === effectiveCat);
+  const renderInfluenceCard = (item) => {
+    const lockMsg = isLockedItem(item);
+    const title = getItemTitle(item);
+    const sub = getItemSub(item);
+    const toneClass = item.tone ? `tone-${item.tone}` : '';
+    return `
+      <div class="act-inf-card ${toneClass} ${lockMsg ? 'locked' : ''}" data-open-act="${esc(item.id)}" data-locked="${lockMsg ? '1' : '0'}">
+        <div class="act-inf-top">
+          <span class="act-inf-ico">${iconFor(item.ico, 18)}</span>
+          ${lockMsg ? `<span class="act-inf-lock">${esc(lockMsg)}</span>` : `<span class="chev">${pxIcon('chev', 11)}</span>`}
+        </div>
+        <div class="act-inf-title">${esc(title)}</div>
+        <div class="act-inf-sub">${esc(sub)}</div>
+      </div>`;
+  };
+
+  const isEligibleForMenu = (item) => {
+    if (age < (item.minAge || 0)) return false;
+    if (item.hideIfNotRoyal && !state.char?.isRoyal) return false;
+    return true;
+  };
+
+  const eligibleSections = ACTIVITY_HUB_SECTIONS.map((sec) => ({
+    ...sec,
+    items: sec.items.filter(isEligibleForMenu)
+  })).filter((sec) => sec.items.length > 0);
+  const ageEligibleActs = eligibleSections.flatMap((sec) => sec.items);
+
+  const visibleFilterTabs = ACTIVITY_FILTER_TABS.filter((t) => (
+    t.id === 'semua' || eligibleSections.some((sec) => sec.filterCat === t.id)
+  ));
+  const effectiveCat = visibleFilterTabs.some((t) => t.id === cat) ? cat : 'semua';
+
+  const resolveFavoriteItem = (favId) => {
+    const direct = allMenuItems.find((x) => x.id === favId && isEligibleForMenu(x));
+    if (direct) return direct;
+    const legacy = ACTIVITIES_32.find((a) => a.id === favId && age >= (a.minAge || 0));
+    if (!legacy) return null;
+    return {
+      id: legacy.id,
+      title: legacy.name,
+      sub: '',
+      ico: legacy.ico,
+      minAge: legacy.minAge,
+      requireFame: legacy.requireFame,
+      requireRoyal: legacy.requireRoyal,
+      requireElite: legacy.requireElite
+    };
+  };
+  const favItems = (state.favorites || []).map(resolveFavoriteItem).filter(Boolean);
+
   const nextUnlockHint = age < 6
-    ? 'Usia 6+ buka Sekolah, Jadwal & Hobi'
+    ? 'Usia 6+ buka Olahraga, Hobi & Ibadah'
     : age < 10
-      ? 'Usia 10+ buka HP & ChatAja'
+      ? 'Usia 10+ buka Meditasi, Mistis & Taruhan'
       : age < 13
-        ? 'Usia 13+ buka Medsos & Asmara'
+        ? 'Usia 13+ buka Asmara & Ketenaran'
         : age < 18
-          ? 'Usia 18+ buka Karier Dewasa, Investasi & Bisnis'
+          ? 'Usia 18+ buka Gugatan Hukum, Kesuburan & Elite'
           : '';
+
+  const buildSectionsHtml = (queryRaw) => {
+    if (imprisoned) {
+      const prisonItems = allMenuItems.filter((it) => PRISON_ALLOWED_IDS.has(it.id) && age >= (it.minAge || 0));
+      return `<div class="menu-list">${prisonItems.map(renderActRow).join('')}</div>`;
+    }
+
+    const q = String(queryRaw || '').trim().toLowerCase();
+    if (q) {
+      const matched = ageEligibleActs.filter((item) => {
+        const hay = `${getItemTitle(item)} ${item.title} ${item.abroadTitle || ''} ${item.sub || ''} ${item.keywords || ''} ${item.id}`.toLowerCase();
+        return hay.includes(q);
+      });
+      if (!matched.length) {
+        return `
+          <div class="act-search-empty">
+            <div>Tidak ada aktivitas yang cocok dengan "<strong>${esc(queryRaw.trim())}</strong>".</div>
+            <button type="button" class="btn-sec" id="btn-act-reset-search" style="margin-top:8px;">Reset Pencarian</button>
+          </div>`;
+      }
+      return `
+        <div class="act-sec-label">HASIL PENCARIAN (${matched.length})</div>
+        <div class="menu-list">${matched.map(renderActRow).join('')}</div>`;
+    }
+
+    const sectionsToShow = effectiveCat === 'semua'
+      ? eligibleSections
+      : eligibleSections.filter((sec) => sec.filterCat === effectiveCat);
+
+    return sectionsToShow.map((sec) => {
+      if (sec.highlight) {
+        return `
+          <div class="act-section-block is-influence" data-act-sec="${esc(sec.id)}">
+            <div class="act-sec-label is-influence">${esc(sec.title)}</div>
+            <div class="act-influence-grid">
+              ${sec.items.map(renderInfluenceCard).join('')}
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="act-section-block" data-act-sec="${esc(sec.id)}">
+          <div class="act-sec-label">${esc(sec.title)}</div>
+          <div class="menu-list">
+            ${sec.items.map(renderActRow).join('')}
+          </div>
+        </div>`;
+    }).join('');
+  };
+
+  const canShowFooterTimeMachine = !imprisoned && state.meta?.mode === 'santai' && age >= 1;
+  const tmLeft = Number(state.meta?.timeMachineLeft ?? 0);
 
   el.innerHTML = `
     ${imprisoned ? `
       <div class="section-bar" style="margin-top:0;">
         <span class="section-title">Aktivitas di Lapas (Sisa ${state.char.inPrison} Tahun)</span>
+        <span class="tag-pill">${PRISON_ACTIONS.length} Aksi</span>
       </div>
       <div class="menu-list" style="margin-bottom:10px;">
         ${PRISON_ACTIONS.map((pa) => {
           const used = getQuotaCount(state.quotas.act, pa.id);
           const exhausted = used >= pa.limit;
-          const shortLbl = pa.id === 'lapas_baca' ? 'Baca Buku' : pa.id === 'lapas_remisi' ? 'Ajukan Remisi' : pa.label;
+          const cost = getPrisonActionCost(state, pa.id);
+          const tagTxt = exhausted
+            ? `${used}/${pa.limit} Habis`
+            : cost > 0
+              ? rp(cost)
+              : pa.id === 'lapas_kabur'
+                ? 'Risiko Ekstrem'
+                : pa.highRisk
+                  ? 'Risiko'
+                  : `${used}/${pa.limit}`;
+          const tagTone = exhausted ? '' : pa.highRisk ? 'red' : cost > 0 ? 'amber' : 'mint';
           return `
-            <button class="menu-row ${exhausted ? 'locked' : ''}" data-prison-act="${pa.id}" ${exhausted ? 'disabled' : ''}>
-              <div class="menu-left">
-                <span class="menu-ico">${iconFor(pa.ico, 16)}</span>
-                <span class="menu-label">${shortLbl}</span>
+            <button class="menu-row act-pocket-row ${exhausted ? 'locked' : ''}" data-prison-act="${pa.id}" ${exhausted ? 'disabled' : ''}>
+              <div class="menu-left act-pocket-left">
+                <span class="menu-ico act-pocket-ico">${iconFor(pa.ico, 16)}</span>
+                <div class="act-pocket-text">
+                  <div class="menu-label act-pocket-title">${esc(pa.label)}</div>
+                  <div class="act-pocket-sub">${esc(pa.desc)}</div>
+                </div>
               </div>
               <div class="menu-right">
-                <span class="tag-pill ${exhausted ? '' : 'mint'}">${used} dari ${pa.limit}</span>
+                <span class="tag-pill ${tagTone}">${esc(tagTxt)}</span>
                 <span class="chev">${pxIcon('chev', 12)}</span>
               </div>
             </button>
           `;
         }).join('')}
+      </div>
+    ` : state.char?.fugitive ? `
+      <div class="panel-card" style="border-color:var(--red);background:rgba(220,38,38,0.08);margin-bottom:10px;font-size:12px;">
+        <strong>🚨 Status Buronan (DPO) Aktif!</strong> Aparat sedang memburumu (Heat ${state.underworld?.heat ?? 100}%). Segera dinginkan jejak lewat <strong>Dunia Bawah &rarr; Cuci Uang</strong> atau <strong>Shredder Laptop</strong>!
       </div>
     ` : ''}
     ${renderFocusHintStripHtml(state, 'aktivitas')}
@@ -889,7 +1137,7 @@ export function renderActivitiesTab(el, state, ctx) {
               <span class="menu-ico" style="font-size:17px;">💻</span>
               <div>
                 <div class="menu-label">Buka Laptop (${esc(lpOwn.deviceName)})</div>
-                <div style="font-size:11px;color:var(--text-muted);">Email, Terminal Saham, Freelance, Cold Wallet, &amp; Minefield</div>
+                <div style="font-size:11px;color:var(--text-muted);">Email, Terminal Saham, Freelance, Cold Wallet, Shredder &amp; Minefield</div>
               </div>
             </div>
             <span class="chev">${pxIcon('chev', 12)}</span>
@@ -911,40 +1159,63 @@ export function renderActivitiesTab(el, state, ctx) {
       </div>
     ` : ''}
 
-    ${!imprisoned && favActs.length ? `
-      <div class="section-bar"><span class="section-title">Favorit</span></div>
-      <div class="menu-list">${favActs.map(renderActRow).join('')}</div>
+    ${!imprisoned && favItems.length ? `
+      <div class="act-sec-label">FAVORIT CEPAT</div>
+      <div class="menu-list" style="margin-bottom:10px;">${favItems.map(renderActRow).join('')}</div>
     ` : ''}
 
-    <div class="section-bar">
-      <span class="section-title">${imprisoned ? 'Layanan Dasar di Lapas' : age < 6 ? 'Aktivitas Dasar' : 'Semua Aktivitas'}</span>
-      ${!imprisoned ? `<span class="tag-pill">${nextUnlockHint || 'Tekan lama: favorit'}</span>` : ''}
-    </div>
-    ${!imprisoned && visibleCats.length > 2 ? `
-      <div class="chip-row">
-        ${visibleCats.map((c) => `<button class="chip-btn ${effectiveCat === c.id ? 'active' : ''}" data-acat="${c.id}">${c.label}</button>`).join('')}
+    ${!imprisoned ? `
+      <div class="act-search-bar">
+        <span class="act-search-ico" aria-hidden="true">🔍</span>
+        <input type="search" id="act-search-input" class="act-search-input" placeholder="Cari aktivitas... (mis. salon, judi, paspor, angker)" value="${esc(ctx.actSearch || '')}" autocomplete="off" />
+        ${(ctx.actSearch || '').trim() ? `<button type="button" class="act-search-clear" id="act-search-clear" aria-label="Hapus pencarian">×</button>` : ''}
       </div>
     ` : ''}
-    <div class="menu-list">
-      ${(imprisoned ? ACTIVITIES_32.filter((a) => PRISON_ALLOWED_ACTS.has(a.id)) : filtered).map(renderActRow).join('')}
+
+    <div class="section-bar" style="margin-top:6px;">
+      <span class="section-title">${imprisoned ? 'Layanan Dasar di Lapas' : age < 6 ? 'Aktivitas Dasar' : 'Daftar Aktivitas'}</span>
+      ${!imprisoned ? `<span class="tag-pill">${nextUnlockHint || 'Tekan lama: favorit'}</span>` : ''}
     </div>
+
+    ${!imprisoned && visibleFilterTabs.length > 2 ? `
+      <div class="chip-row act-filter-row">
+        ${visibleFilterTabs.map((c) => `<button type="button" class="chip-btn ${effectiveCat === c.id ? 'active' : ''}" data-acat="${c.id}">${esc(c.label)}</button>`).join('')}
+      </div>
+    ` : ''}
+
+    <div id="act-sections-wrap">
+      ${buildSectionsHtml(ctx.actSearch || '')}
+    </div>
+
+    ${canShowFooterTimeMachine ? `
+      <div class="act-tm-footer">
+        <button type="button" class="act-tm-link" id="btn-act-footer-tm">
+          <span>⏪ Putar Balik Waktu</span>
+          <span class="act-tm-count">${tmLeft > 0 ? `Sisa ${tmLeft}x` : 'Kuota habis'}</span>
+        </button>
+      </div>
+    ` : ''}
   `;
 
   bindFocusHintLinks(el, ctx);
   el.querySelector('#btn-act-open-laptop')?.addEventListener('click', () => {
     ctx.openModal({ type: 'laptop_desktop' });
   });
+  el.querySelector('#btn-act-footer-tm')?.addEventListener('click', () => {
+    ctx.openModal({ type: 'activity_options', actId: 'time_machine' });
+  });
   el.querySelectorAll('[data-prison-act]').forEach((b) => b.addEventListener('click', () => {
     const pa = PRISON_ACTIONS.find((x) => x.id === b.dataset.prisonAct);
     if (!pa) return;
+    const cost = getPrisonActionCost(state, pa.id);
     ctx.confirmAction({
       category: 'AKTIVITAS LAPAS',
-      ribbonTone: 'amber',
+      ribbonTone: pa.highRisk ? 'red' : 'amber',
       ico: pa.ico,
       title: pa.label,
-      prompt: pa.desc,
+      prompt: cost > 0 ? `${pa.desc}. Biaya pengacara ${rp(cost)} dipotong dari dana tunai/bank.` : pa.desc,
       cost: 0,
-      cta: 'Lakukan',
+      cta: pa.id === 'lapas_kabur' ? 'Nekat Kabur!' : cost > 0 ? 'Ajukan Banding' : 'Lakukan',
       onConfirm: () => runPrisonAction(state, pa.id)
     });
   }));
@@ -961,10 +1232,15 @@ export function renderActivitiesTab(el, state, ctx) {
       onConfirm: () => performBabyOrToddlerAction(state, b.dataset.babyAct)
     });
   }));
-  el.querySelectorAll('[data-acat]').forEach((b) => b.addEventListener('click', () => { ctx.actCat = b.dataset.acat; ctx.refresh(); }));
+  el.querySelectorAll('[data-acat]').forEach((b) => b.addEventListener('click', () => {
+    ctx.actCat = b.dataset.acat;
+    ctx.actSearch = '';
+    ctx.refresh();
+  }));
+
   const toggleFavorite = (id) => {
-    const act = ACTIVITIES_32.find((a) => a.id === id);
-    const label = act?.name || 'Aktivitas';
+    const item = allMenuItems.find((a) => a.id === id) || ACTIVITIES_32.find((a) => a.id === id);
+    const label = item?.title || item?.name || 'Aktivitas';
     if (state.favorites.includes(id)) {
       state.favorites = state.favorites.filter((x) => x !== id);
       ctx.toast(`${label} dihapus dari Favorit.`);
@@ -980,72 +1256,121 @@ export function renderActivitiesTab(el, state, ctx) {
     ctx.refresh();
   };
 
-  el.querySelectorAll('[data-open-act]').forEach((row) => {
-    const aid = row.dataset.openAct;
-    let holdTimer = null;
-    let startX = 0;
-    let startY = 0;
-    let longPressed = false;
+  const bindActivityRows = (container) => {
+    if (!container) return;
+    container.querySelector('#btn-act-reset-search')?.addEventListener('click', () => {
+      ctx.actSearch = '';
+      ctx.refresh();
+    });
+    container.querySelectorAll('[data-open-act]').forEach((row) => {
+      const aid = row.dataset.openAct;
+      let holdTimer = null;
+      let startX = 0;
+      let startY = 0;
+      let longPressed = false;
 
-    const clearHold = () => {
-      if (holdTimer) {
-        clearTimeout(holdTimer);
-        holdTimer = null;
-      }
-      if (activeActHoldTimer) {
-        clearTimeout(activeActHoldTimer);
-        activeActHoldTimer = null;
-      }
-      row.classList.remove('is-holding');
-    };
-
-    row.addEventListener('pointerdown', (ev) => {
-      if (imprisoned) return;
-      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      clearHold();
-      longPressed = false;
-      startX = ev.clientX;
-      startY = ev.clientY;
-      row.classList.add('is-holding');
-      holdTimer = setTimeout(() => {
-        holdTimer = null;
-        activeActHoldTimer = null;
-        longPressed = true;
+      const clearHold = () => {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        if (activeActHoldTimer) {
+          clearTimeout(activeActHoldTimer);
+          activeActHoldTimer = null;
+        }
         row.classList.remove('is-holding');
-        toggleFavorite(aid);
-      }, 550);
-      activeActHoldTimer = holdTimer;
-    });
+      };
 
-    row.addEventListener('pointermove', (ev) => {
-      if (!holdTimer) return;
-      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) {
+      row.addEventListener('pointerdown', (ev) => {
+        if (imprisoned) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
         clearHold();
-      }
-    });
-
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
-      row.addEventListener(evt, clearHold);
-    });
-
-    row.addEventListener('contextmenu', (ev) => {
-      if (!imprisoned) ev.preventDefault();
-    });
-
-    row.addEventListener('click', (ev) => {
-      if (longPressed) {
         longPressed = false;
-        ev.preventDefault();
-        ev.stopPropagation();
-        return;
-      }
-      if (row.dataset.locked === '1') return;
-      if (aid === 'fitness' || aid === 'jogging' || aid === 'gym') { ctx.openModal({ type: 'fitness_hub' }); return; }
-      if (aid === 'crime') { ctx.openModal({ type: 'underworld_dashboard' }); return; }
-      if (aid === 'royalty') { ctx.openModal({ type: 'keraton_dashboard' }); return; }
-      if (aid === 'high_society') { ctx.openModal({ type: 'elite_dashboard' }); return; }
-      if (aid === 'fishing') { ctx.openModal({ type: 'fishing_minigame_modal' }); return; }
-      ctx.openModal({ type: 'activity_options', actId: aid });
+        startX = ev.clientX;
+        startY = ev.clientY;
+        row.classList.add('is-holding');
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          activeActHoldTimer = null;
+          longPressed = true;
+          row.classList.remove('is-holding');
+          toggleFavorite(aid);
+        }, 550);
+        activeActHoldTimer = holdTimer;
+      });
+
+      row.addEventListener('pointermove', (ev) => {
+        if (!holdTimer) return;
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) {
+          clearHold();
+        }
+      });
+
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+        row.addEventListener(evt, clearHold);
+      });
+
+      row.addEventListener('contextmenu', (ev) => {
+        if (!imprisoned) ev.preventDefault();
+      });
+
+      row.addEventListener('click', (ev) => {
+        if (longPressed) {
+          longPressed = false;
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
+        if (row.dataset.locked === '1') return;
+        openActivityItem(aid);
+      });
     });
+  };
+
+  bindActivityRows(el);
+
+  const searchInput = el.querySelector('#act-search-input');
+  const sectionsWrap = el.querySelector('#act-sections-wrap');
+  if (searchInput && sectionsWrap) {
+    searchInput.addEventListener('input', () => {
+      ctx.actSearch = searchInput.value;
+      sectionsWrap.innerHTML = buildSectionsHtml(ctx.actSearch);
+      bindActivityRows(sectionsWrap);
+      const bar = searchInput.closest('.act-search-bar');
+      let clearBtn = bar?.querySelector('#act-search-clear');
+      if (ctx.actSearch.trim()) {
+        if (!clearBtn && bar) {
+          clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.id = 'act-search-clear';
+          clearBtn.className = 'act-search-clear';
+          clearBtn.setAttribute('aria-label', 'Hapus pencarian');
+          clearBtn.textContent = '×';
+          clearBtn.addEventListener('click', () => {
+            ctx.actSearch = '';
+            searchInput.value = '';
+            sectionsWrap.innerHTML = buildSectionsHtml('');
+            bindActivityRows(sectionsWrap);
+            clearBtn.remove();
+            searchInput.focus();
+          });
+          bar.appendChild(clearBtn);
+        }
+      } else if (clearBtn) {
+        clearBtn.remove();
+      }
+    });
+  }
+  el.querySelector('#act-search-clear')?.addEventListener('click', () => {
+    ctx.actSearch = '';
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus();
+    }
+    if (sectionsWrap) {
+      sectionsWrap.innerHTML = buildSectionsHtml('');
+      bindActivityRows(sectionsWrap);
+    }
+    el.querySelector('#act-search-clear')?.remove();
   });
 }

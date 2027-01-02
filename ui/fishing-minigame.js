@@ -50,11 +50,14 @@ export function mountFishingMinigame(container, { state, onFinish, onCancel } = 
   };
   randomizeZone(0);
 
+  const isAbroadFish = Boolean(state?.char?.country && state.char.country !== 'Indonesia');
+  const fishHeading = isAbroadFish ? '🎣 Memancing Danau / Laut' : '🎣 Mancing Galatama';
+
   container.innerHTML = `
     <div class="fishing-wrap">
       <div class="fishing-head">
         <div>
-          <div class="fishing-title">🎣 Mancing Galatama</div>
+          <div class="fishing-title">${fishHeading}</div>
           <div class="fishing-sub">Tarik kail saat pelampung masuk zona hijau atau emas!</div>
         </div>
         <button type="button" class="bl-close-x" id="fish-cancel" style="color:var(--text-main);border-color:var(--border);background:var(--bg-card-2);">×</button>

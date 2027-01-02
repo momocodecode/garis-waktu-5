@@ -69,6 +69,33 @@ export const SOCIAL_CATEGORIES = [
   }
 ];
 
+export const CONTEXTUAL_SOCIAL_CATEGORIES = [
+  {
+    id: 'asuh_bayi',
+    label: 'Rawat & Ajak Main Bayi',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    contextualOnly: true,
+    desc: 'Perawatan lembut dan stimulasi hangat khusus bayi usia 0 hingga 2 tahun.'
+  },
+  {
+    id: 'asuh_balita',
+    label: 'Dunia Balita',
+    visualTone: 'playful',
+    iconKey: 'smile',
+    contextualOnly: true,
+    desc: 'Dongeng, permainan kreatif, dan bimbingan harian untuk balita usia 3 hingga 5 tahun.'
+  },
+  {
+    id: 'mantan',
+    label: 'Dinamika Mantan',
+    visualTone: 'calm',
+    iconKey: 'chat',
+    contextualOnly: true,
+    desc: 'Batas sehat, penyelesaian masa lalu, hingga koordinasi pengasuhan anak bersama.'
+  }
+];
+
 export const CORE_SOCIAL_INTERACTIONS = [
   // =========================================================================
   // 1. SANTAI (5 interaksi)
@@ -155,6 +182,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'phone',
     minAge: 10,
     maxAge: 100,
+    targetMinAge: 10,
     roles: ['any'],
     locationMode: 'any',
     requiresPhone: true,
@@ -193,6 +221,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'phone',
     minAge: 10,
     maxAge: 100,
+    targetMinAge: 10,
     roles: ['any'],
     locationMode: 'ldr',
     requiresPhone: true,
@@ -259,6 +288,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     moneyCost: 25000,
     minAge: 12,
     maxAge: 90,
+    targetMinAge: 13,
     roles: ['friend', 'sibling', 'partner', 'crush', 'colleague'],
     locationMode: 'in_person',
     tasteTags: ['santai', 'aktif'],
@@ -364,6 +394,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'heart',
     minAge: 8,
     maxAge: 100,
+    targetMinAge: 8,
     roles: ['any'],
     locationMode: 'any',
     tasteTags: ['hangat', 'mendalam'],
@@ -401,6 +432,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'heart',
     minAge: 10,
     maxAge: 100,
+    targetMinAge: 10,
     roles: ['parent', 'sibling', 'friend', 'partner', 'family'],
     locationMode: 'any',
     tasteTags: ['hangat', 'mendalam'],
@@ -438,6 +470,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'heart',
     minAge: 13,
     maxAge: 100,
+    targetMinAge: 13,
     roles: ['parent', 'sibling', 'friend', 'partner', 'colleague', 'family'],
     locationMode: 'any',
     tasteTags: ['mendalam', 'hangat'],
@@ -502,6 +535,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'heart',
     minAge: 8,
     maxAge: 100,
+    targetMinAge: 13,
     roles: ['parent', 'colleague', 'friend', 'partner', 'family'],
     locationMode: 'any',
     tasteTags: ['mendalam', 'religius'],
@@ -667,6 +701,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'phone',
     minAge: 10,
     maxAge: 100,
+    targetMinAge: 10,
     roles: ['sibling', 'friend', 'crush', 'partner', 'colleague'],
     locationMode: 'any',
     requiresPhone: true,
@@ -806,6 +841,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'smile',
     minAge: 12,
     maxAge: 90,
+    targetMinAge: 10,
     roles: ['sibling', 'friend', 'partner', 'colleague'],
     locationMode: 'any',
     tasteTags: ['humoris', 'usil'],
@@ -949,6 +985,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'compass',
     minAge: 10,
     maxAge: 100,
+    targetMinAge: 10,
     roles: ['parent', 'sibling', 'partner', 'child', 'family'],
     locationMode: 'same_house_or_partner_in_person',
     tasteTags: ['hangat', 'kreatif'],
@@ -1247,6 +1284,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     moneyCost: 120000,
     minAge: 15,
     maxAge: 100,
+    targetMinAge: 13,
     roles: ['parent', 'sibling', 'friend', 'colleague', 'child', 'family'],
     locationMode: 'ldr',
     tasteTags: ['materi', 'hangat'],
@@ -1414,6 +1452,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'gift',
     minAge: 12,
     maxAge: 100,
+    targetMinAge: 6,
     roles: ['any'],
     locationMode: 'any',
     tasteTags: ['materi', 'hangat'],
@@ -2593,6 +2632,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'phone',
     minAge: 10,
     maxAge: 85,
+    targetMinAge: 10,
     roles: ['sibling', 'friend', 'crush', 'partner'],
     locationMode: 'any',
     requiresPhone: true,
@@ -2631,6 +2671,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'dice',
     minAge: 10,
     maxAge: 90,
+    targetMinAge: 10,
     roles: ['sibling', 'friend', 'colleague'],
     locationMode: 'in_person',
     tasteTags: ['usil', 'aktif'],
@@ -2736,6 +2777,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'bolt',
     minAge: 10,
     maxAge: 100,
+    targetMinAge: 13,
     roles: ['any'],
     locationMode: 'any',
     tasteTags: ['konfrontatif', 'mendalam'],
@@ -2810,6 +2852,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'bolt',
     minAge: 12,
     maxAge: 100,
+    targetMinAge: 13,
     roles: ['any'],
     locationMode: 'any',
     tasteTags: ['konfrontatif', 'mendalam'],
@@ -2889,6 +2932,7 @@ export const CORE_SOCIAL_INTERACTIONS = [
     iconKey: 'bolt',
     minAge: 8,
     maxAge: 100,
+    targetMinAge: 13,
     roles: ['any'],
     locationMode: 'in_person',
     blockInPrison: true,
@@ -2898,9 +2942,932 @@ export const CORE_SOCIAL_INTERACTIONS = [
   }
 ];
 
+// =========================================================================
+// PAKET KONTEKSTUAL RELASI-3: BAYI (0-2), BALITA (3-5), ANAK SD (6-12), MANTAN
+// =========================================================================
+export const CONTEXTUAL_SOCIAL_INTERACTIONS = [
+  // ----- A. RAWAT & AJAK MAIN BAYI (npc.age <= 2) -----
+  {
+    id: 'bayi_gendong',
+    category: 'asuh_bayi',
+    label: 'Gendong & Timang-Timang',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 4,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['hangat'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_bayi',
+    careProfile: {
+      closeness: 6,
+      trust: 2,
+      statDelta: { kebahagiaan: 4 }
+    },
+    playerLine: 'Sini sayang, {name} digendong sambil ditimang pelan-pelan ya...',
+    reactions: {
+      sangat_suka: [
+        '{name} langsung berhenti rewel dan tertawa kecil sambil menggenggam jarimu erat.',
+        'Begitu ditimang lembut, {name} tersenyum lebar dan menyender nyaman di bahumu.'
+      ],
+      suka: [
+        '{name} tampak tenang dalam gendonganmu dan menatap wajahmu dengan mata berbinar.',
+        'Timanganmu membuat {name} mengoceh pelan dengan raut gembira.'
+      ],
+      biasa: [
+        '{name} tenang sejenak di pelukanmu sambil mengisap jari kecilnya.',
+        'Gendonganmu cukup menenangkan {name} untuk sementara waktu.'
+      ],
+      kurang_suka: [
+        '{name} sempat menggeliat kecil sebelum akhirnya tenang lagi di gendonganmu.',
+        '{name} tampak sedikit mengantuk saat ditimang.'
+      ],
+      benci: [
+        '{name} merengek sebentar karena belum nyaman posisinya, lalu tenang setelah diperbaiki.',
+        '{name} tampak rewel sejenak sebelum akhirnya kembali tenang di pelukanmu.'
+      ]
+    }
+  },
+  {
+    id: 'bayi_susu',
+    category: 'asuh_bayi',
+    label: 'Beri Susu / MPASI',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 6,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['hangat'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_bayi',
+    careProfile: {
+      closeness: 6,
+      trust: 2,
+      statDelta: { kesehatan: 2, kebahagiaan: 2 },
+      warmLog: 'Aku menyuapi susu/MPASI untuk {name} dengan telaten. Ia makan dengan lahap dan tampak sehat ceria.'
+    },
+    playerLine: 'Ayo buka mulutnya, {name}. Waktunya minum susu dan makan MPASI hangat.',
+    reactions: {
+      sangat_suka: [
+        '{name} makan dengan sangat lahap sampai pipinya belepotan tipis dan tertawa puas!',
+        'Susu dan MPASI habis tak bersisa! {name} langsung tampak segar dan bersemangat.'
+      ],
+      suka: [
+        '{name} menyantap suapanmu pelan-pelan hingga kenyang dan tenang.',
+        'Suapan hangatmu diterima dengan baik oleh {name}.'
+      ],
+      biasa: [
+        '{name} menghabiskan sebagian porsinya lalu bersendawa kecil.',
+        'Makan berlangsung tenang meski {name} sempat terdistraksi mainan.'
+      ],
+      kurang_suka: [
+        '{name} sempat mengemut sebentar, tapi akhirnya mau menelan setelah dibujuk lembut.',
+        'Butuh sedikit kesabaran sampai {name} mau menghabiskan makanannya.'
+      ],
+      benci: [
+        '{name} sempat menoleh menghindari sendok, namun akhirnya mau minum susu hangat.',
+        '{name} agak rewel saat disuapi, tapi tetap mendapat asupan gizi hari ini.'
+      ]
+    }
+  },
+  {
+    id: 'bayi_popok',
+    category: 'asuh_bayi',
+    label: 'Ganti Popok & Mandikan',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 10,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['hangat'],
+    habitSignals: ['disiplin', 'peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_bayi',
+    careProfile: {
+      closeness: 5,
+      trust: 2,
+      statDelta: { disiplin: 3, stres: 2 }
+    },
+    playerLine: 'Biar bersih dan wangi, ayo kita ganti popok lalu mandi air hangat dulu ya, {name}.',
+    reactions: {
+      sangat_suka: [
+        'Setelah dimandikan air hangat dan diberi bedak, {name} wangi sekali dan menendang-nendang riang!',
+        'Walau sempat sibuk, {name} kini bersih, segar, dan tersenyum cerah.'
+      ],
+      suka: [
+        '{name} terasa nyaman setelah popoknya diganti dan tubuhnya diseka air hangat.',
+        'Agak melelahkan sebentar, tapi melihat {name} bersih dan harum terasa sangat melegakan.'
+      ],
+      biasa: [
+        'Proses ganti popok dan mandi selesai rapi meski sempat agak heboh.',
+        '{name} kini bersih dan lebih tenang.'
+      ],
+      kurang_suka: [
+        '{name} sempat menangis sebentar saat terkena air, tapi langsung tenang begitu dibungkus handuk.',
+        'Lumayan menguras tenaga, untung semuanya selesai bersih.'
+      ],
+      benci: [
+        '{name} cukup rewel saat diganti popok, tapi akhirnya lega setelah bersih dan kering.',
+        'Cukup bikin keringatan, namun {name} sekarang merasa jauh lebih nyaman.'
+      ]
+    }
+  },
+  {
+    id: 'bayi_cilukba',
+    category: 'asuh_bayi',
+    label: 'Main Cilukba & Berceloteh',
+    visualTone: 'playful',
+    iconKey: 'smile',
+    minAge: 3,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['humoris', 'hangat'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_bayi',
+    careProfile: {
+      closeness: 7,
+      trust: 1,
+      statDelta: { kebahagiaan: 5 }
+    },
+    playerLine: 'Mana ya kakinya... Ciluk... BA! Halo {name}!',
+    reactions: {
+      sangat_suka: [
+        '{name} langsung tertawa terbahak-bahak sambil menepuk-nepuk tangan mungilnya!',
+        'Tawa renyah {name} memenuhi ruangan setiap kali kamu membuka wajahmu!'
+      ],
+      suka: [
+        '{name} terkikik geli dan berceloteh riang membalas suaramu.',
+        'Mata {name} berbinar setiap kali permainan cilukba diulang.'
+      ],
+      biasa: [
+        '{name} tersenyum tipis sambil memperhatikan gerak tanganmu.',
+        '{name} mengoceh pelan dengan ekspresi penasaran.'
+      ],
+      kurang_suka: [
+        '{name} sempat kaget sebentar lalu tersenyum kecil.',
+        '{name} tampak lebih tertarik meraih jarimu daripada cilukba.'
+      ],
+      benci: [
+        '{name} tampak mengantuk sehingga hanya melirik pelan ke arahmu.',
+        '{name} sedikit bingung, lalu kembali tenang sambil menatapmu.'
+      ]
+    }
+  },
+  {
+    id: 'bayi_jemur',
+    category: 'asuh_bayi',
+    label: 'Ajak Berjemur / Jalan Pagi',
+    visualTone: 'active',
+    iconKey: 'compass',
+    minAge: 6,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['luar_ruang', 'hangat'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_bayi',
+    careProfile: {
+      closeness: 6,
+      trust: 2,
+      statDelta: { kesehatan: 4, kebahagiaan: 2 }
+    },
+    playerLine: 'Matahari pagi lagi hangat nih, {name}. Yuk berjemur sebentar di teras dan jalan pagi.',
+    reactions: {
+      sangat_suka: [
+        '{name} tampak segar terkena sinar matahari pagi dan antusias melihat daun-daun bergoyang!',
+        'Udara pagi yang sejuk membuat {name} ceria dan menyapa tetangga dengan senyuman polos.'
+      ],
+      suka: [
+        'Berjemur pagi membuat tubuh kalian berdua terasa lebih hangat dan bugar.',
+        '{name} menikmati pemandangan sekitar dengan tenang dari gendonganmu.'
+      ],
+      biasa: [
+        '{name} memicingkan mata sebentar terkena cahaya lalu tenang menikmati udara pagi.',
+        'Jalan pagi singkat selesai dengan nyaman.'
+      ],
+      kurang_suka: [
+        'Angin pagi agak kencang sehingga kalian kembali masuk lebih cepat.',
+        '{name} mulai menguap di tengah jalan pagi.'
+      ],
+      benci: [
+        'Cahaya sedikit terlalu silau untuk {name}, jadi kalian berteduh di teras.',
+        'Kalian hanya berjemur sebentar sebelum kembali masuk ke rumah.'
+      ]
+    }
+  },
+  {
+    id: 'bayi_posyandu',
+    category: 'asuh_bayi',
+    label: 'Bawa Imunisasi / Posyandu',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 12,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    oncePerYear: true,
+    quotaKey: 'bayi_posyandu',
+    tasteTags: ['hangat'],
+    habitSignals: ['disiplin', 'peduli'],
+    mode: 'instant',
+    specialMechanic: 'bayi_posyandu',
+    careProfile: {
+      closeness: 6,
+      trust: 3,
+      statDelta: { kesehatan: 5, disiplin: 2 },
+      memoryText: 'Dibawa rutin imunisasi dan timbang badan di Posyandu'
+    },
+    playerLine: 'Yuk ke Posyandu dulu ya {name}, biar timbang badan, dapat vitamin, dan tumbuh sehat kuat!',
+    reactions: {
+      sangat_suka: [
+        'Bidan memuji tumbuh kembang {name} yang sangat sehat dan aktif! Sempat menangis sebentar saat imunisasi lalu langsung tenang di pelukanmu.',
+        'Catatan KMS {name} berada di garis hijau! Kamu pulang membawa bubur kacang hijau hangat dari Posyandu.'
+      ],
+      suka: [
+        'Imunisasi dan penimbangan {name} di Posyandu berjalan lancar. Berat badannya naik stabil!',
+        'Petugas Posyandu memberi vitamin dan memuji perawatanmu pada {name}.'
+      ],
+      biasa: [
+        'Kunjungan Posyandu selesai lancar. {name} sempat rewel sebentar sebelum tertidur pulas.',
+        'Jadwal imunisasi tahun ini untuk {name} sudah tercatat lengkap.'
+      ],
+      kurang_suka: [
+        '{name} menangis cukup kencang saat disuntik, namun segera tenang setelah kamu peluk erat.',
+        'Antrean Posyandu lumayan panjang, tapi syukurlah {name} sudah mendapat imunisasi.'
+      ],
+      benci: [
+        '{name} rewel sepulang imunisasi, namun kondisi kesehatannya kini lebih terlindungi.',
+        'Walau sempat menangis, imunisasi penting untuk kesehatan {name} sudah selesai.'
+      ]
+    }
+  },
+  {
+    id: 'bayi_ninabobo',
+    category: 'asuh_bayi',
+    label: 'Bacakan Doa / Nina Bobo',
+    visualTone: 'calm',
+    iconKey: 'heart',
+    minAge: 5,
+    maxAge: 100,
+    targetMinAge: 0,
+    targetMaxAge: 2,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'religius'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_bayi',
+    careProfile: {
+      closeness: 6,
+      trust: 2,
+      statDelta: { stres: -4, kebahagiaan: 2 }
+    },
+    playerLine: 'Nina bobo, oh nina bobo... Tidur yang nyenyak ya sayang, semoga {name} selalu sehat.',
+    reactions: {
+      sangat_suka: [
+        'Mendengar senandung lembut dan doamu, kelopak mata {name} pelan-pelan menutup hingga terlelap pulas.',
+        'Suasana kamar terasa begitu damai saat {name} tertidur tenang di dekatmu.'
+      ],
+      suka: [
+        '{name} menguap lebar lalu tertidur nyenyak ditemani lantunan doa dan nina bobo.',
+        'Hati ikut terasa adem melihat {name} tidur pulas.'
+      ],
+      biasa: [
+        'Setelah beberapa menit disenandungkan, {name} akhirnya mulai terlelap.',
+        '{name} tampak rileks mendengarkan suaramu.'
+      ],
+      kurang_suka: [
+        '{name} masih ingin bermain sebentar sebelum akhirnya mengantuk.',
+        'Butuh dua kali lagu nina bobo hingga {name} tenang.'
+      ],
+      benci: [
+        '{name} sempat menggeliat kecil, lalu perlahan tenang mendengarkan doamu.',
+        'Suasana kamar tetap terasa lebih tenang setelah kamu membacakan doa.'
+      ]
+    }
+  },
+
+  // ----- B. DUNIA BALITA (npc.age >= 3 && npc.age <= 5) -----
+  {
+    id: 'balita_dongeng',
+    category: 'asuh_balita',
+    label: 'Bacakan Buku Dongeng',
+    visualTone: 'warm',
+    iconKey: 'book',
+    minAge: 6,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'kreatif'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 7,
+      trust: 2,
+      statDelta: { kebahagiaan: 4, stres: -2 },
+      memoryText: 'Dibacakan buku dongeng penuh cerita hangat sebelum tidur'
+    },
+    playerLine: 'Sini duduk dekat aku, {name}. Hari ini kita baca dongeng Kancil dan petualangan seru ya!',
+    reactions: {
+      sangat_suka: [
+        '{name} menyimak dengan mata berbinar dan berkali-kali menirukan suara hewan di buku dongeng!',
+        '"Lagi dong, baca satu halaman lagi!" {name} memelukmu erat saking sukanya.'
+      ],
+      suka: [
+        '{name} duduk manis mendengarkan dongengmu sampai selesai dengan senyum lebar.',
+        'Cerita bergambar itu membuat {name} antusias bertanya banyak hal lucu.'
+      ],
+      biasa: [
+        '{name} menunjuk-nunjuk gambar warna-warni di buku sambil mendengarkan.',
+        'Sesi dongeng berjalan hangat dan tenang.'
+      ],
+      kurang_suka: [
+        '{name} sempat penasaran membalik halaman sendiri, tapi tetap senang ditemani.',
+        '{name} agak cepat mengantuk di pertengahan cerita.'
+      ],
+      benci: [
+        '{name} lebih ingin berlarian dulu, lalu kembali duduk sebentar melihat gambar buku.',
+        'Dongengnya selesai singkat, namun {name} tetap senang mendengar suaramu.'
+      ]
+    }
+  },
+  {
+    id: 'balita_gambar',
+    category: 'asuh_balita',
+    label: 'Main Balok / Menggambar Bareng',
+    visualTone: 'playful',
+    iconKey: 'smile',
+    minAge: 4,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['kreatif', 'humoris'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 6,
+      trust: 2,
+      statDelta: { kebahagiaan: 4, kecerdasan: 2 }
+    },
+    playerLine: 'Ayo {name}, kita susun menara balok tinggi atau gambar rumah warna-warni bareng!',
+    reactions: {
+      sangat_suka: [
+        '{name} dengan bangga memamerkan gambar keluarga warna-warni buatannya dan tertawa saat menara balok roboh!',
+        'Kreativitas {name} luar biasa! Kalian asyik bermain sampai lupa waktu.'
+      ],
+      suka: [
+        '{name} fokus mewarnai dan menyusun balok dengan rapi ditemani olehmu.',
+        'Permainan kreatif ini bikin {name} ceria dan makin dekat denganmu.'
+      ],
+      biasa: [
+        '{name} mencoret-coret kertas dengan penuh semangat.',
+        'Menara balok berhasil berdiri setinggi lutut.'
+      ],
+      kurang_suka: [
+        '{name} sempat cemberut saat baloknya jatuh, tapi tersenyum lagi setelah kamu bantu susun ulang.',
+        'Krayonnya sempat berantakan, tapi tetap seru dimainkan.'
+      ],
+      benci: [
+        '{name} cepat bosan dengan balok, namun senang kamu tetap menemaninya bermain.',
+        'Kalian membereskan mainan bareng setelah bermain sebentar.'
+      ]
+    }
+  },
+  {
+    id: 'balita_taman',
+    category: 'asuh_balita',
+    label: 'Ajak Main di Taman / Ayunan',
+    visualTone: 'active',
+    iconKey: 'compass',
+    minAge: 6,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['aktif', 'luar_ruang'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 7,
+      trust: 2,
+      statDelta: { kesehatan: 3, kebahagiaan: 4 }
+    },
+    playerLine: 'Ayo pakai sandalmu, {name}! Kita main ayunan dan perosotan di taman dekat rumah!',
+    reactions: {
+      sangat_suka: [
+        '"Lebih tinggi lagi!" {name} tertawa lepas di atas ayunan dan berlarian riang di rumput taman.',
+        'Taman bermain sore ini benar-benar bikin {name} bahagia dan bertenaga!'
+      ],
+      suka: [
+        '{name} bolak-balik naik perosotan dengan wajah gembira sementara kamu mengawasi di dekatnya.',
+        'Udara segar di taman membuat kalian berdua sama-sama ceria.'
+      ],
+      biasa: [
+        '{name} bermain ayunan sebentar lalu melihat kupu-kupu di taman.',
+        'Jalan sore ke taman berjalan aman dan menyenangkan.'
+      ],
+      kurang_suka: [
+        'Taman agak ramai sehingga {name} sempat malu-malu di awal.',
+        'Matahari cukup terik, jadi kalian bermain sebentar lalu berteduh.'
+      ],
+      benci: [
+        '{name} agak capek berlarian dan langsung minta digendong pulang.',
+        'Walau singkat, {name} tetap senang diajak keluar rumah.'
+      ]
+    }
+  },
+  {
+    id: 'balita_jajan',
+    category: 'asuh_balita',
+    label: 'Belikan Es Krim / Jajan',
+    visualTone: 'gift',
+    iconKey: 'gift',
+    moneyCost: 20000,
+    useLiquidMoney: true,
+    minAge: 8,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['materi', 'hangat'],
+    habitSignals: ['peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 9,
+      trust: 2,
+      statDelta: { kebahagiaan: 3 }
+    },
+    playerLine: 'Pilih rasa es krim atau jajanan sehat favoritmu ya, {name}!',
+    reactions: {
+      sangat_suka: [
+        'Mata {name} langsung berbinar lebar melihat es krim cokelat! "Makasih banyak!" serunya riang.',
+        '{name} melompat kegirangan menerima es krim dan langsung memeluk kakimu erat!'
+      ],
+      suka: [
+        '{name} menikmati es krim pelan-pelan sambil tersenyum puas.',
+        'Jajanan kecil ini langsung bikin suasana hati {name} cerah seharian!'
+      ],
+      biasa: [
+        '{name} memakan jajannya dengan tenang.',
+        '{name} senang mendapat camilan sore ini.'
+      ],
+      kurang_suka: [
+        'Es krimnya sempat menetes sedikit, tapi {name} tetap menyukainya.',
+        '{name} makan separuh dulu karena sudah kenyang.'
+      ],
+      benci: [
+        '{name} hanya mencicipi sedikit, lalu menyerahkan sisanya padamu sambil tersenyum.',
+        'Jajanannya disimpan sebagian untuk dimakan di rumah.'
+      ]
+    }
+  },
+  {
+    id: 'balita_calistung',
+    category: 'asuh_balita',
+    label: 'Ajari Huruf & Angka Ringan',
+    visualTone: 'calm',
+    iconKey: 'book',
+    minAge: 8,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['mendalam', 'kreatif'],
+    habitSignals: ['disiplin'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 5,
+      trust: 2,
+      statDelta: { disiplin: 3, kecerdasan: 1 }
+    },
+    playerLine: 'Ayo kita nyanyi A-B-C dan hitung jari tangan bareng ya, {name}!',
+    reactions: {
+      sangat_suka: [
+        'Hebat! {name} sudah bisa menyebut huruf vokal dan berhitung satu sampai sepuluh dengan lantang!',
+        '{name} bangga sekali saat berhasil menebak angka di kartu bergambar!'
+      ],
+      suka: [
+        'Belajar sambil bernyanyi membuat {name} cepat menangkap huruf dan angka baru.',
+        '{name} antusias mengikuti setiap kata yang kamu ucapkan.'
+      ],
+      biasa: [
+        '{name} berhasil menirukan beberapa huruf sambil bermain kartu.',
+        'Sesi belajar ringan berlangsung santai tanpa tekanan.'
+      ],
+      kurang_suka: [
+        'Fokus {name} sempat teralihkan mainan, namun masih mau berhitung sampai lima.',
+        'Pelan-pelan saja, {name} masih dalam tahap mengenal huruf.'
+      ],
+      benci: [
+        '{name} tampak belum ingin belajar lama-lama, jadi kamu akhiri dengan tepuk tangan penyemangat.',
+        'Kamu menutup sesi belajar dengan pujian lembut agar {name} tetap percaya diri.'
+      ]
+    }
+  },
+  {
+    id: 'balita_doa',
+    category: 'asuh_balita',
+    label: 'Ajari Sopan Santun & Berdoa',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 8,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['religius', 'hangat'],
+    habitSignals: ['berbakti', 'peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 6,
+      trust: 2,
+      statDelta: { repKeluarga: 3, keimanan: 2 }
+    },
+    playerLine: 'Kalau dibantu bilang terima kasih ya {name}, dan yuk kita baca doa pendek sebelum makan.',
+    reactions: {
+      sangat_suka: [
+        '{name} menirukan doa pendek dengan suara cadel yang menggemaskan dan langsung mengucap "terima kasih"!',
+        'Keluarga sekitar tersenyum hangat melihat {name} belajar salim dan berbicara santun.'
+      ],
+      suka: [
+        '{name} menangkupkan tangan kecilnya dan mengikuti bacaan doa dengan khusyuk.',
+        'Kebiasaan sopan santun mulai tertanam lembut pada diri {name}.'
+      ],
+      biasa: [
+        '{name} mengangguk patuh saat diingatkan mengucapkan tolong dan maaf.',
+        'Latihan singkat hari ini berjalan dengan baik.'
+      ],
+      kurang_suka: [
+        '{name} masih agak malu-malu mengucapkan salam, tapi tetap berusaha meniru.',
+        'Butuh pengulangan lembut agar {name} ingat kata terima kasih.'
+      ],
+      benci: [
+        '{name} sempat lupa kata doanya lalu tersenyum polos, kamu memeluknya dengan sabar.',
+        'Kamu memberi contoh dengan sabar tanpa memaksa.'
+      ]
+    }
+  },
+  {
+    id: 'balita_tantrum',
+    category: 'asuh_balita',
+    label: 'Tenangkan Saat Merajuk / Tantrum',
+    visualTone: 'calm',
+    iconKey: 'heart',
+    minAge: 8,
+    maxAge: 100,
+    targetMinAge: 3,
+    targetMaxAge: 5,
+    roles: ['any'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'santai'],
+    habitSignals: ['disiplin', 'peduli'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 5,
+      trust: 5,
+      statDelta: { disiplin: 3, stres: -1 }
+    },
+    playerLine: 'Tarik napas pelan dulu ya {name}... Aku di sini kok, pelan-pelan cerita kenapa sedih.',
+    reactions: {
+      sangat_suka: [
+        'Kesabaranmu berhasil! Tangis {name} mereda, lalu ia memelukmu erat dan merasa aman.',
+        '{name} akhirnya berhenti merajuk dan percaya penuh bahwa kamu selalu melindunginya.'
+      ],
+      suka: [
+        'Dengan nada tenang dan pelukan hangat, emosi {name} perlahan reda.',
+        '{name} menyeka air matanya dan mengangguk tenang.'
+      ],
+      biasa: [
+        'Butuh beberapa menit menemani di sampingnya sampai {name} mau berbicara lagi.',
+        'Suasana kembali kondusif berkat ketenanganmu.'
+      ],
+      kurang_suka: [
+        '{name} masih sedikit cemberut, tapi sudah tidak menangis lagi.',
+        'Lumayan menguji kesabaran, untung kamu tidak ikut terpancing emosi.'
+      ],
+      benci: [
+        '{name} butuh waktu agak lama untuk tenang, namun akhirnya mau memelukmu.',
+        'Keteguhan dan kelembutanmu tetap membangun rasa aman di hatinya.'
+      ]
+    }
+  },
+
+  // ----- C. TAMBAHAN AKSI KONTEKSTUAL ANAK SEKOLAH (6-12 th) -----
+  {
+    id: 'aktivitas_bantu_pr',
+    category: 'aktivitas',
+    label: 'Bantu PR & Belajar',
+    visualTone: 'active',
+    iconKey: 'book',
+    minAge: 10,
+    maxAge: 100,
+    targetMinAge: 6,
+    targetMaxAge: 12,
+    roles: ['child', 'sibling', 'family'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'mendalam'],
+    habitSignals: ['peduli', 'disiplin'],
+    mode: 'instant',
+    specialMechanic: 'care_balita',
+    careProfile: {
+      closeness: 6,
+      trust: 3,
+      statDelta: { disiplin: 2, kecerdasan: 1, kebahagiaan: 2 }
+    },
+    playerLine: 'Mana buku PR sekolahmu, {name}? Sini kita kerjakan bareng pelan-pelan.',
+    reactions: {
+      sangat_suka: [
+        '"Oh jadi caranya begini! Gampang banget ternyata!" {name} tersenyum lega melihat semua PR-nya selesai rapi.',
+        '{name} jadi makin semangat berangkat sekolah besok setelah belajar bareng kamu!'
+      ],
+      suka: [
+        'PR matematika dan membaca {name} tuntas lebih cepat berkat bimbingan sabarmu.',
+        '{name} berterima kasih dan merapikan tas sekolahnya dengan ceria.'
+      ],
+      biasa: [
+        'Semua tugas sekolah {name} selesai tepat waktu.',
+        'Kalian berhasil membereskan soal-soal latihan malam ini.'
+      ],
+      kurang_suka: [
+        '{name} sempat mengantuk di tengah latihan, tapi akhirnya tuntas juga.',
+        'Beberapa soal agak menantang, namun kalian selesaikan bersama.'
+      ],
+      benci: [
+        '{name} sempat mengeluh PR-nya banyak, tapi lega setelah kamu bantu sampai selesai.',
+        'Sesi belajar selesai meski sempat sedikit merengut.'
+      ]
+    }
+  },
+
+  // ----- D. DINAMIKA MANTAN & CO-PARENTING (npc.group === 'exes') -----
+  {
+    id: 'ex_sapa',
+    category: 'mantan',
+    label: 'Sapa Canggung / Tanya Kabar',
+    visualTone: 'calm',
+    iconKey: 'chat',
+    minAge: 13,
+    maxAge: 100,
+    exOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['santai'],
+    habitSignals: [],
+    mode: 'instant',
+    specialMechanic: 'ex_sapa',
+    playerLine: 'Hai {name}... lama nggak ngobrol. Apa kabar kamu sekarang?',
+    reactions: {
+      sangat_suka: ['Hai, kabarku baik banget! Senang juga masih bisa saling sapa baik-baik.', 'Alhamdulillah baik, kamu sendiri gimana kabarnya sekarang?'],
+      suka: ['Baik kok, terima kasih sudah tanya kabar.', 'Lumayan baik, sibuk kegiatan harian saja.'],
+      biasa: ['Baik.', 'Oke, sehat.'],
+      kurang_suka: ['Pesanmu hanya terbaca (centang biru) tanpa balasan.', 'Singkat saja: baik, aku lagi sibuk.'],
+      benci: ['Pesanmu hanya di-read tanpa balasan sedikit pun.', 'Aku rasa kita tidak perlu saling menyapa lagi.']
+    }
+  },
+  {
+    id: 'ex_stalk',
+    category: 'mantan',
+    label: 'Intip Medsos Mantan',
+    visualTone: 'calm',
+    iconKey: 'phone',
+    minAge: 13,
+    maxAge: 100,
+    exOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['santai'],
+    habitSignals: [],
+    mode: 'instant',
+    specialMechanic: 'ex_stalk',
+    playerLine: 'Kamu membuka profil media sosial {name} diam-diam tanpa meninggalkan jejak...',
+    reactions: {
+      sangat_suka: ['Kamu melihat unggahan terbarunya dengan tenang dan merasa sudah benar-benar move on.', 'Tidak ada lagi rasa sesak di dada; kamu tersenyum lega.'],
+      suka: ['Profilnya tampak biasa saja, hatimu tetap tenang.', 'Kamu menutup aplikasinya dengan perasaan cukup lega.'],
+      biasa: ['Tidak banyak pembaruan di berandanya.', 'Akunnya tampak jarang mengunggah sesuatu.'],
+      kurang_suka: ['Melihatnya tampak sangat bahagia membuat pikiranmu sedikit galau.', 'Sekilas kenangan lama melintas dan membuat hatimu sedikit goyah.'],
+      benci: ['Melihat foto bahagianya bikin dadamu terasa sesak dan suasana hati merosot.', 'Kamu menyesal sempat mengintip profilnya malam ini.']
+    }
+  },
+  {
+    id: 'ex_closure',
+    category: 'mantan',
+    label: 'Minta Maaf & Berdamai (Closure)',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 13,
+    maxAge: 100,
+    exOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'mendalam'],
+    habitSignals: ['jujur'],
+    mode: 'instant',
+    specialMechanic: 'ex_closure',
+    playerLine: '{name}, aku mau minta maaf soal kesalahan masa lalu. Aku harap kita bisa saling memaafkan dan melangkah tenang.',
+    reactions: {
+      sangat_suka: ['Terima kasih sudah mau jujur. Aku juga minta maaf, semoga kita sama-sama bahagia di jalan masing-masing.', 'Beban lama terasa terangkat. Aku sudah memaafkanmu sepenuh hati.'],
+      suka: ['Terima kasih, aku hargai itikad baikmu. Mari kita tutup lembaran lama dengan damai.', 'Lega rasanya mendengar itu. Semoga hidupmu juga makin tenang.'],
+      biasa: ['Oke, aku terima permintaan maafmu. Yang lalu biarlah berlalu.', 'Terima kasih sudah menyampaikan itu.'],
+      kurang_suka: ['Aku masih butuh waktu, tapi aku hargai keberanianmu minta maaf.', 'Tidak mudah melupakan semuanya, tapi terima kasih sudah jujur.'],
+      benci: ['Baiklah, aku dengar permintaan maafmu meski lukanya belum sepenuhnya hilang.', 'Cukup sampai di sini saja ya, semoga masing-masing bisa tenang.']
+    }
+  },
+  {
+    id: 'ex_balikan',
+    category: 'mantan',
+    label: 'Ajak Balikan',
+    visualTone: 'warm',
+    iconKey: 'spark',
+    minAge: 13,
+    maxAge: 100,
+    exOnly: true,
+    blockInPrison: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['romantis', 'mendalam'],
+    habitSignals: [],
+    mode: 'instant',
+    specialMechanic: 'ex_balikan',
+    playerLine: '{name}, jujur aku masih menyimpan rasa. Maukah kita memberi kesempatan kedua dan mulai dari awal?',
+    reactions: {
+      sangat_suka: ['Oke, kita coba mulai dari awal lagi ya dengan lebih dewasa.', 'Aku juga masih sering memikirkanmu. Ayo kita perbaiki bersama.'],
+      suka: ['Boleh, tapi kali ini kita harus saling menjaga kepercayaan.', 'Aku mau mencoba lagi bersamamu.'],
+      biasa: ['Maaf, kayaknya kita lebih baik tetap jadi masa lalu saja.', 'Aku belum yakin bisa mengulang hubungan kita lagi.'],
+      kurang_suka: ['Maaf, aku sudah melangkah maju dan tidak ingin kembali.', 'Lebih baik kita cukup jadi kenalan baik saja.'],
+      benci: ['Tidak. Aku sudah benar-benar menutup pintu itu.', 'Jangan berharap kita bisa kembali seperti dulu.']
+    }
+  },
+  {
+    id: 'ex_ungkit',
+    category: 'mantan',
+    label: 'Ungkit Masa Lalu / Sindir',
+    visualTone: 'conflict',
+    iconKey: 'bolt',
+    minAge: 13,
+    maxAge: 100,
+    exOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['konfrontatif'],
+    habitSignals: ['cuek'],
+    mode: 'instant',
+    specialMechanic: 'ex_ungkit',
+    playerLine: 'Lucu juga ya kalau ingat janji-janjimu dulu yang ujung-ujungnya berantakan, {name}.',
+    reactions: {
+      sangat_suka: ['Sudah lah, tidak ada gunanya terus saling menyalahkan sekarang.', 'Kalau cuma mau menyindir, lebih baik berhenti menghubungi aku.'],
+      suka: ['Kamu masih saja membahas luka lama. Melelahkan sekali.', 'Jangan bersikap seolah cuma aku yang salah waktu itu!'],
+      biasa: ['Terserah kamu mau bilang apa, aku malas berdebat lagi.', 'Topik ini cuma buang-buang energi.'],
+      kurang_suka: ['Cukup! Kamu selalu memutarbalikkan cerita lama!', 'Menyebalkan sekali, ini alasan kita tidak cocok!'],
+      benci: ['Jangan pernah hubungi aku lagi kalau cuma mau cari ribut!', 'Percakapan ini benar-benar beracun, aku muak!']
+    }
+  },
+  {
+    id: 'ex_blokir',
+    category: 'mantan',
+    label: 'Blokir / Buka Blokir Kontak',
+    visualTone: 'conflict',
+    iconKey: 'bolt',
+    minAge: 13,
+    maxAge: 100,
+    exOnly: true,
+    allowWhenBlocked: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['santai'],
+    habitSignals: [],
+    mode: 'instant',
+    specialMechanic: 'ex_blokir',
+    playerLine: 'Kamu mengubah pengaturan akses komunikasi untuk kontak {name}.',
+    reactions: {
+      sangat_suka: ['Status blokir kontak diperbarui.', 'Akses komunikasi berhasil diubah.'],
+      suka: ['Status blokir kontak diperbarui.', 'Akses komunikasi berhasil diubah.'],
+      biasa: ['Status blokir kontak diperbarui.', 'Akses komunikasi berhasil diubah.'],
+      kurang_suka: ['Status blokir kontak diperbarui.', 'Akses komunikasi berhasil diubah.'],
+      benci: ['Status blokir kontak diperbarui.', 'Akses komunikasi berhasil diubah.']
+    }
+  },
+  // --- Sub-bagian Co-Parenting (HANYA jika punya anak bersama) ---
+  {
+    id: 'ex_bahas_anak',
+    category: 'mantan',
+    subSection: 'coparenting',
+    label: 'Bahas Sekolah & Perkembangan Anak',
+    visualTone: 'warm',
+    iconKey: 'book',
+    minAge: 15,
+    maxAge: 100,
+    exOnly: true,
+    coParentingOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'mendalam'],
+    habitSignals: ['peduli', 'disiplin'],
+    mode: 'instant',
+    specialMechanic: 'ex_bahas_anak',
+    playerLine: '{name}, aku mau koordinasi soal jadwal sekolah, kesehatan, dan perkembangan anak kita.',
+    reactions: {
+      sangat_suka: ['Terima kasih selalu peduli pada anak kita. Diskusi seperti ini bikin aku jauh lebih tenang.', 'Anak kita pasti senang tahu ayah dan ibunya tetap kompak memikirkan pendidikannya.'],
+      suka: ['Bagus, ayo kita bagi jadwal antar dan pantau nilai sekolahnya bareng.', 'Makasih sudah menghubungi soal anak, ini sangat membantu.'],
+      biasa: ['Oke, nanti kukirim kabar perkembangan sekolahnya minggu ini.', 'Baik, yang penting kebutuhan anak tetap prioritas.'],
+      kurang_suka: ['Terima kasih sudah tanya, meski kita masih agak canggung ngobrol.', 'Baik, aku catat masukanmu untuk jadwal anak.'],
+      benci: ['Demi anak, oke kita bahas seperlunya soal sekolahnya.', 'Aku hargai perhatianmu ke anak walau hubungan kita sudah usai.']
+    }
+  },
+  {
+    id: 'ex_nafkah',
+    category: 'mantan',
+    subSection: 'coparenting',
+    label: 'Kirim Tambahan Biaya / Nafkah Anak',
+    visualTone: 'gift',
+    iconKey: 'gift',
+    moneyCost: 1200000,
+    useLiquidMoney: true,
+    minAge: 15,
+    maxAge: 100,
+    exOnly: true,
+    coParentingOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['materi', 'hangat'],
+    habitSignals: ['peduli', 'disiplin'],
+    mode: 'instant',
+    specialMechanic: 'ex_nafkah',
+    playerLine: '{name}, ini aku kirim tambahan biaya kebutuhan dan tabungan sekolah anak kita.',
+    reactions: {
+      sangat_suka: ['Terima kasih banyak atas tanggung jawabmu. Biaya ini sangat membantu kebutuhan sekolah anak kita.', 'Aku sangat menghargai komitmenmu untuk masa depan anak kita.'],
+      suka: ['Sudah kuterima dengan baik, terima kasih sudah selalu menafkahi anak kita.', 'Alhamdulillah, sangat meringankan biaya bulanan anak.'],
+      biasa: ['Sudah masuk, terima kasih.', 'Oke, akan kupakai penuh untuk keperluan anak.'],
+      kurang_suka: ['Terima kasih sudah memenuhi tanggung jawabmu untuk anak.', 'Sudah kuterima, semoga lancar terus rezekimu demi anak.'],
+      benci: ['Sudah masuk. Terima kasih tetap bertanggung jawab sebagai orang tua.', 'Akan langsung kupakai untuk kebutuhan sekolah anak kita.']
+    }
+  },
+  {
+    id: 'ex_damai_anak',
+    category: 'mantan',
+    subSection: 'coparenting',
+    label: 'Berdamai Demi Anak',
+    visualTone: 'warm',
+    iconKey: 'heart',
+    minAge: 15,
+    maxAge: 100,
+    exOnly: true,
+    coParentingOnly: true,
+    roles: ['ex'],
+    locationMode: 'any',
+    tasteTags: ['hangat', 'mendalam'],
+    habitSignals: ['peduli', 'jujur'],
+    mode: 'instant',
+    specialMechanic: 'ex_damai_anak',
+    playerLine: '{name}, hubungan kita memang sudah selesai, tapi demi ketenangan anak kita, ayo kita saling menghormati tanpa drama.',
+    reactions: {
+      sangat_suka: ['Setuju sekali. Anak kita berhak tumbuh melihat orang tuanya tetap rukun dan saling menghargai.', 'Terima kasih sudah berbesar hati. Aku juga ingin suasana co-parenting kita jauh lebih damai.'],
+      suka: ['Aku hargai sikap dewasamu. Mari kita utamakan kebahagiaan anak kita.', 'Pikiran yang sangat bijak. Ayo kita jaga komunikasi tetap sehat demi anak.'],
+      biasa: ['Baiklah, aku setuju kita tidak perlu bertengkar lagi di depan anak.', 'Demi anak, aku siap menjaga hubungan tetap profesional dan tenang.'],
+      kurang_suka: ['Butuh waktu, tapi aku setuju demi psikologis anak kita.', 'Oke, mari kita coba kurangi ketegangan demi anak.'],
+      benci: ['Meski masih ada sisa kecewa, aku setuju anak tidak boleh jadi korban konflik kita.', 'Baik, kita jaga batas sopan demi anak.']
+    }
+  }
+];
+
 // ===== Registry Paket Modular (siap untuk Batch 2 & Batch 3) =====
 const REGISTERED_PACKS = new Map([
-  ['core_batch1', CORE_SOCIAL_INTERACTIONS]
+  ['core_batch1', CORE_SOCIAL_INTERACTIONS],
+  ['relasi_3_contextual', CONTEXTUAL_SOCIAL_INTERACTIONS]
 ]);
 
 export function registerSocialInteractionPack(packId, interactions) {
@@ -2932,5 +3899,7 @@ export function getSocialInteractionById(id) {
 }
 
 export function getSocialCategoryMeta(categoryId) {
-  return SOCIAL_CATEGORIES.find((c) => c.id === categoryId) || SOCIAL_CATEGORIES[0];
+  return SOCIAL_CATEGORIES.find((c) => c.id === categoryId)
+    || CONTEXTUAL_SOCIAL_CATEGORIES.find((c) => c.id === categoryId)
+    || SOCIAL_CATEGORIES[0];
 }

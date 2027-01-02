@@ -36,7 +36,7 @@ import { runOjolDriverShift } from '../engine/phone-engine.js?v=v45';
 import { openAvatarCustomizerModal, closeAvatarCustomizerModal } from './avatar-customizer-modal.js?v=v45';
 import { migrateLegacyAvatar, sanitizeAvatarForGender, avatarConfigToLegacy } from '../engine/avatar-v2-engine.js?v=v45';
 import { esc } from './ui-config.js?v=v45';
-import { renderNpcInteractionSectionHtml, bindNpcInteractionEvents } from './npc-interaction-modal.js?v=v45';
+import { renderNpcInteractionSectionHtml, renderPetInteractionSectionHtml, bindNpcInteractionEvents, getNpcContextPhaseBadge } from './npc-interaction-modal.js?v=v45';
 import {
   runPartnerLdrAction,
   runPartnerLocalAction, triggerTeenJealousyDrama
@@ -76,6 +76,7 @@ import {
   startReadingBook, completeBookQuiz, estimateBookQuizPassChance, autoResolveBookQuiz,
   runActivityOption, runJoggingSession, runInstrumentSession, resolveFishingGalatama
 } from '../engine/activity-engine.js?v=v45';
+import { cleanseHauntedProperty, filmHauntedContent } from '../engine/assets-shop-engine.js?v=v45';
 import {
   finalizeJobApplication, estimateJobInterviewPassChance, autoResolveJobInterview,
   resolvePromotionQuiz, estimatePromoQuizPassChance, autoResolvePromotionQuiz,
@@ -683,12 +684,18 @@ function renderActiveModalBody(root, state, ctx) {
     const shownOpts = isEmigrate ? filterEmigrationOptionsByRegion(opts, activeReg) : opts;
     const catLabel = (ACTIVITY_CATEGORIES.find((c) => c.id === act.cat)?.label || 'AKTIVITAS').toUpperCase();
     const ribTone = act.cat === 'kesehatan' ? 'red' : act.cat === 'hiburan' ? 'mint' : act.cat === 'risiko' ? 'amber' : '';
+    const abroadModal = isCharacterAbroad(state);
+    const actTitle = (abroadModal && act.id === 'cfd')
+      ? 'Lari Pagi / Taman Kota'
+      : (abroadModal && act.id === 'fishing')
+        ? 'Memancing Danau / Laut'
+        : act.name;
 
     root.innerHTML = `
       <div class="modal-backdrop" id="actopt-bd">
         <div class="modal-box">
           <div class="modal-head">
-            <div class="modal-title">${iconFor(act.ico, 15)} ${act.name}</div>
+            <div class="modal-title">${iconFor(act.ico, 15)} ${esc(actTitle)}</div>
             <div class="modal-head-actions">
               ${modal._backModal ? `<button class="btn-sec" id="m-back">Kembali</button>` : ''}
               <button class="btn-sec" id="m-close">Tutup</button>
@@ -700,10 +707,10 @@ function renderActiveModalBody(root, state, ctx) {
               ${shownOpts.map((o) => {
                 const sub = isEmigrate ? renderEmigrationOptionSubtitle(o) : '';
                 return `
-                <button class="choice-btn ${o.locked ? 'locked' : ''}" data-opt="${o.id}" ${o.locked ? 'disabled' : ''}>
+                <button class="choice-btn ${o.locked ? 'locked' : ''}" data-opt="${esc(o.id)}" ${o.locked ? 'disabled' : ''}>
                   <div class="choice-btn-row">
-                    <span class="choice-btn-main">${iconFor(act.ico, 15)} <span>${o.label}</span></span>
-                    ${o.tag ? `<span class="tag-pill">${o.tag}</span>` : ''}
+                    <span class="choice-btn-main">${iconFor(act.ico, 15)} <span>${esc(o.label)}</span></span>
+                    ${o.tag ? `<span class="tag-pill">${esc(o.tag)}</span>` : ''}
                   </div>
                   ${sub ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px;text-align:left;line-height:1.3;">${sub}</div>` : ''}
                 </button>`;
@@ -729,16 +736,469 @@ function renderActiveModalBody(root, state, ctx) {
         ctx.showActionOutcome(res);
         return;
       }
+      const promptText = optObj.lawyerFee > 0
+        ? `Ajukan gugatan "${optObj.label}"? Biaya jasa pengacara sebesar ${rp(optObj.lawyerFee)} akan dipotong dari dana tunai/bank.`
+        : (optObj.cost > 0 ? `Lakukan "${optObj.label}" hari ini?` : `Lakukan "${optObj.label}"?`);
       ctx.confirmAction({
         category: catLabel,
         ribbonTone: ribTone,
         ico: act.ico || 'spark',
         title: optObj.label,
+        prompt: promptText,
+        cost: optObj.cost || 0,
+        cta: optObj.lawyerFee > 0 ? 'Ajukan Gugatan' : (optObj.cost > 0 ? 'Lakukan' : 'Lakukan Sekarang'),
+        _backModal: backRef,
+        onConfirm: (pay) => runActivityOption(state, modal.actId, optObj.id, pay)
+      });
+    }));
+    return;
+  }
+
+  // ===== 1.5B HUB PENAMPILAN & PERAWATAN (AKSESORI AVATAR + SALON + KLINIK ESTETIKA) =====
+  if (modal.type === 'appearance_hub') {
+    const age = Number(state.char?.age) || 0;
+    const sections = [
+      {
+        title: 'Gaya & Aksesori Avatar',
+        sub: 'Ubah gaya rambut, kacamata, penutup kepala & pakaian',
+        actId: 'accessories',
+        ico: '👓',
+        catLabel: 'PENAMPILAN',
+        ribTone: '',
+        opts: getActivitySubOptions(state, 'accessories')
+      },
+      {
+        title: 'Salon & Spa',
+        sub: age < 6 ? 'Terbuka mulai usia 6 tahun' : 'Pangkas rambut, creambath, cat warna & pijat spa',
+        actId: 'salon',
+        ico: '✂️',
+        catLabel: 'SALON & SPA',
+        ribTone: 'mint',
+        opts: getActivitySubOptions(state, 'salon').map((o) => age < 6 ? { ...o, locked: true, tag: 'Min 6 th' } : o)
+      },
+      {
+        title: 'Klinik Kecantikan & Bedah Plastik',
+        sub: age < 18 ? 'Terbuka mulai usia 18 tahun' : 'Laser kecantikan & bedah plastik estetika',
+        actId: 'plastic_surgery',
+        ico: '✨',
+        catLabel: 'KLINIK ESTETIKA',
+        ribTone: 'amber',
+        opts: getActivitySubOptions(state, 'plastic_surgery').map((o) => age < 18 ? { ...o, locked: true, tag: 'Min 18 th' } : o)
+      }
+    ];
+
+    root.innerHTML = `
+      <div class="modal-backdrop" id="apphub-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">${iconFor('✨', 15)} Penampilan &amp; Perawatan</div>
+            <div class="modal-head-actions">
+              ${modal._backModal ? `<button class="btn-sec" id="m-back">Kembali</button>` : ''}
+              <button class="btn-sec" id="m-close">Tutup</button>
+            </div>
+          </div>
+          <div class="modal-scroll">
+            ${sections.map((sec) => `
+              <div class="act-hub-section">
+                <div class="act-hub-sec-head">
+                  <span class="act-hub-sec-title">${iconFor(sec.ico, 14)} ${esc(sec.title)}</span>
+                  <span class="act-hub-sec-sub">${esc(sec.sub)}</span>
+                </div>
+                <div class="choice-stack">
+                  ${sec.opts.map((o) => `
+                    <button class="choice-btn ${o.locked ? 'locked' : ''}" data-hub-act="${esc(sec.actId)}" data-hub-opt="${esc(o.id)}" ${o.locked ? 'disabled' : ''}>
+                      <div class="choice-btn-row">
+                        <span class="choice-btn-main">${iconFor(sec.ico, 14)} <span>${esc(o.label)}</span></span>
+                        ${o.tag ? `<span class="tag-pill">${esc(o.tag)}</span>` : ''}
+                      </div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`;
+
+    root.querySelector('#m-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#m-back')?.addEventListener('click', goBack);
+    root.querySelector('#apphub-bd')?.addEventListener('click', (e) => { if (e.target.id === 'apphub-bd') closeTemp(); });
+    root.querySelectorAll('[data-hub-opt]').forEach((b) => b.addEventListener('click', () => {
+      const targetAct = b.dataset.hubAct;
+      const targetOpt = b.dataset.hubOpt;
+      const sec = sections.find((s) => s.actId === targetAct);
+      const optObj = sec?.opts.find((o) => o.id === targetOpt);
+      if (!sec || !optObj || optObj.locked) return;
+      const backRef = { type: 'appearance_hub' };
+      if (optObj.directModal) {
+        const res = runActivityOption(state, targetAct, optObj.id);
+        if (res && res.openModal) res._backModal = backRef;
+        ctx.showActionOutcome(res);
+        return;
+      }
+      ctx.confirmAction({
+        category: sec.catLabel,
+        ribbonTone: sec.ribTone,
+        ico: sec.ico,
+        title: optObj.label,
         prompt: optObj.cost > 0 ? `Lakukan "${optObj.label}" hari ini?` : `Lakukan "${optObj.label}"?`,
         cost: optObj.cost || 0,
         cta: optObj.cost > 0 ? 'Lakukan' : 'Lakukan Sekarang',
         _backModal: backRef,
-        onConfirm: (pay) => runActivityOption(state, modal.actId, optObj.id, pay)
+        onConfirm: (pay) => runActivityOption(state, targetAct, optObj.id, pay)
+      });
+    }));
+    return;
+  }
+
+  // ===== 1.5C HUB TARUHAN & UNDIAN (JUDI/SLOT + LOMBA/BALAP + UNDIAN/GIVEAWAY) =====
+  if (modal.type === 'chance_hub') {
+    const age = Number(state.char?.age) || 0;
+    const defaultTab = age >= 16 ? 'judi' : 'lomba';
+    const activeTab = modal._hubTab || defaultTab;
+    const tabs = [
+      { id: 'judi', label: 'Judi & Slot', ico: '🎰' },
+      { id: 'lomba', label: 'Lomba & Balap', ico: '🐓' },
+      { id: 'undian', label: 'Undian & Giveaway', ico: '🎟️' }
+    ];
+
+    const groupsByTab = {
+      judi: [
+        {
+          title: 'Judi Kartu, Slot & Kasino',
+          sub: age < 16 ? 'Terbuka mulai usia 16 tahun (Slot/Gaple 18+, Kasino 21+)' : 'Risiko tinggi — hati-hati kecanduan & razia!',
+          actId: 'gamble',
+          ico: '🎰',
+          catLabel: 'TARUHAN & JUDI',
+          ribTone: 'amber',
+          opts: getActivitySubOptions(state, 'gamble').map((o) => age < 16 ? { ...o, locked: true, tag: 'Min 16 th' } : o)
+        }
+      ],
+      lomba: [
+        {
+          title: 'Lomba & Balap Hewan',
+          sub: 'Kontes kicau, kontes hewan peliharaan hingga taruhan arena',
+          actId: 'animal_race',
+          ico: '🐓',
+          catLabel: 'LOMBA & BALAP',
+          ribTone: 'amber',
+          opts: getActivitySubOptions(state, 'animal_race')
+        }
+      ],
+      undian: [
+        {
+          title: 'Undian & Lotere',
+          sub: age < 17 ? 'Undian bank & lotere terbuka mulai usia 17 tahun' : 'Undian tabungan legal maupun lotere berisiko',
+          actId: 'lottery',
+          ico: '🎟️',
+          catLabel: 'UNDIAN & LOTERE',
+          ribTone: 'amber',
+          opts: getActivitySubOptions(state, 'lottery').map((o) => age < 17 ? { ...o, locked: true, tag: 'Min 17 th' } : o)
+        },
+        {
+          title: 'Doorprize & Giveaway',
+          sub: 'Kupon acara lokal & giveaway media sosial',
+          actId: 'sweepstakes',
+          ico: '🎁',
+          catLabel: 'GIVEAWAY',
+          ribTone: 'mint',
+          opts: getActivitySubOptions(state, 'sweepstakes')
+        }
+      ]
+    };
+
+    const currentGroups = groupsByTab[activeTab] || groupsByTab.judi;
+
+    root.innerHTML = `
+      <div class="modal-backdrop" id="chhub-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">${iconFor('🎰', 15)} Taruhan &amp; Undian</div>
+            <div class="modal-head-actions">
+              ${modal._backModal ? `<button class="btn-sec" id="m-back">Kembali</button>` : ''}
+              <button class="btn-sec" id="m-close">Tutup</button>
+            </div>
+          </div>
+          <div class="chip-row act-hub-tabs">
+            ${tabs.map((t) => `<button type="button" class="chip-btn ${activeTab === t.id ? 'active' : ''}" data-ch-tab="${t.id}">${esc(t.label)}</button>`).join('')}
+          </div>
+          <div class="modal-scroll">
+            ${currentGroups.map((sec) => `
+              <div class="act-hub-section">
+                <div class="act-hub-sec-head">
+                  <span class="act-hub-sec-title">${iconFor(sec.ico, 14)} ${esc(sec.title)}</span>
+                  <span class="act-hub-sec-sub">${esc(sec.sub)}</span>
+                </div>
+                <div class="choice-stack">
+                  ${sec.opts.map((o) => `
+                    <button class="choice-btn ${o.locked ? 'locked' : ''}" data-hub-act="${esc(sec.actId)}" data-hub-opt="${esc(o.id)}" ${o.locked ? 'disabled' : ''}>
+                      <div class="choice-btn-row">
+                        <span class="choice-btn-main">${iconFor(sec.ico, 14)} <span>${esc(o.label)}</span></span>
+                        ${o.tag ? `<span class="tag-pill">${esc(o.tag)}</span>` : ''}
+                      </div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`;
+
+    root.querySelector('#m-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#m-back')?.addEventListener('click', goBack);
+    root.querySelector('#chhub-bd')?.addEventListener('click', (e) => { if (e.target.id === 'chhub-bd') closeTemp(); });
+    root.querySelectorAll('[data-ch-tab]').forEach((b) => b.addEventListener('click', () => {
+      modal._hubTab = b.dataset.chTab;
+      renderActiveModal(root, state, ctx);
+    }));
+    root.querySelectorAll('[data-hub-opt]').forEach((b) => b.addEventListener('click', () => {
+      const targetAct = b.dataset.hubAct;
+      const targetOpt = b.dataset.hubOpt;
+      const sec = currentGroups.find((s) => s.actId === targetAct);
+      const optObj = sec?.opts.find((o) => o.id === targetOpt);
+      if (!sec || !optObj || optObj.locked) return;
+      const backRef = { type: 'chance_hub', _hubTab: activeTab };
+      if (optObj.directModal) {
+        const res = runActivityOption(state, targetAct, optObj.id);
+        if (res && res.openModal) res._backModal = backRef;
+        ctx.showActionOutcome(res);
+        return;
+      }
+      ctx.confirmAction({
+        category: sec.catLabel,
+        ribbonTone: sec.ribTone,
+        ico: sec.ico,
+        title: optObj.label,
+        prompt: optObj.cost > 0 ? `Lakukan "${optObj.label}" hari ini?` : `Lakukan "${optObj.label}"?`,
+        cost: optObj.cost || 0,
+        cta: optObj.cost > 0 ? 'Pasang' : 'Ikuti Sekarang',
+        _backModal: backRef,
+        onConfirm: (pay) => runActivityOption(state, targetAct, optObj.id, pay)
+      });
+    }));
+    return;
+  }
+
+  // ===== 1.5D HUB IBADAH & IDENTITAS =====
+  if (modal.type === 'spiritual_hub') {
+    const age = Number(state.char?.age) || 0;
+    const imprisonedNow = isInPrison(state);
+    const hauntedIds = new Set(['ruwatan_angker', 'paranormal_angker', 'uji_nyali_angker']);
+    const prayOpts = getActivitySubOptions(state, 'pray').filter((o) => !hauntedIds.has(o.id));
+    const idOpts = imprisonedNow
+      ? []
+      : getActivitySubOptions(state, 'identity').map((o) => age < 6 ? { ...o, locked: true, tag: 'Min 6 th' } : o);
+
+    const sections = [
+      {
+        title: 'Ibadah & Spiritualitas',
+        sub: `Agama saat ini: ${state.char?.religion || '-'} · Iman ${Math.round(state.char?.hidden?.keimanan || 0)}%`,
+        actId: 'pray',
+        ico: '🕌',
+        catLabel: 'IBADAH',
+        ribTone: 'mint',
+        opts: prayOpts
+      },
+      ...(idOpts.length ? [{
+        title: 'Identitas & Nama Resmi',
+        sub: 'Atur ekspresi diri, orientasi & pergantian nama resmi',
+        actId: 'identity',
+        ico: '🪪',
+        catLabel: 'IDENTITAS',
+        ribTone: '',
+        opts: idOpts
+      }] : [])
+    ];
+
+    root.innerHTML = `
+      <div class="modal-backdrop" id="sphub-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">${iconFor('🕌', 15)} Ibadah &amp; Identitas</div>
+            <div class="modal-head-actions">
+              ${modal._backModal ? `<button class="btn-sec" id="m-back">Kembali</button>` : ''}
+              <button class="btn-sec" id="m-close">Tutup</button>
+            </div>
+          </div>
+          <div class="modal-scroll">
+            ${sections.map((sec) => `
+              <div class="act-hub-section">
+                <div class="act-hub-sec-head">
+                  <span class="act-hub-sec-title">${iconFor(sec.ico, 14)} ${esc(sec.title)}</span>
+                  <span class="act-hub-sec-sub">${esc(sec.sub)}</span>
+                </div>
+                <div class="choice-stack">
+                  ${sec.opts.map((o) => `
+                    <button class="choice-btn ${o.locked ? 'locked' : ''}" data-hub-act="${esc(sec.actId)}" data-hub-opt="${esc(o.id)}" ${o.locked ? 'disabled' : ''}>
+                      <div class="choice-btn-row">
+                        <span class="choice-btn-main">${iconFor(sec.ico, 14)} <span>${esc(o.label)}</span></span>
+                        ${o.tag ? `<span class="tag-pill">${esc(o.tag)}</span>` : ''}
+                      </div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`;
+
+    root.querySelector('#m-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#m-back')?.addEventListener('click', goBack);
+    root.querySelector('#sphub-bd')?.addEventListener('click', (e) => { if (e.target.id === 'sphub-bd') closeTemp(); });
+    root.querySelectorAll('[data-hub-opt]').forEach((b) => b.addEventListener('click', () => {
+      const targetAct = b.dataset.hubAct;
+      const targetOpt = b.dataset.hubOpt;
+      const sec = sections.find((s) => s.actId === targetAct);
+      const optObj = sec?.opts.find((o) => o.id === targetOpt);
+      if (!sec || !optObj || optObj.locked) return;
+      const backRef = { type: 'spiritual_hub' };
+      if (optObj.directModal) {
+        const res = runActivityOption(state, targetAct, optObj.id);
+        if (res && res.openModal) res._backModal = backRef;
+        ctx.showActionOutcome(res);
+        return;
+      }
+      ctx.confirmAction({
+        category: sec.catLabel,
+        ribbonTone: sec.ribTone,
+        ico: sec.ico,
+        title: optObj.label,
+        prompt: optObj.cost > 0 ? `Lakukan "${optObj.label}" hari ini?` : `Lakukan "${optObj.label}"?`,
+        cost: optObj.cost || 0,
+        cta: optObj.cost > 0 ? 'Lakukan' : 'Lakukan Sekarang',
+        _backModal: backRef,
+        onConfirm: (pay) => runActivityOption(state, targetAct, optObj.id, pay)
+      });
+    }));
+    return;
+  }
+
+  // ===== 1.5E HUB MISTIS & PROPERTI ANGKER =====
+  if (modal.type === 'mystic_hub') {
+    const year = currentYear(state);
+    const age = Number(state.char?.age) || 0;
+    const hauntedProps = (state.finance?.properties || []).filter((p) => p && p.haunted);
+    const ustadzCost = eraCost(2500000, year);
+    const paranormalCost = eraCost(4500000, year);
+
+    root.innerHTML = `
+      <div class="modal-backdrop" id="myshub-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">${iconFor('🕯️', 15)} Mistis &amp; Properti Angker</div>
+            <div class="modal-head-actions">
+              ${modal._backModal ? `<button class="btn-sec" id="m-back">Kembali</button>` : ''}
+              <button class="btn-sec" id="m-close">Tutup</button>
+            </div>
+          </div>
+          <div class="modal-scroll">
+            ${hauntedProps.length > 0 ? `
+              <div class="act-hub-banner">
+                <strong>${hauntedProps.length} Properti Angker Terdeteksi!</strong>
+                <span>Bersihkan aura mistis untuk melipatgandakan nilai jual 2x lipat, atau manfaatkan untuk konten uji nyali viral.</span>
+              </div>
+              ${hauntedProps.map((p) => {
+                const cleanseDone = getQuotaCount(state.quotas?.act || {}, `cleanse_${p.id}`) >= 1;
+                const filmDone = getQuotaCount(state.quotas?.act || {}, `uji_nyali_${p.id}`) >= 1;
+                return `
+                  <div class="act-hub-section act-mystic-card">
+                    <div class="act-hub-sec-head">
+                      <span class="act-hub-sec-title">🏚️ ${esc(p.name)}</span>
+                      <span class="act-hub-sec-sub">Nilai saat ini: ${rp(p.value || 0)} · Kondisi ${Math.round(p.condition ?? 68)}%</span>
+                    </div>
+                    <div class="choice-stack">
+                      <button class="choice-btn ${cleanseDone ? 'locked' : ''}" data-mys-act="ustadz" data-prop-id="${esc(p.id)}" ${cleanseDone ? 'disabled' : ''}>
+                        <div class="choice-btn-row">
+                          <span class="choice-btn-main">${iconFor('🕌', 14)} <span>Panggil Ustadz / Pemuka Agama (Ruqyah)</span></span>
+                          <span class="tag-pill">${cleanseDone ? 'Dicoba Tahun Ini' : rp(ustadzCost)}</span>
+                        </div>
+                      </button>
+                      <button class="choice-btn ${cleanseDone ? 'locked' : ''}" data-mys-act="orang_pintar" data-prop-id="${esc(p.id)}" ${cleanseDone ? 'disabled' : ''}>
+                        <div class="choice-btn-row">
+                          <span class="choice-btn-main">${iconFor('🕯️', 14)} <span>Panggil Orang Pintar (Ruwatan)</span></span>
+                          <span class="tag-pill">${cleanseDone ? 'Dicoba Tahun Ini' : rp(paranormalCost)}</span>
+                        </div>
+                      </button>
+                      <button class="choice-btn ${filmDone || age < 13 ? 'locked' : ''}" data-mys-act="uji_nyali" data-prop-id="${esc(p.id)}" ${filmDone || age < 13 ? 'disabled' : ''}>
+                        <div class="choice-btn-row">
+                          <span class="choice-btn-main">${iconFor('🎥', 14)} <span>Rekam Konten Uji Nyali (TikTok / IG)</span></span>
+                          <span class="tag-pill">${age < 13 ? 'Min 13 th' : filmDone ? 'Sudah Tahun Ini' : 'Viral & Endorse'}</span>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            ` : `
+              <div class="act-hub-empty">
+                <div class="act-hub-empty-ico">🕯️</div>
+                <div class="act-hub-empty-title">Belum Ada Properti Angker</div>
+                <p class="act-hub-empty-desc">Kamu belum memiliki rumah atau bangunan berstatus angker. Properti tua harga miring di Pasar Properti terkadang menyimpan aura mistis yang bisa dibersihkan demi profit 2x lipat atau dijadikan konten uji nyali!</p>
+                <div class="choice-stack" style="margin-top:10px;">
+                  <button type="button" class="choice-btn" id="btn-mys-go-assets">
+                    <div class="choice-btn-row">
+                      <span class="choice-btn-main">🏘️ <span>Cek Pasar Aset &amp; Properti</span></span>
+                      <span class="tag-pill">Buka Tab Aset</span>
+                    </div>
+                  </button>
+                  <button type="button" class="choice-btn" id="btn-mys-go-spiritual">
+                    <div class="choice-btn-row">
+                      <span class="choice-btn-main">🕌 <span>Ibadah &amp; Doa Ketenangan</span></span>
+                      <span class="tag-pill">Ibadah &amp; Identitas</span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            `}
+          </div>
+        </div>
+      </div>`;
+
+    root.querySelector('#m-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#m-back')?.addEventListener('click', goBack);
+    root.querySelector('#myshub-bd')?.addEventListener('click', (e) => { if (e.target.id === 'myshub-bd') closeTemp(); });
+    root.querySelector('#btn-mys-go-assets')?.addEventListener('click', () => {
+      closeTemp();
+      ctx.tab = 'assets';
+      ctx.refresh();
+    });
+    root.querySelector('#btn-mys-go-spiritual')?.addEventListener('click', () => {
+      ctx.openModal({ type: 'spiritual_hub', _backModal: { type: 'mystic_hub' } });
+    });
+    root.querySelectorAll('[data-mys-act]').forEach((b) => b.addEventListener('click', () => {
+      const act = b.dataset.mysAct;
+      const propId = b.dataset.propId;
+      const prop = hauntedProps.find((p) => p.id === propId);
+      if (!prop) return;
+      const backRef = { type: 'mystic_hub' };
+      if (act === 'uji_nyali') {
+        ctx.confirmAction({
+          category: 'MISTIS & KONTEN',
+          ribbonTone: 'amber',
+          ico: '🕯️',
+          title: `Uji Nyali: ${prop.name}`,
+          prompt: `Rekam konten uji nyali di ${prop.name}? Berpeluang viral dan dapat endorse, tapi cukup bikin merinding!`,
+          cost: 0,
+          cta: 'Mulai Rekam',
+          _backModal: backRef,
+          onConfirm: () => filmHauntedContent(state, prop.id, 'tt')
+        });
+        return;
+      }
+      const isUstadz = act === 'ustadz';
+      const fee = isUstadz ? ustadzCost : paranormalCost;
+      ctx.confirmAction({
+        category: 'RUWATAN PROPERTI',
+        ribbonTone: 'mint',
+        ico: isUstadz ? '🕌' : '🕯️',
+        title: isUstadz ? `Ruqyah: ${prop.name}` : `Ruwatan: ${prop.name}`,
+        prompt: `Gunakan jasa ${isUstadz ? 'Ustadz / Pemuka Agama' : 'Orang Pintar'} untuk membersihkan ${prop.name}? Biaya ${rp(fee)} dipotong dari dana tunai/bank.`,
+        cost: 0,
+        cta: 'Bersihkan Sekarang',
+        _backModal: backRef,
+        onConfirm: () => cleanseHauntedProperty(state, prop.id, isUstadz ? 'ustadz' : 'orang_pintar')
       });
     }));
     return;
@@ -3808,12 +4268,14 @@ function renderActiveModalBody(root, state, ctx) {
               ${!isPet && npc.alive ? (() => {
                 ensureNpcSocialFields(state, npc);
                 const compat = computeNpcCompatibility(state, npc);
+                const phaseBadge = getNpcContextPhaseBadge(state, npc);
                 const moodLabel = npc.mood ? npc.mood.charAt(0).toUpperCase() + npc.mood.slice(1) : 'Tenang';
                 const moodTone = npc.mood === 'senang' || npc.mood === 'bangga' ? 'mint' : npc.mood === 'sensitif' ? 'red' : npc.mood === 'lelah' || npc.mood === 'cemas' ? 'amber' : 'cyan';
                 return `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
-                  <span class="tag-pill ${moodTone}">Mood: ${moodLabel}</span>
-                  ${npc.sentiment?.label ? `<span class="tag-pill ${npc.sentiment.tone || 'amber'}">${npc.sentiment.label}</span>` : ''}
-                  ${compat.label !== 'Netral' ? `<span class="tag-pill ${compat.tone}">${compat.label}</span>` : ''}
+                  ${phaseBadge ? `<span class="tag-pill ${esc(phaseBadge.tone)}">${esc(phaseBadge.label)}</span>` : ''}
+                  <span class="tag-pill ${moodTone}">Mood: ${esc(moodLabel)}</span>
+                  ${npc.sentiment?.label ? `<span class="tag-pill ${esc(npc.sentiment.tone || 'amber')}">${esc(npc.sentiment.label)}</span>` : ''}
+                  ${compat.label !== 'Netral' ? `<span class="tag-pill ${esc(compat.tone)}">${esc(compat.label)}</span>` : ''}
                 </div>`;
               })() : ''}
             </div>
@@ -3836,6 +4298,7 @@ function renderActiveModalBody(root, state, ctx) {
 
             ${!isPet && npc.alive ? (() => {
               const isParent = npc.group === 'parents';
+              if (!isParent && (Number(npc.age ?? 0) <= 12 || npc.blocked)) return '';
               const finOpen = modal._finOpen !== false;
               if (isParent) {
                 const dad = state.npcs.find((x) => x.group === 'parents' && x.gender === 'L' && x.alive);
@@ -3862,11 +4325,11 @@ function renderActiveModalBody(root, state, ctx) {
                     </button>
                     ${finOpen ? `
                       <div class="fin-body">
-                        <div class="fin-row"><span>Pekerjaan</span><strong>${npc.job}</strong></div>
+                        <div class="fin-row"><span>Pekerjaan</span><strong>${esc(npc.job)}</strong></div>
                         <div class="fin-row"><span>Penghasilan per bulan</span><strong>${npc.monthlySalary ? rp(npc.monthlySalary) : 'Rp 0'}</strong></div>
                         <div class="fin-sec">PENGHASILAN RUMAH, SEBULAN</div>
-                        ${dad ? `<div class="fin-row"><span>Gaji ${dad.role} (${getPrimaryGivenName(dad.name)})</span><strong>${rp(dadSal)}</strong></div>` : ''}
-                        ${mom ? `<div class="fin-row"><span>Gaji ${mom.role} (${getPrimaryGivenName(mom.name)})</span><strong>${rp(momSal)}</strong></div>` : ''}
+                        ${dad ? `<div class="fin-row"><span>Gaji ${esc(dad.role)} (${esc(getPrimaryGivenName(dad.name))})</span><strong>${rp(dadSal)}</strong></div>` : ''}
+                        ${mom ? `<div class="fin-row"><span>Gaji ${esc(mom.role)} (${esc(getPrimaryGivenName(mom.name))})</span><strong>${rp(momSal)}</strong></div>` : ''}
                         <div class="fin-row"><span>Penghasilan keluarga per bulan</span><strong>${rp(houseTotal)}</strong></div>
                         <div class="fin-row"><span>Tabungan dan aset</span><strong>sekitar ${rp(houseSavings)}</strong></div>
                         <div class="fin-sec">UNTUK SEKOLAHMU</div>
@@ -3889,7 +4352,7 @@ function renderActiveModalBody(root, state, ctx) {
                     </button>
                     ${finOpen ? `
                       <div class="fin-body">
-                        <div class="fin-row"><span>Pekerjaan</span><strong>${npc.job}</strong></div>
+                        <div class="fin-row"><span>Pekerjaan</span><strong>${esc(npc.job)}</strong></div>
                         <div class="fin-row"><span>Penghasilan per bulan</span><strong>${npc.monthlySalary ? rp(npc.monthlySalary) : 'Rp 0'}</strong></div>
                         <div class="fin-row"><span>Tabungan dan aset</span><strong>sekitar ${rp(npc.savings || 0)}</strong></div>
                       </div>
@@ -3899,7 +4362,7 @@ function renderActiveModalBody(root, state, ctx) {
               return `
                 <div class="fin-card">
                   <div class="fin-locked">
-                    <div><strong>${pxIcon('lock', 13)} Keuangan Bersifat Pribadi</strong><br/>Perlu izin ${getNpcCallName(state, npc)} untuk melihat penghasilan dan tabungan.</div>
+                    <div><strong>${pxIcon('lock', 13)} Keuangan Bersifat Pribadi</strong><br/>Perlu izin ${esc(getNpcCallName(state, npc))} untuk melihat penghasilan dan tabungan.</div>
                     <button class="btn-sec" id="btn-req-fin" style="border-color:var(--accent);color:var(--accent);">Minta Izin Lihat Keuangan</button>
                   </div>
                 </div>`;
@@ -3915,14 +4378,8 @@ function renderActiveModalBody(root, state, ctx) {
             </div>
           ` : !npc.alive ? `
             <div class="panel-card">Karakter ini telah berpulang (${npc.causeOfDeath || 'Sebab alami'}).</div>
-          ` : isPet ? `
-            <div class="choice-stack">
-              <button class="choice-btn" data-roleact="pet_treat">Beri Camilan Spesial</button>
-              <button class="choice-btn" data-roleact="pet_bathe">Mandikan</button>
-              <button class="choice-btn" data-roleact="pet_vet">Bawa ke Dokter Hewan</button>
-              <button class="choice-btn" data-roleact="pet_release">Lepaskan</button>
-            </div>
-          ` : isBabyMode ? `
+          ` : isPet ? renderPetInteractionSectionHtml(state, npc)
+          : isBabyMode ? `
             <div class="choice-stack">
               ${(state.char.age < 3 ? BABY_ACTIONS : TODDLER_ACTIONS).map((a) => `
                 <button class="choice-btn" data-baby="${a.id}"><span class="choice-btn-main">${iconFor(a.ico, 15)} <span>${a.label}</span></span></button>

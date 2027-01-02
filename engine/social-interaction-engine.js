@@ -4,13 +4,18 @@
 
 import {
   SOCIAL_CATEGORIES,
+  CONTEXTUAL_SOCIAL_CATEGORIES,
   getAllSocialInteractions,
   getSocialInteractionById
 } from '../data/social-interactions-core.js?v=v45';
+import { eraCost, rp } from '../data/eras.js?v=v45';
 import { clamp, getRng } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
-import { currentYear, applyStatDelta, getNpcCallName, isValidDatingPair, getParents, getPartner } from './rules.js?v=v45';
-import { spendMoney, ensureFinanceState } from './finance-engine.js?v=v45';
+import {
+  currentYear, applyStatDelta, getNpcCallName, isValidDatingPair,
+  getParents, getPartner, getQuotaCount, bumpQuota
+} from './rules.js?v=v45';
+import { spendMoney, spendLiquidMoney, getLiquidFunds, ensureFinanceState } from './finance-engine.js?v=v45';
 import { addHabitSignal } from './causal-engine.js?v=v45';
 import { isSameLocationWithNpc, triggerParentPregnancySuspicion, evaluateBiologicalFertility } from './partner-engine.js?v=v45';
 import { getOwnedPhonesList, ensurePhoneState } from './phone-engine.js?v=v45';
@@ -249,10 +254,41 @@ export function isLowRelationshipPartner(npc) {
     || Boolean(npc.partnerCheatingDiscovered);
 }
 
+export function hasSharedChildWithNpc(state, npc) {
+  if (!state || !npc) return false;
+  if (npc.hasChildWithPlayer) return true;
+  return (state.npcs || []).some(
+    (c) => c && (c.group === 'children' || c.group === 'step_children') && c.otherParentId === npc.id
+  );
+}
+
+export function getNpcContextMode(state, npc) {
+  if (!npc || npc.group === 'pets' || npc.petSpecies) return 'pet';
+  if (npc.group === 'exes') return 'ex';
+  const targetAge = Number(npc.age ?? 0);
+  if (targetAge <= 2) return 'baby';
+  if (targetAge >= 3 && targetAge <= 5) return 'toddler';
+  if (targetAge >= 6 && targetAge <= 12) return 'child';
+  return 'standard';
+}
+
+export function getSocialActionCost(state, action) {
+  const raw = Math.max(0, Number(action?.moneyCost || 0));
+  if (raw <= 0) return 0;
+  if (action?.useLiquidMoney) {
+    return eraCost(raw, currentYear(state));
+  }
+  return raw;
+}
+
 export function getNpcRoleKeys(state, npc) {
   const keys = new Set(['any']);
   if (!npc) return keys;
   const g = npc.group || '';
+  if (g === 'exes') {
+    keys.add('ex');
+    return keys;
+  }
   if (g === 'parents' || g === 'step_parents') {
     keys.add('parent');
     keys.add('family');
@@ -270,7 +306,7 @@ export function getNpcRoleKeys(state, npc) {
     keys.add('partner');
     keys.add('crush');
   }
-  if (g === 'friends' || g === 'classmates' || g === 'exes') {
+  if (g === 'friends' || g === 'classmates') {
     keys.add('friend');
   }
   if (g === 'coworkers' || g === 'teachers') {
@@ -284,13 +320,14 @@ export function getNpcRoleKeys(state, npc) {
     keys.add('intimate_partner');
   }
 
-  // Gebetan (crush): non-keluarga, tidak bermusuhan, valid berpacaran, cukup dekat
+  // Gebetan (crush): non-keluarga, tidak bermusuhan, valid berpacaran, cukup dekat, usia target >= 13
   if (
     !FAMILY_GROUPS.has(g)
     && g !== 'partner'
     && g !== 'pets'
     && !npc.isEnemy
     && Number(state?.char?.age || 0) >= 13
+    && Number(npc.age || 0) >= 13
     && isValidDatingPair(state, npc)
     && Number(npc.closeness || 0) >= 35
   ) {
@@ -303,9 +340,27 @@ export function isActionEligibleForNpc(state, npc, action) {
   if (!state || !npc || !action) return false;
   if (!npc.alive || npc.group === 'pets' || npc.petSpecies) return false;
 
+  const ctxMode = getNpcContextMode(state, npc);
+  if (ctxMode === 'baby') {
+    if (action.category !== 'asuh_bayi') return false;
+  } else if (ctxMode === 'toddler') {
+    if (action.category !== 'asuh_balita') return false;
+  } else if (ctxMode === 'ex') {
+    if (action.category !== 'mantan') return false;
+    if (npc.blocked && !action.allowWhenBlocked) return false;
+    if (action.coParentingOnly && !hasSharedChildWithNpc(state, npc)) return false;
+  } else {
+    if (action.category === 'asuh_bayi' || action.category === 'asuh_balita' || action.category === 'mantan') {
+      return false;
+    }
+  }
+
   const age = Number(state.char?.age ?? 0);
+  const targetAge = Number(npc.age ?? 0);
   if (typeof action.minAge === 'number' && age < action.minAge) return false;
   if (typeof action.maxAge === 'number' && age > action.maxAge) return false;
+  if (typeof action.targetMinAge === 'number' && targetAge < action.targetMinAge) return false;
+  if (typeof action.targetMaxAge === 'number' && targetAge > action.targetMaxAge) return false;
   if (action.blockInPrison && Number(state.char?.inPrison || 0) > 0) return false;
 
   // Gerbang ekstra ketat untuk kategori Intim
@@ -480,17 +535,41 @@ export function getClosenessTierInfo(state, npc) {
 export function getAvailableSocialCategories(state, npc) {
   if (!state || !npc) return [];
   ensureNpcInteractionFields(npc);
+  const ctxMode = getNpcContextMode(state, npc);
+  let catPool = SOCIAL_CATEGORIES;
+  if (ctxMode === 'baby') {
+    catPool = CONTEXTUAL_SOCIAL_CATEGORIES.filter((c) => c.id === 'asuh_bayi');
+  } else if (ctxMode === 'toddler') {
+    catPool = CONTEXTUAL_SOCIAL_CATEGORIES.filter((c) => c.id === 'asuh_balita');
+  } else if (ctxMode === 'ex') {
+    catPool = CONTEXTUAL_SOCIAL_CATEGORIES.filter((c) => c.id === 'mantan');
+  }
+
   const all = getAllSocialInteractions();
   const categories = [];
 
-  for (const cat of SOCIAL_CATEGORIES) {
+  for (const cat of catPool) {
     if (cat.adultIntimateOnly && !isIntimatePartnerNpc(state, npc)) continue;
     const items = all
       .filter((a) => a.category === cat.id && isActionEligibleForNpc(state, npc, a))
       .map((a) => {
         const discoveredKey = a.mode === 'delegate' ? 'belum_dicoba' : getDiscoveredTaste(npc, a.id);
+        const effectiveCost = getSocialActionCost(state, a);
+        const quotaDone = Boolean(
+          a.oncePerYear && a.quotaKey
+          && getQuotaCount(state.quotas?.act || {}, `${a.quotaKey}_${npc.id}`) >= 1
+        );
+        let displayLabel = a.label;
+        if (a.id === 'ex_blokir') {
+          displayLabel = npc.blocked ? 'Buka Blokir Kontak' : 'Blokir Kontak';
+        } else if (a.id === 'berbagi_beri_uang' && ctxMode === 'child') {
+          displayLabel = 'Beri Uang Jajan';
+        }
         return {
           ...a,
+          label: displayLabel,
+          effectiveCost,
+          quotaDone,
           discoveredTaste: discoveredKey,
           tasteMeta: getTasteMeta(discoveredKey)
         };
@@ -582,7 +661,14 @@ function finalizeSocialOutcome(state, npc, action, opts) {
   if (opts.npcStressDelta) {
     npc.stress = clamp(Math.round(Number(npc.stress ?? 30) + opts.npcStressDelta), 0, 100);
   }
-  markNpcContact(state, npc);
+  if (!opts.skipContactMark) {
+    markNpcContact(state, npc);
+  }
+  if (opts.memoryText) {
+    if (!Array.isArray(npc.memories)) npc.memories = [];
+    npc.memories.unshift(`${currentYear(state)}: ${opts.memoryText}`);
+    if (npc.memories.length > 20) npc.memories = npc.memories.slice(0, 20);
+  }
 
   // Promosi otomatis ke Sahabat jika melewati 85 dan slot Sahabat masih < 2
   let sahabatSlotFull = false;
@@ -623,25 +709,24 @@ function finalizeSocialOutcome(state, npc, action, opts) {
 
   const ageNow = Number(state.char?.age ?? 0);
   const tasteMeta = getTasteMeta(opts.tasteKey);
-  npc.lastInteraction = {
-    actionId: action.id,
-    label: action.label,
-    category: action.category,
-    age: ageNow,
-    delta: scaledDelta,
-    taste: opts.tasteKey,
-    tasteLabel: tasteMeta.label,
-    reaction: opts.reaction
-  };
+  if (!opts.skipLastInteraction) {
+    npc.lastInteraction = {
+      actionId: action.id,
+      label: action.label,
+      category: action.category,
+      age: ageNow,
+      delta: scaledDelta,
+      taste: opts.tasteKey,
+      tasteLabel: tasteMeta.label,
+      reaction: opts.reaction
+    };
+  }
 
   const callName = getNpcCallName(state, npc);
   const deltaSign = scaledDelta >= 0 ? `+${scaledDelta}` : `${scaledDelta}`;
   const logTone = opts.logTone || (scaledDelta >= 3 ? 'good' : scaledDelta < 0 ? 'warn' : 'info');
-  addLog(
-    state,
-    `${action.label} bersama ${callName}: ${opts.reaction} (Kedekatan ${deltaSign}).`,
-    { tone: logTone }
-  );
+  const logLine = opts.customLog || `${action.label} bersama ${callName}: ${opts.reaction} (Kedekatan ${deltaSign}).`;
+  addLog(state, logLine, { tone: logTone });
 
   if (tierUp) {
     addLog(
@@ -672,6 +757,9 @@ function finalizeSocialOutcome(state, npc, action, opts) {
     reaction: opts.reaction,
     extraNote: opts.extraNote || null,
     pregnancyOutcome: opts.pregnancyOutcome || null,
+    reconciled: opts.reconciled ?? undefined,
+    blocked: opts.blocked ?? undefined,
+    blockedChanged: opts.blocked !== undefined ? true : undefined,
     tierBefore: beforeTier,
     tierAfter: afterTier,
     tierUp,
@@ -690,10 +778,24 @@ function validateInteractionPrerequisites(state, npc, action) {
   if (!isActionEligibleForNpc(state, npc, action)) {
     return { ok: false, reason: 'not_eligible', msg: 'Interaksi ini tidak sesuai dengan kondisi, usia, atau lokasi saat ini.' };
   }
-  const moneyCost = Math.max(0, Number(action.moneyCost || 0));
+  if (action.oncePerYear && action.quotaKey) {
+    const qKey = `${action.quotaKey}_${npc.id}`;
+    if (getQuotaCount(state.quotas?.act || {}, qKey) >= 1) {
+      return { ok: false, reason: 'quota_used', msg: `${action.label} sudah dilakukan tahun ini.` };
+    }
+  }
+  const moneyCost = getSocialActionCost(state, action);
   if (moneyCost > 0) {
     ensureFinanceState(state);
-    if (Number(state.finance?.cash || 0) < moneyCost) {
+    if (action.useLiquidMoney) {
+      if (getLiquidFunds(state).total < moneyCost) {
+        return {
+          ok: false,
+          reason: 'no_money',
+          msg: `Dana tunai/bank tidak cukup (butuh ${rp(moneyCost)}).`
+        };
+      }
+    } else if (Number(state.finance?.cash || 0) < moneyCost) {
       return {
         ok: false,
         reason: 'no_money',
@@ -704,7 +806,7 @@ function validateInteractionPrerequisites(state, npc, action) {
   return { ok: true, moneyCost };
 }
 
-export function performInstantSocialInteraction(state, npcId, actionId) {
+export function performInstantSocialInteraction(state, npcId, actionId, opts = {}) {
   const npc = findNpcForSocial(state, npcId);
   const action = getSocialInteractionById(actionId);
   const check = validateInteractionPrerequisites(state, npc, action);
@@ -713,16 +815,31 @@ export function performInstantSocialInteraction(state, npcId, actionId) {
     return { ok: false, reason: 'requires_dialog', msg: 'Interaksi ini membutuhkan pilihan dialog.' };
   }
 
+  const callName = getNpcCallName(state, npc);
+
+  // Guard khusus Ajak Balikan: tolak bersih jika pemain sudah punya pasangan aktif (anti bigami)
+  if (action.specialMechanic === 'ex_balikan') {
+    const activePartner = getPartner(state);
+    if (activePartner && activePartner.id !== npc.id) {
+      return {
+        ok: false,
+        reason: 'has_partner',
+        msg: `Kamu sudah memiliki pasangan aktif (${getNpcCallName(state, activePartner)}). Putus atau cerai dulu sebelum mengajak mantan balikan.`
+      };
+    }
+  }
+
   let moneySpent = 0;
   if (check.moneyCost > 0) {
-    const pay = spendMoney(state, 'Sosial & Keluarga', `${action.label} bersama ${getNpcCallName(state, npc)}`, check.moneyCost);
+    const pay = action.useLiquidMoney
+      ? spendLiquidMoney(state, 'Sosial & Keluarga', `${action.label} bersama ${callName}`, check.moneyCost, { mandatory: false })
+      : spendMoney(state, 'Sosial & Keluarga', `${action.label} bersama ${callName}`, check.moneyCost);
     if (!pay?.ok) {
-      return { ok: false, reason: 'no_money', msg: pay?.msg || 'Dana tidak mencukupi.' };
+      return { ok: false, reason: 'no_money', msg: pay?.msg || 'Dana tunai/bank tidak mencukupi.' };
     }
     moneySpent = check.moneyCost;
   }
 
-  const callName = getNpcCallName(state, npc);
   const tasteKey = evaluateNpcActionTaste(npc, action);
   const tasteMeta = getTasteMeta(tasteKey);
   let closenessDelta = tasteMeta.baseDelta;
@@ -731,6 +848,14 @@ export function performInstantSocialInteraction(state, npcId, actionId) {
   let reaction = pickInstantReaction(state, npc, action, tasteKey);
   let statDelta = {};
   let extraNote = null;
+  let customLog = null;
+  let memoryText = null;
+  let skipDiminishing = false;
+  let skipContactMark = false;
+  let skipLastInteraction = false;
+  let reconciled;
+  let blocked;
+  let logTone = null;
 
   if (closenessDelta >= 5) {
     statDelta.kebahagiaan = 3;
@@ -743,6 +868,208 @@ export function performInstantSocialInteraction(state, npcId, actionId) {
     statDelta.stres = 2;
   } else if (closenessDelta < 0) {
     statDelta.stres = 1;
+  }
+
+  // ===== Mekanik khusus Asuh Bayi & Dunia Balita (RELASI-3) =====
+  if (action.specialMechanic === 'care_bayi' || action.specialMechanic === 'care_balita' || action.specialMechanic === 'bayi_posyandu') {
+    const cp = action.careProfile || {};
+    closenessDelta = Math.max(3, Number(cp.closeness ?? 6));
+    trustDelta = Number(cp.trust ?? 2);
+    respectDelta = 0;
+    statDelta = cp.statDelta ? { ...cp.statDelta } : { kebahagiaan: 2 };
+    const positiveTaste = tasteKey === 'benci' || tasteKey === 'kurang_suka' ? 'suka' : tasteKey;
+    reaction = pickInstantReaction(state, npc, action, positiveTaste);
+    if (cp.memoryText) memoryText = cp.memoryText;
+    if (cp.warmLog) customLog = interpolateText(cp.warmLog, callName);
+    if (action.specialMechanic === 'bayi_posyandu') {
+      if (!state.quotas) state.quotas = { act: {} };
+      if (!state.quotas.act) state.quotas.act = {};
+      bumpQuota(state.quotas.act, `${action.quotaKey}_${npc.id}`);
+      skipDiminishing = true;
+      logTone = 'good';
+      extraNote = `Imunisasi & catatan tumbuh kembang ${callName} di Posyandu tahun ini tuntas.`;
+    }
+  }
+
+  // ===== Mekanik khusus Dinamika Mantan & Co-Parenting (RELASI-3) =====
+  if (action.specialMechanic === 'ex_sapa') {
+    const rng = getRng(state);
+    const warmChance = clamp(25 + (npc.closeness ?? 35) * 0.5 + (npc.trust ?? 40) * 0.25, 15, 75) / 100;
+    const readOnlyChance = clamp(32 - (npc.closeness ?? 35) * 0.35, 10, 45) / 100;
+    const roll = rng.next();
+    if (roll < warmChance) {
+      closenessDelta = 5;
+      trustDelta = 3;
+      statDelta = { kebahagiaan: 2, stres: -1 };
+      reaction = `Hai, kabarku baik kok! Senang juga ternyata kita masih bisa saling sapa hangat tanpa canggung.`;
+      extraNote = `${callName} membalas sapaanmu dengan cukup hangat.`;
+    } else if (roll < warmChance + readOnlyChance) {
+      closenessDelta = -1;
+      trustDelta = 0;
+      statDelta = { kebahagiaan: -1, stres: 2 };
+      reaction = `Pesanmu hanya terbaca (centang biru) tanpa balasan dari ${callName}.`;
+      extraNote = 'Sapaanmu cuma di-read. Mungkin memang belum waktunya mengobrol lagi.';
+      logTone = 'warn';
+    } else {
+      closenessDelta = 2;
+      trustDelta = 1;
+      statDelta = {};
+      reaction = `"Baik, terima kasih sudah tanya. Sehat selalu ya." Balasan ${callName} singkat dan sopan.`;
+      extraNote = `${callName} membalas dengan singkat namun tetap sopan.`;
+    }
+  }
+
+  if (action.specialMechanic === 'ex_stalk') {
+    const rng = getRng(state);
+    skipContactMark = true;
+    skipLastInteraction = true;
+    closenessDelta = 0;
+    trustDelta = 0;
+    respectDelta = 0;
+    const exLooksHappy = Boolean(npc.npcMarried || npc.married) || rng.chance(0.55);
+    const movedOn = opts.forceMovedOn !== undefined ? Boolean(opts.forceMovedOn) : rng.chance(exLooksHappy ? 0.38 : 0.68);
+    if (movedOn) {
+      statDelta = { kebahagiaan: 3, stres: -3 };
+      reaction = exLooksHappy
+        ? `Melihat ${callName} tampak bahagia dengan hidup barunya tidak lagi membuatmu sesak. Kamu justru merasa lega dan benar-benar move on.`
+        : `Kamu melihat sekilas unggahan terbaru ${callName} lalu menutup aplikasi dengan hati tenang.`;
+      extraNote = 'Tidak ada notifikasi terkirim ke mantan. Kamu merasa jauh lebih plong.';
+      logTone = 'good';
+    } else {
+      statDelta = { kebahagiaan: -4, stres: 5 };
+      reaction = exLooksHappy
+        ? `Melihat ${callName} tersenyum cerah di unggahan barunya${npc.spouseName ? ` bersama ${npc.spouseName}` : ''} membuat dadamu sedikit sesak dan galau.`
+        : `Kenangan lama tiba-tiba terputar lagi setelah kamu melihat foto lama di profil ${callName}.`;
+      extraNote = 'Tidak ada notifikasi terkirim ke mantan, tetapi perasaanmu sempat galau.';
+      logTone = 'warn';
+    }
+    customLog = `Aku sempat mengintip media sosial mantan (${callName}) diam-diam. ${reaction}`;
+  }
+
+  if (action.specialMechanic === 'ex_closure') {
+    closenessDelta = 4;
+    trustDelta = 8;
+    respectDelta = 5;
+    statDelta = { stres: -6, kebahagiaan: 3 };
+    if (npc.sentiment?.negative) npc.sentiment = null;
+    npc.mood = 'tenang';
+    memoryText = 'Berdamai dan saling memaafkan masa lalu (closure)';
+    reaction = `"Terima kasih sudah jujur dan minta maaf. Aku juga minta maaf ya, semoga kita sama-sama tenang ke depannya."`;
+    extraNote = 'Luka lama mereda dan sentimen negatif perlahan terangkat.';
+    logTone = 'good';
+  }
+
+  if (action.specialMechanic === 'ex_balikan') {
+    const rng = getRng(state);
+    const chance = clamp(18 + (npc.closeness ?? 35) * 0.48 + (npc.trust ?? 40) * 0.35, 10, 88) / 100;
+    const accepted = opts.forceAccept !== undefined ? Boolean(opts.forceAccept) : rng.chance(chance);
+    skipDiminishing = true;
+    if (accepted) {
+      npc.group = 'partner';
+      npc.role = (state.char?.age || 0) < 18 ? 'Pacar Sekolah' : 'Pacar';
+      npc.exKind = null;
+      npc.blocked = false;
+      closenessDelta = 12;
+      trustDelta = 6;
+      respectDelta = 2;
+      statDelta = { kebahagiaan: 10, stres: -4 };
+      reconciled = true;
+      memoryText = 'Memutuskan balikan dan memberi kesempatan kedua bersama';
+      reaction = `"Oke, kita coba mulai dari awal lagi ya dengan lebih dewasa." ${callName} menerima ajakan balikanmu!`;
+      extraNote = `Kamu dan ${callName} kini resmi kembali berpasangan!`;
+      logTone = 'good';
+    } else {
+      closenessDelta = -5;
+      trustDelta = -2;
+      respectDelta = 0;
+      statDelta = { kebahagiaan: -4, stres: 3 };
+      reconciled = false;
+      reaction = `"Maaf, kayaknya kita memang lebih baik tetap jadi masa lalu saja." ${callName} menolak ajakan balikan.`;
+      extraNote = 'Ajakan balikan ditolak. Tetap jaga harga diri dan batas sehat.';
+      logTone = 'warn';
+    }
+  }
+
+  if (action.specialMechanic === 'ex_ungkit') {
+    closenessDelta = -10;
+    trustDelta = -8;
+    respectDelta = -5;
+    statDelta = { stres: 6, kebahagiaan: -4 };
+    npc.mood = 'sensitif';
+    npc.sentiment = { id: 'masih_kesal', label: 'Kesal', negative: true, yearsLeft: 2 };
+    reaction = `"Sudah lah! Kalau cuma mau mengungkit luka lama dan menyindir, lebih baik berhenti menghubungiku!"`;
+    extraNote = 'Drama masa lalu kembali memanas dan menurunkan kepercayaan.';
+    logTone = 'warn';
+  }
+
+  if (action.specialMechanic === 'ex_blokir') {
+    npc.blocked = !npc.blocked;
+    blocked = npc.blocked;
+    skipDiminishing = true;
+    skipContactMark = true;
+    closenessDelta = npc.blocked ? -6 : 2;
+    trustDelta = 0;
+    respectDelta = 0;
+    statDelta = npc.blocked ? { stres: -2 } : {};
+    reaction = npc.blocked
+      ? `Kamu memblokir kontak ${callName}. Ia tidak akan bisa mengirim pesan dan aksi lain dikunci sampai blokir dibuka.`
+      : `Kamu membuka blokir kontak ${callName}. Komunikasi terbatas kini tersedia kembali.`;
+    extraNote = npc.blocked ? 'Kontak berstatus Diblokir.' : 'Blokir kontak berhasil dibuka.';
+    customLog = npc.blocked
+      ? `Aku memblokir kontak mantan (${callName}) demi ketenangan diri.`
+      : `Aku membuka blokir kontak mantan (${callName}).`;
+  }
+
+  if (action.specialMechanic === 'ex_bahas_anak') {
+    closenessDelta = 4;
+    trustDelta = 7;
+    respectDelta = 4;
+    statDelta = { kebahagiaan: 2, repKeluarga: 2 };
+    const sharedKids = (state.npcs || []).filter(
+      (c) => c && c.alive && (c.group === 'children' || c.group === 'step_children') && c.otherParentId === npc.id
+    );
+    for (const kid of sharedKids) {
+      kid.closeness = clamp((kid.closeness ?? 55) + 6);
+      markNpcContact(state, kid);
+    }
+    reaction = `"Terima kasih sudah aktif memantau sekolah dan tumbuh kembang anak kita. Aku jadi jauh lebih tenang."`;
+    extraNote = sharedKids.length > 0
+      ? `Koordinasi co-parenting lancar; kedekatan dengan ${sharedKids.length} anak bersama ikut meningkat (+6).`
+      : 'Koordinasi pengasuhan berjalan dewasa dan saling menghargai.';
+    logTone = 'good';
+  }
+
+  if (action.specialMechanic === 'ex_nafkah') {
+    closenessDelta = 8;
+    trustDelta = 10;
+    respectDelta = 6;
+    statDelta = { repKeluarga: 4, integritas: 4 };
+    npc.supportGivenYear = currentYear(state);
+    const sharedKids = (state.npcs || []).filter(
+      (c) => c && c.alive && (c.group === 'children' || c.group === 'step_children') && c.otherParentId === npc.id
+    );
+    for (const kid of sharedKids) {
+      kid.closeness = clamp((kid.closeness ?? 55) + 8);
+    }
+    skipDiminishing = true;
+    memoryText = `Menerima kiriman biaya & nafkah anak sebesar ${rp(moneySpent)}`;
+    reaction = `"Sudah kuterima ${rp(moneySpent)}. Terima kasih banyak tetap bertanggung jawab untuk kebutuhan anak kita."`;
+    extraNote = `Nafkah anak ${rp(moneySpent)} terkirim. Kepercayaan mantan & reputasi keluarga meningkat.`;
+    customLog = `Aku mengirim tambahan biaya/nafkah anak sebesar ${rp(moneySpent)} melalui ${callName}.`;
+    logTone = 'good';
+  }
+
+  if (action.specialMechanic === 'ex_damai_anak') {
+    closenessDelta = 6;
+    trustDelta = 9;
+    respectDelta = 5;
+    statDelta = { stres: -5, repKeluarga: 3, kebahagiaan: 2 };
+    if (npc.sentiment?.negative) npc.sentiment = null;
+    npc.mood = 'tenang';
+    memoryText = 'Sepakat berdamai dan menjaga hubungan sehat demi anak bersama';
+    reaction = `"Setuju. Anak kita berhak tumbuh dengan tenang tanpa melihat orang tuanya terus bersitegang."`;
+    extraNote = 'Ketegangan pasca-berpisah mereda demi kebahagiaan anak.';
+    logTone = 'good';
   }
 
   // Mekanik khusus dewasa: Ciuman Panas
@@ -788,6 +1115,14 @@ export function performInstantSocialInteraction(state, npcId, actionId) {
     playerBubble: interpolateText(action.playerLine || action.label, callName),
     reaction,
     extraNote,
+    customLog,
+    memoryText,
+    skipDiminishing,
+    skipContactMark,
+    skipLastInteraction,
+    reconciled,
+    blocked,
+    logTone,
     moneySpent
   });
 }
@@ -1035,7 +1370,7 @@ export function processAnnualSocialMaintenance(state) {
   }
 
   const candidates = (state.npcs || []).filter(
-    (n) => n.alive && n.group !== 'pets' && (n.autoMaintain === 'santai' || n.autoMaintain === 'hangat')
+    (n) => n.alive && !n.blocked && n.group !== 'pets' && (n.autoMaintain === 'santai' || n.autoMaintain === 'hangat')
   );
 
   const maintained = [];

@@ -10,7 +10,7 @@ import {
   JOINT_SAVE_PRESETS,
   CHEATING_SOURCES
 } from '../data/partner-interactions-data.js?v=v45';
-import { currentYear, getPartner, getNpcCallName } from '../engine/rules.js?v=v45';
+import { currentYear, getPartner, getNpcCallName, isInPrison } from '../engine/rules.js?v=v45';
 import {
   getPartnerLocationStatus,
   getCarePackageTotalCost,
@@ -648,6 +648,144 @@ export function renderPartnerModal(root, modal, state, ctx, helpers = {}) {
       } else if (res?.msg) {
         ctx.toast(res.msg);
       }
+    }));
+    return true;
+  }
+
+  // === 14. HUB ANAK & CUCU (RELASI-2 ALA POCKETLIFE) ===
+  if (modal.type === 'children_hub_modal') {
+    const allNpcs = Array.isArray(state.npcs) ? state.npcs : [];
+    const children = allNpcs.filter((n) => n && (n.group === 'children' || n.group === 'step_children'));
+    const grandchildren = allNpcs.filter((n) => n && n.group === 'grandchildren');
+    const livingAll = [...children, ...grandchildren].filter((n) => n.alive);
+    const avgCloseness = livingAll.length
+      ? Math.round(livingAll.reduce((sum, n) => sum + Number(n.closeness ?? 50), 0) / livingAll.length)
+      : 0;
+    const inJail = isInPrison(state);
+    const canGiveMoney = !inJail && (state.char?.age || 0) >= 12;
+
+    const getStageLabel = (n) => {
+      if (!n.alive) return `Almarhum (${n.causeOfDeath || 'Wafat'})`;
+      const a = Number(n.age || 0);
+      if (n.job && !/^warga$/i.test(String(n.job).trim())) return n.job;
+      if (a < 4) return 'Balita';
+      if (a < 6) return 'PAUD / TK';
+      if (a < 12) return 'Pelajar SD';
+      if (a < 15) return 'Pelajar SMP';
+      if (a < 18) return 'Pelajar SMA/SMK';
+      if (a < 22) return 'Mahasiswa / Dewasa Muda';
+      return n.job || 'Dewasa Mandiri';
+    };
+
+    const getMaritalInfo = (n) => {
+      if (!n.alive) return { label: 'Wafat', tone: '' };
+      if (n.npcMarried || n.married) {
+        return {
+          label: n.spouseName ? `Menikah · ${n.spouseName}` : 'Sudah Menikah',
+          tone: 'mint'
+        };
+      }
+      if ((n.age || 0) >= 18) return { label: 'Belum Menikah', tone: 'cyan' };
+      return { label: 'Masa Tumbuh', tone: '' };
+    };
+
+    const barTone = (v) => (v <= 20 ? 'var(--stat-red)' : v <= 45 ? 'var(--stat-amber)' : 'var(--stat-green)');
+
+    const renderDescendantCard = (n) => {
+      const stage = getStageLabel(n);
+      const marital = getMaritalInfo(n);
+      const closeVal = Math.max(0, Math.min(100, Math.round(Number(n.closeness ?? 50))));
+      return `
+        <div class="chub-card ${n.alive ? '' : 'is-late'}">
+          <div class="chub-top">
+            <div class="avatar-frame sm"><canvas data-chub-av="${esc(n.id)}"></canvas></div>
+            <div class="chub-info">
+              <div class="chub-name-row">
+                <strong class="chub-name">${esc(n.name)}</strong>
+                <span class="tag-pill">${esc(n.role || 'Anak')} · ${n.age} th</span>
+              </div>
+              <div class="chub-sub">${esc(stage)}${n.otherParentName ? ` · Bersama ${esc(n.otherParentName)}` : ''}</div>
+              <div class="chub-tags">
+                <span class="tag-pill ${esc(marital.tone)}">${esc(marital.label)}</span>
+                ${n.trait ? `<span class="tag-pill">${esc(String(n.trait))}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          ${n.alive ? `
+            <div class="chub-bar-row">
+              <span class="chub-bar-lbl">Kedekatan</span>
+              <div class="mini-bar chub-bar"><div class="mini-fill" style="width:${closeVal}%;background:${barTone(closeVal)};"></div></div>
+              <span class="chub-bar-num">${closeVal}%</span>
+            </div>
+            <div class="chub-actions">
+              <button type="button" class="btn-sec chub-btn" data-chub-open="${esc(n.id)}">Interaksi</button>
+              <button type="button" class="btn-sec chub-btn is-money" data-chub-money="${esc(n.id)}" ${canGiveMoney ? '' : 'disabled'}>Beri Uang Saku</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    };
+
+    root.innerHTML = `
+      <div class="modal-backdrop" id="chub-bd">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">${pxIcon('people', 15)} Hub Anak &amp; Cucu</div>
+            <div class="modal-head-actions">
+              ${modal._backModal ? '<button class="btn-sec" id="m-back">Kembali</button>' : ''}
+              <button class="btn-sec" id="chub-close">Tutup</button>
+            </div>
+          </div>
+          <div class="chub-kpi-row">
+            <div class="chub-kpi"><div class="chub-kpi-k">Anak</div><div class="chub-kpi-v">${children.filter((x) => x.alive).length}/${children.length}</div></div>
+            <div class="chub-kpi"><div class="chub-kpi-k">Cucu</div><div class="chub-kpi-v">${grandchildren.filter((x) => x.alive).length}/${grandchildren.length}</div></div>
+            <div class="chub-kpi"><div class="chub-kpi-k">Rata-rata Dekat</div><div class="chub-kpi-v">${avgCloseness}%</div></div>
+          </div>
+          <div class="modal-scroll">
+            ${children.length === 0 && grandchildren.length === 0 ? `
+              <div class="panel-card" style="font-size:12px;color:var(--text-muted);text-align:center;">
+                Kamu belum memiliki anak atau cucu saat ini.
+              </div>
+            ` : `
+              ${children.length > 0 ? `
+                <div class="chub-sec-title">Anak (${children.length})</div>
+                <div class="chub-list">${children.map(renderDescendantCard).join('')}</div>
+              ` : ''}
+              ${grandchildren.length > 0 ? `
+                <div class="chub-sec-title">Cucu (${grandchildren.length})</div>
+                <div class="chub-list">${grandchildren.map(renderDescendantCard).join('')}</div>
+              ` : ''}
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-chub-av]').forEach((cv) => {
+      const target = allNpcs.find((n) => n && n.id === cv.dataset.chubAv);
+      if (target) {
+        try { drawPixelAvatar(cv, target); } catch (_) { /* non-canvas env */ }
+      }
+    });
+    root.querySelector('#chub-close')?.addEventListener('click', closeTempAndRefresh);
+    root.querySelector('#m-back')?.addEventListener('click', goBack);
+    root.querySelector('#chub-bd')?.addEventListener('click', (e) => { if (e.target.id === 'chub-bd') closeTempAndRefresh(); });
+    root.querySelectorAll('[data-chub-open]').forEach((b) => b.addEventListener('click', () => {
+      ctx.openModal({
+        type: 'profile_npc',
+        npcId: b.dataset.chubOpen,
+        _backModal: { type: 'children_hub_modal' }
+      });
+    }));
+    root.querySelectorAll('[data-chub-money]').forEach((b) => b.addEventListener('click', () => {
+      const target = allNpcs.find((n) => n && n.id === b.dataset.chubMoney);
+      if (!target || !target.alive) return;
+      ctx.openModal({
+        type: 'give_money_picker',
+        npcId: target.id,
+        npcName: getNpcCallName(state, target),
+        _backModal: { type: 'children_hub_modal' }
+      });
     }));
     return true;
   }

@@ -1103,7 +1103,7 @@ export function coverShortfallFromAdultBank(state, neededAmount, desc, year) {
   if (cash >= need) return true;
   if (Number(state?.char?.age || 0) < 17) return false;
   const acc = fin.bankAccount;
-  if (!acc?.opened || acc.type !== 'reguler' || acc.dormant) return false;
+  if (!acc?.opened || !['reguler', 'simpel'].includes(acc.type) || acc.dormant) return false;
   const bankBal = Math.max(0, Math.round(acc.balance || 0));
   if (cash + bankBal < need) return false;
   const res = withdrawFromBank(state, need - cash, { desc, year });

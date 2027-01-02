@@ -15,7 +15,8 @@ import {
   ensureUnderworldState, estimateUnderworldOpOdds, runUnderworldAction, hasDoubleLifeCover,
   KERATON_ACTIONS, KERATON_MAX_ACTS_PER_YEAR, ensureKeratonState, runKeratonAction,
   ELITE_ACTIONS, ELITE_MAX_ACTS_PER_YEAR, ELITE_PHILANTHROPY_RIBBON_THRESHOLD,
-  isHighSocietyUnlocked, ensureEliteState, getEliteActionCost, runEliteAction
+  isHighSocietyUnlocked, ensureEliteState, getEliteActionCost, runEliteAction,
+  FAME_ACTIONS, FAME_MAX_ACTS_PER_YEAR, isFameUnlocked, ensureFameState, getFameActionCost, runFameAction
 } from '../engine/underworld-engine.js?v=v45';
 import {
   POLITICS_ACTIONS, POLITICS_MAX_ACTS_PER_YEAR,
@@ -488,7 +489,140 @@ function renderEliteDashboard(root, modal, state, ctx, { closeTemp, goBack }) {
 }
 
 // =====================================================================
-// ROUTER UTAMA MODAL SANDBOX SPRINT 6
+// 5. DASHBOARD KETENARAN / FAME 2x2 (GOLD / MAGENTA)
+// =====================================================================
+
+function formatFollowersCompact(n) {
+  const num = Math.max(0, Math.round(Number(n) || 0));
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace('.', ',')} jt`;
+  if (num >= 1_000) return `${(num / 1_000).toFixed(1).replace('.', ',')} rb`;
+  return String(num);
+}
+
+function renderFameDashboard(root, modal, state, ctx, { closeTemp, goBack }) {
+  const f = ensureFameState(state);
+  const unlocked = isFameUnlocked(state);
+  const doxxed = isDoxxedActive(state);
+  const imprisoned = isInPrison(state);
+  const leftActs = Math.max(0, FAME_MAX_ACTS_PER_YEAR - f.actsThisYear);
+  const imageAlert = doxxed || f.imageStatus === 'Skandal';
+
+  const visibleActions = FAME_ACTIONS.filter((act) => {
+    if (act.scandalOnly) return doxxed || f.imageStatus !== 'Positif';
+    return true;
+  });
+
+  root.innerHTML = `
+    <div class="modal-backdrop" id="sb-fame-bd">
+      <div class="modal-box sb-card theme-fame">
+        <div class="modal-head sb-head">
+          <div class="modal-title">🌟 Dashboard Ketenaran &amp; Sorotan</div>
+          <div class="modal-head-actions">
+            ${modal._backModal ? '<button class="btn-sec" id="sb-back">Kembali</button>' : ''}
+            <button class="btn-sec" id="sb-close">Tutup</button>
+          </div>
+        </div>
+        <div class="modal-scroll sb-scroll">
+          ${!unlocked ? `
+            <div class="sb-banner is-danger">
+              <strong>Belum Terbuka:</strong> Ketenaran terbuka mulai usia 16+ saat Skor Ketenaran &ge; 20 atau Total Follower Medsos &ge; 10.000.
+            </div>
+          ` : ''}
+
+          ${doxxed ? `
+            <div class="sb-banner is-danger">
+              <strong>🔥 Skandal &amp; Doxxing Aktif!</strong> Citra publikmu sedang disorot tajam dan nilai iklan terpotong. Segera gelar <strong>Konferensi Pers Klarifikasi</strong>!
+            </div>
+          ` : f.personalBrand?.active ? `
+            <div class="sb-banner is-accent">
+              <strong>✨ Brand Pribadi Aktif:</strong> ${esc(f.personalBrand.name)} (Lv ${f.personalBrand.level}) mengalirkan royalti tahunan otomatis setiap tutup tahun.
+            </div>
+          ` : ''}
+
+          <div class="sb-kpi-grid">
+            <div class="sb-kpi">
+              <div class="sb-kpi-k">Skor &amp; Tier Fame</div>
+              <div class="sb-kpi-v">${f.score}/100</div>
+              <div class="sb-kpi-sub">${esc(f.tierLabel)}</div>
+            </div>
+            <div class="sb-kpi">
+              <div class="sb-kpi-k">Total Follower Medsos</div>
+              <div class="sb-kpi-v">${esc(formatFollowersCompact(f.totalFollowers))}</div>
+              <div class="sb-kpi-sub">Twt + IG + TikTok</div>
+            </div>
+            <div class="sb-kpi ${imageAlert ? 'is-alert' : ''}">
+              <div class="sb-kpi-k">Citra Publik</div>
+              <div class="sb-kpi-v sb-kpi-sm">${esc(f.imageStatus)}</div>
+              <div class="sb-kpi-sub">${doxxed ? 'Doxxing Aktif' : 'Pantauan Media'}</div>
+            </div>
+            <div class="sb-kpi">
+              <div class="sb-kpi-k">Total Pendapatan Fame</div>
+              <div class="sb-kpi-v sb-kpi-sm">${rp(f.totalEarned)}</div>
+              <div class="sb-kpi-sub">${f.booksPublished > 0 ? `${f.booksPublished} Buku Terbit` : 'Honor & Royalti'}</div>
+            </div>
+          </div>
+
+          ${renderProgressBar('Popularitas & Sorotan Publik', f.score, `${f.tierLabel} · Sisa Agenda ${leftActs}/${FAME_MAX_ACTS_PER_YEAR}`)}
+
+          <div class="sb-action-list">
+            ${visibleActions.map((act) => {
+              const cost = getFameActionCost(state, act.id);
+              const disabled = !unlocked || imprisoned || leftActs <= 0;
+              let titleText = act.label;
+              if (act.id === 'fame_personal_brand' && f.personalBrand?.active) {
+                titleText = `Ekspansi Brand Pribadi (${f.personalBrand.name} · Lv ${f.personalBrand.level + 1})`;
+              }
+              let badgeText = 'Jalankan';
+              if (imprisoned) badgeText = 'Di Lapas';
+              else if (!unlocked) badgeText = 'Terkunci';
+              else if (leftActs <= 0) badgeText = 'Kuota habis';
+              else if (cost > 0) badgeText = rp(cost);
+              else if (act.id === 'fame_clarify') badgeText = 'Redam Krisis';
+
+              const metaLine = act.id === 'fame_personal_brand'
+                ? `Modal ${rp(cost)} (tunai/bank) · Royalti tahunan & +Follower`
+                : act.id === 'fame_clarify'
+                  ? 'Peluang sukses dipengaruhi Karisma & Kecerdasan'
+                  : 'Honor masuk rekening & naikkan skor Ketenaran';
+
+              return `
+                <button type="button" class="sb-action-btn ${act.scandalOnly ? 'is-risk' : ''} ${disabled ? 'locked' : ''}" data-fame-act="${act.id}" ${disabled ? 'disabled' : ''}>
+                  <div class="sb-action-top">
+                    <span class="sb-action-title">${esc(titleText)}</span>
+                    <span class="sb-badge ${act.scandalOnly ? 'is-warn' : 'is-live'}">${esc(badgeText)}</span>
+                  </div>
+                  <div class="sb-action-desc">${esc(act.desc)}</div>
+                  <div class="sb-action-meta">${esc(metaLine)}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  root.querySelector('#sb-close')?.addEventListener('click', closeTemp);
+  root.querySelector('#sb-back')?.addEventListener('click', goBack);
+  root.querySelector('#sb-fame-bd')?.addEventListener('click', (e) => { if (e.target.id === 'sb-fame-bd') closeTemp(); });
+  root.querySelectorAll('[data-fame-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = runFameAction(state, btn.dataset.fameAct);
+      if (res?.ok) {
+        safePlay(playGood);
+        res._backModal = { type: 'fame_dashboard' };
+        ctx.save();
+        ctx.showActionOutcome(res);
+      } else {
+        safePlay(playBad);
+        if (res?.msg) ctx.toast(res.msg);
+      }
+    });
+  });
+}
+
+// =====================================================================
+// ROUTER UTAMA MODAL SANDBOX SPRINT 6 & AKT-3
 // =====================================================================
 
 export function renderSandboxModal(root, modal, state, ctx, helpers) {
@@ -507,6 +641,10 @@ export function renderSandboxModal(root, modal, state, ctx, helpers) {
   }
   if (modal.type === 'elite_dashboard') {
     renderEliteDashboard(root, modal, state, ctx, helpers);
+    return true;
+  }
+  if (modal.type === 'fame_dashboard') {
+    renderFameDashboard(root, modal, state, ctx, helpers);
     return true;
   }
   return false;

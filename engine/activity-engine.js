@@ -11,10 +11,13 @@ import { addLog, setStage, pickVariedTemplate } from './journal.js?v=v45';
 import {
   currentYear, getQuotaCount, bumpQuota, evaluateHealthcareAccess,
   requestBpjsOrSktm, applyStatDelta, getParents, getPartner,
-  isInPrison, applyPrisonConsequences, hasIllness, addIllness, removeIllness, getIllnessNames, getNpcCallName
+  isInPrison, applyPrisonConsequences, hasIllness, addIllness, removeIllness, getIllnessNames, getNpcCallName,
+  ensureLegalGrievances, getActiveLegalGrievances, addLegalGrievance
 } from './rules.js?v=v45';
 import { processPayment } from './funding.js?v=v45';
-import { addIncome } from './finance-engine.js?v=v45';
+import { addIncome, spendLiquidMoney } from './finance-engine.js?v=v45';
+
+export { addLegalGrievance, getActiveLegalGrievances };
 import {
   relocateCharacterAbroad, returnCharacterToIndonesia, triggerBondBreachPenalty,
   isCharacterAbroad, isInAbroadCollege, startAusbildungGermany, startWhvAustralia,
@@ -30,7 +33,18 @@ import {
 } from './wni-adult-engine.js?v=v45';
 import { ensureWeeklySchedule } from './schedule-engine.js?v=v45';
 import { cleanseHauntedProperty, filmHauntedContent } from './assets-shop-engine.js?v=v45';
-import { ensureUnderworldState, ensureKeratonState } from './underworld-engine.js?v=v45';
+import {
+  ensureUnderworldState, ensureKeratonState,
+  FAME_ACTIONS, FAME_MAX_ACTS_PER_YEAR, FAME_TIERS,
+  isFameUnlocked, ensureFameState, getFameActionCost, runFameAction,
+  getTotalSocialFollowers, getFameTier
+} from './underworld-engine.js?v=v45';
+
+export {
+  FAME_ACTIONS, FAME_MAX_ACTS_PER_YEAR, FAME_TIERS,
+  isFameUnlocked, ensureFameState, getFameActionCost, runFameAction,
+  getTotalSocialFollowers, getFameTier
+};
 
 
 function ensureSkills(state) {
@@ -90,15 +104,29 @@ export function getActivitySubOptions(state, actId) {
     case 'doctor': {
       const needMed = state.char.illnesses.length > 0 || state.char.stats.kesehatan < 65;
       const needPsych = state.char.hidden.stres >= 40 || state.char.stats.kebahagiaan < 45;
+      const docUsed = getQuotaCount(state.quotas?.act, 'doctor');
+      const optikUsed = getQuotaCount(state.quotas?.act, 'doctor_optik');
+      const optikLocked = age < 6 || optikUsed >= 1 || docUsed >= 2;
+      const optikTag = age < 6
+        ? 'Min 6 th'
+        : optikUsed >= 1
+          ? 'Sudah 1x/th'
+          : docUsed >= 2
+            ? 'Kuota 2/2'
+            : rp(scaledActCost(state, 450000));
+      const altLocked = docUsed >= 2;
+      const altTag = altLocked
+        ? 'Kuota 2/2'
+        : (!needMed ? 'Sehat' : rp(scaledActCost(state, 120000)));
       const docOpts = [
         { id: 'mcu', label: 'Medical Check Up (Periksa Rutin)', tag: rp(scaledActCost(state, 350000)), cost: scaledActCost(state, 350000), isMedical: true },
-        { id: 'puskesmas', label: abroadNow ? 'Klinik Dokter Umum' : 'Puskesmas Dokter Umum', tag: !needMed ? 'Sehat' : (abroadNow ? rp(scaledActCost(state, 160000)) : (bpjsMap[state.char.bpjsStatus] || 'Tidak Punya')), cost: hasBpjs ? 0 : scaledActCost(state, 160000), isMedical: true },
+        { id: 'puskesmas', label: abroadNow ? 'Klinik Umum Lokal' : 'Puskesmas Dokter Umum', tag: !needMed ? 'Sehat' : (abroadNow ? rp(scaledActCost(state, 160000)) : (bpjsMap[state.char.bpjsStatus] || 'Tidak Punya')), cost: hasBpjs ? 0 : scaledActCost(state, 160000), isMedical: true },
         { id: 'swasta', label: 'Dokter Spesialis dan RS Swasta', tag: !needMed ? 'Sehat' : rp(scaledActCost(state, 950000)), cost: scaledActCost(state, 950000), isMedical: true },
         { id: 'igd', label: 'Instalasi Gawat Darurat (IGD)', tag: state.char.stats.kesehatan < 35 || state.char.illnesses.length > 0 ? (hasBpjs ? 'BPJS' : rp(scaledActCost(state, 1400000))) : 'Darurat Saja', cost: hasBpjs ? 0 : scaledActCost(state, 1400000), isMedical: true },
-        { id: 'optik', label: 'Dokter Mata dan Optik', tag: age < 6 ? 'Min 6 th' : rp(scaledActCost(state, 450000)), cost: scaledActCost(state, 450000), locked: age < 6 },
+        { id: 'optik', label: 'Dokter Mata dan Optik', tag: optikTag, cost: scaledActCost(state, 450000), locked: optikLocked },
         { id: 'psikolog', label: 'Psikolog Psikiater', tag: age < 13 ? 'Min 13 th' : !needPsych ? 'Mental Stabil' : rp(scaledActCost(state, 400000)), cost: scaledActCost(state, 400000), locked: age < 13 },
-        { id: 'donor_pmi', label: 'Donor Darah PMI', tag: age < 17 || age > 60 ? '17–60 th' : 'Gratis', cost: 0, locked: age < 17 || age > 60 },
-        { id: 'alternatif', label: 'Pengobatan Alternatif Urut', tag: !needMed ? 'Sehat' : rp(scaledActCost(state, 120000)), cost: scaledActCost(state, 120000) },
+        { id: 'donor_pmi', label: abroadNow ? 'Donor Darah Palang Merah' : 'Donor Darah PMI', tag: age < 17 || age > 60 ? '17–60 th' : 'Gratis', cost: 0, locked: age < 17 || age > 60 },
+        { id: 'alternatif', label: 'Pengobatan Alternatif Urut', tag: altTag, cost: scaledActCost(state, 120000), locked: altLocked },
         { id: 'dukun', label: 'Orang Pintar Dukun', tag: age < 18 ? 'Min 18 th' : !needMed ? 'Sehat' : rp(scaledActCost(state, 600000)), cost: scaledActCost(state, 600000), locked: age < 18 },
         { id: 'urus_bpjs', label: age < 17 ? 'Minta Ortu Urus BPJS' : 'Aktifkan BPJS Mandiri', tag: abroadNow ? 'Di Luar Negeri' : (bpjsMap[state.char.bpjsStatus] || 'Tidak Punya'), cost: 0, locked: abroadNow },
         ...(!abroadNow && (state.char.dtsen?.misclassified || state.char.dtsen?.disputePending) ? [
@@ -119,12 +147,26 @@ export function getActivitySubOptions(state, actId) {
         { id: 'steril', label: 'Sterilisasi KB Permanen', tag: isMenopause ? 'Menopause (48+ th)' : (age < 25 ? 'Min 25 th' : rp(scaledActCost(state, 4500000))), cost: scaledActCost(state, 4500000), locked: isMenopause || age < 25, lockReason: isMenopause ? menoReason : null }
       ];
     }
-    case 'rehab':
+    case 'rehab': {
+      const hasAddiction = Array.isArray(state.char.addictions) && state.char.addictions.length > 0;
       return [
-        { id: 'konseling', label: 'Konseling Lepas Kecanduan', tag: rp(scaledActCost(state, 350000)), cost: scaledActCost(state, 350000) },
-        { id: 'bnn', label: 'Rehabilitasi Medis Resmi', tag: 'Gratis', cost: 0, locked: false },
-        { id: 'pesantren_rehab', label: 'Panti Rehabilitasi', tag: rp(scaledActCost(state, 3200000)), cost: scaledActCost(state, 3200000) }
+        { id: 'konseling', label: 'Konseling Mental & Lepas Kecanduan', tag: rp(scaledActCost(state, 350000)), cost: scaledActCost(state, 350000), locked: false },
+        {
+          id: 'bnn',
+          label: abroadNow ? 'Klinik Rehabilitasi Medis' : 'Rehabilitasi Medis BNN',
+          tag: !hasAddiction ? 'Tidak ada kecanduan aktif' : 'Gratis',
+          cost: 0,
+          locked: !hasAddiction
+        },
+        {
+          id: 'pesantren_rehab',
+          label: abroadNow ? 'Pusat Pemulihan & Terapi' : 'Panti / Pesantren Rehabilitasi',
+          tag: !hasAddiction ? 'Tidak ada kecanduan aktif' : rp(scaledActCost(state, 3200000)),
+          cost: scaledActCost(state, 3200000),
+          locked: !hasAddiction
+        }
       ];
+    }
     case 'identity':
       return [
         { id: 'coming_out', label: 'Terbuka soal Orientasi Seksual', tag: state.char.outStatus, cost: 0, locked: age < 13 },
@@ -168,17 +210,23 @@ export function getActivitySubOptions(state, actId) {
         { id: 'open_jogging', label: 'Atur Pace Jogging', tag: getSkillLevel(sk.jogging).short, cost: 0, directModal: true }
       ];
     }
-    case 'cfd':
+    case 'cfd': {
+      const abroadCfdLabels = {
+        cfd_olahraga: 'Lari Pagi / Taman Kota',
+        cfd_main: 'Jalan Santai di Taman Kota',
+        cfd_ngemil: 'Jajan Kuliner Taman Kota'
+      };
       return CFD_OPTIONS.map((c) => {
         const sc = c.cost > 0 ? scaledActCost(state, c.cost) : 0;
         return {
           id: c.id,
-          label: c.label,
+          label: abroadNow ? (abroadCfdLabels[c.id] || c.label) : c.label,
           ico: c.ico,
           tag: sc > 0 ? rp(sc) : 'Gratis',
           cost: sc
         };
       });
+    }
     case 'gym': {
       const sk = ensureSkills(state);
       const gymLv = getSkillLevel(sk.gym).short;
@@ -223,12 +271,17 @@ export function getActivitySubOptions(state, actId) {
       return [
         { id: 'cari_pacar', label: age < 18 ? 'Cari Pacar Sebaya' : 'Cari Pasangan Sekitar', tag: age < 18 ? 'Sekolah' : 'Gratis', cost: 0 },
         { id: 'taaruf', label: "Ta'aruf Keluarga", tag: age < 19 ? 'Min 19 th' : 'Keluarga', cost: 0, locked: age < 19 },
-        { id: 'dating_app', label: 'Aplikasi Kencan Daring', tag: age < 18 ? 'Min 18 th' : 'Online', cost: 0, locked: age < 18 },
+        { id: 'dating_app', label: 'Aplikasi Kencan Daring (JodohIn)', tag: age < 18 ? 'Min 18 th' : 'Swipe Match', cost: 0, directModal: age >= 18, locked: age < 18 },
         { id: 'hookup', label: 'Hubungan Singkat', tag: age < 18 ? 'Min 18 th' : 'Risiko', cost: 0, locked: age < 18 }
       ];
     case 'adoption':
       return [
-        { id: 'adopsi_kerabat', label: 'Angkat Anak Kerabat', tag: rp(scaledActCost(state, 2500000)), cost: scaledActCost(state, 2500000) },
+        {
+          id: 'adopsi_kerabat',
+          label: abroadNow ? 'Adopsi Lintas Negara (Keluarga Tanah Air)' : 'Angkat Anak Kerabat',
+          tag: rp(scaledActCost(state, abroadNow ? 5500000 : 2500000)),
+          cost: scaledActCost(state, abroadNow ? 5500000 : 2500000)
+        },
         { id: 'adopsi_resmi', label: abroadNow ? 'Adopsi Lembaga Resmi' : 'Adopsi Resmi Dinas Sosial', tag: age < 30 ? 'Min 30 th' : rp(scaledActCost(state, 12000000)), cost: scaledActCost(state, 12000000), locked: age < 30 }
       ];
     case 'social_media':
@@ -297,22 +350,31 @@ export function getActivitySubOptions(state, actId) {
           : rp(eraCost(650000, year));
       const ikdLocked = !lic.ktp || (lic.ikd && !lic.ikdNeedsReverify);
       const ikdTag = !lic.ktp
-        ? `Wajib ${ktpLabel}`
+        ? (abroadNow ? 'Khusus RI / KBRI' : `Wajib ${ktpLabel}`)
         : lic.ikdNeedsReverify
           ? 'Perlu Scan Ulang'
           : lic.ikd
             ? 'Aktif'
-            : 'Gratis';
+            : (abroadNow ? 'Khusus RI / KBRI' : 'Gratis');
       const npwpLocked = !lic.ktp || Boolean(lic.npwp);
       const npwpTag = lic.npwp
         ? 'NIK=NPWP'
-        : (!lic.ktp ? `Wajib ${ktpLabel}` : 'Gratis');
+        : (abroadNow ? 'Khusus RI / KBRI' : (!lic.ktp ? `Wajib ${ktpLabel}` : 'Gratis'));
+      const kiaTag = age >= 17
+        ? 'Khusus <17 th'
+        : (lic.kia ? 'Sudah Punya' : (abroadNow ? 'Khusus RI / KBRI' : 'Gratis'));
+      const ktpTag = lic.ktp
+        ? 'Sudah Punya'
+        : (abroadNow ? 'Khusus RI / KBRI' : 'Wajib 17+');
+      const simTag = abroadNow
+        ? (ownedSimsCount > 0 ? `${ownedSimsCount}/11 · Khusus RI / KBRI` : 'Khusus RI / KBRI')
+        : `${ownedSimsCount} dari 11 Dimiliki`;
       return [
-        { id: 'kia', label: 'Buat KIA Anak', tag: age >= 17 ? 'Khusus <17 th' : (lic.kia ? 'Sudah Punya' : 'Gratis'), cost: 0, locked: age >= 17 || Boolean(lic.kia) },
-        { id: 'ktp', label: 'Buat KTP Elektronik', tag: lic.ktp ? 'Sudah Punya' : 'Wajib 17+', cost: 0, locked: Boolean(lic.ktp) || age < 17 },
+        { id: 'kia', label: 'Buat KIA Anak', tag: kiaTag, cost: 0, locked: age >= 17 || Boolean(lic.kia) },
+        { id: 'ktp', label: 'Buat KTP Elektronik', tag: ktpTag, cost: 0, locked: Boolean(lic.ktp) || age < 17 },
         { id: 'ikd', label: lic.ikdNeedsReverify ? 'Verifikasi Ulang IKD' : 'Aktivasi IKD Digital', tag: ikdTag, cost: 0, locked: ikdLocked },
         { id: 'npwp', label: 'Aktivasi NPWP Coretax', tag: npwpTag, cost: 0, locked: npwpLocked },
-        { id: 'open_sim_hub', label: 'Kelola SIM (11 Golongan)', tag: `${ownedSimsCount} dari 11 Dimiliki`, cost: 0, directModal: true, locked: age < 17 },
+        { id: 'open_sim_hub', label: 'Kelola SIM (11 Golongan)', tag: simTag, cost: 0, directModal: true, locked: age < 17 },
         { id: 'paspor', label: 'Buat Paspor Imigrasi', tag: pasporTag, cost: eraCost(650000, year), locked: pasporLocked },
         ...(state.char.skckClean === false ? [
           {
@@ -325,11 +387,55 @@ export function getActivitySubOptions(state, actId) {
         ] : [])
       ];
     }
-    case 'lawsuit':
-      return [
-        { id: 'gugat_lbh', label: abroadNow ? 'Bantuan Hukum Publik' : 'Bantuan Hukum LBH', tag: rp(scaledActCost(state, 500000)), cost: scaledActCost(state, 500000) },
-        { id: 'gugat_kondang', label: 'Sewa Pengacara Kondang', tag: rp(scaledActCost(state, 25000000)), cost: scaledActCost(state, 25000000) }
-      ];
+    case 'lawsuit': {
+      const activeGrievances = getActiveLegalGrievances(state);
+      if (activeGrievances.length === 0) {
+        return [
+          {
+            id: 'gugat_lbh',
+            label: abroadNow ? 'Gugat via Bantuan Hukum Publik' : 'Gugat via LBH (Gratis)',
+            tag: 'Tidak ada kasus/sengketa hukum aktif untuk digugat.',
+            cost: 0,
+            locked: true
+          },
+          {
+            id: 'gugat_kondang',
+            label: 'Gugat via Pengacara Kondang',
+            tag: 'Tidak ada kasus/sengketa hukum aktif untuk digugat.',
+            cost: 0,
+            locked: true
+          }
+        ];
+      }
+      const list = [];
+      for (const g of activeGrievances) {
+        const kondangFee = Math.min(
+          scaledActCost(state, 25000000),
+          Math.max(scaledActCost(state, 2500000), Math.round((g.maxPayout || eraCost(20000000, year)) * 0.25))
+        );
+        list.push({
+          id: `gugat_lbh:${g.id}`,
+          lawyerType: 'lbh',
+          grievanceId: g.id,
+          label: `${g.title} vs ${g.defendant} (${abroadNow ? 'Bantuan Hukum Publik' : 'LBH Gratis'})`,
+          tag: `Gratis · Maks ${rp(g.maxPayout)}`,
+          cost: 0,
+          lawyerFee: 0,
+          locked: false
+        });
+        list.push({
+          id: `gugat_kondang:${g.id}`,
+          lawyerType: 'kondang',
+          grievanceId: g.id,
+          label: `${g.title} vs ${g.defendant} (Pengacara Kondang)`,
+          tag: `${rp(kondangFee)} · Maks ${rp(g.maxPayout)}`,
+          cost: 0,
+          lawyerFee: kondangFee,
+          locked: false
+        });
+      }
+      return list;
+    }
     case 'will':
       return [
         { id: 'bagi_rata', label: 'Bagi Rata Keluarga', tag: state.char.willType === 'bagi_rata' ? 'Aktif' : 'Pilih', cost: 0 },
@@ -414,13 +520,13 @@ export function getActivitySubOptions(state, actId) {
       ];
     case 'animal_race':
       return [
-        { id: 'lomba_kicau', label: 'Kontes Burung Kicau', tag: rp(scaledActCost(state, 120000)), cost: scaledActCost(state, 120000) },
-        { id: 'sabung_ayam', label: 'Taruhan Sabung Ayam', tag: age < 17 ? 'Min 17 th' : rp(scaledActCost(state, 500000)), cost: scaledActCost(state, 500000), locked: age < 17 }
+        { id: 'lomba_kicau', label: abroadNow ? 'Kontes Hewan Peliharaan' : 'Kontes Burung Kicau', tag: rp(scaledActCost(state, 120000)), cost: scaledActCost(state, 120000) },
+        { id: 'sabung_ayam', label: abroadNow ? 'Taruhan Balap Kuda / Derby' : 'Taruhan Sabung Ayam', tag: age < 17 ? 'Min 17 th' : rp(scaledActCost(state, 500000)), cost: scaledActCost(state, 500000), locked: age < 17 }
       ];
     case 'lottery':
       return [
         { id: 'undian_bank', label: 'Undian Tabungan Bank', tag: 'Legal', cost: 0 },
-        { id: 'togel', label: 'Pasang Togel Gelap', tag: age < 18 ? 'Min 18 th' : rp(scaledActCost(state, 100000)), cost: scaledActCost(state, 100000), locked: age < 18 }
+        { id: 'togel', label: abroadNow ? 'Lotere Nasional / Jackpot' : 'Pasang Togel Gelap', tag: age < 18 ? 'Min 18 th' : rp(scaledActCost(state, 100000)), cost: scaledActCost(state, 100000), locked: age < 18 }
       ];
     case 'sweepstakes':
       return [
@@ -496,6 +602,9 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   if (!metaOpt && actId === 'identity' && optId === 'pindah_agama') {
     metaOpt = { id: 'pindah_agama', label: 'Pindah Agama Resmi', tag: (state.char.age || 0) < 17 ? 'Min 17 th' : '', cost: 0, locked: (state.char.age || 0) < 17 };
   }
+  if (!metaOpt && actId === 'lawsuit' && (optId === 'gugat_lbh' || optId === 'gugat_kondang')) {
+    metaOpt = opts.find((o) => !o.locked && o.id.startsWith(`${optId}:`)) || opts.find((o) => o.id === optId);
+  }
   if (!metaOpt) {
     return { ok: false, msg: 'Aktivitas atau pilihan tidak valid.' };
   }
@@ -517,6 +626,15 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   if (actId === 'gamble' && optId === 'slot_judol') return { ok: true, openModal: 'minigame_judol' };
   if ((actId === 'pray' || actId === 'identity') && optId === 'pindah_agama') return { ok: true, openModal: 'convert_religion' };
   if (actId === 'identity' && optId === 'ganti_nama') return { ok: true, openModal: 'change_name' };
+  if (actId === 'love' && optId === 'dating_app') {
+    if ((Number(state.char.age) || 0) < 18) {
+      return { ok: false, msg: 'Interaksi romantis dewasa dan aplikasi kencan hanya tersedia untuk usia 18 tahun ke atas.' };
+    }
+    if (getPartner(state)) {
+      return { ok: false, msg: 'Kamu sudah memiliki pasangan aktif.' };
+    }
+    return { ok: true, openModal: 'match_swipe_modal' };
+  }
   if (actId === 'surrender' && optId === 'confirm_surrender') return { ok: true, openModal: 'confirm_surrender' };
 
   // Healthcare (BPJS / PBI / SKTM aware + KTP funding for non-covered!)
@@ -581,6 +699,17 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     }
 
     const isSick = state.char.illnesses.length > 0 || state.char.stats.kesehatan < 35;
+    if (optId === 'optik') {
+      if (getQuotaCount(state.quotas.act, 'doctor_optik') >= 1) {
+        return { ok: false, msg: 'Pemeriksaan mata & optik dibatasi maksimal 1x per tahun.' };
+      }
+      if (getQuotaCount(state.quotas.act, 'doctor') >= 2) {
+        return { ok: false, msg: 'Kuota layanan kesehatan tahun ini sudah habis (2/2).' };
+      }
+    }
+    if (optId === 'alternatif' && getQuotaCount(state.quotas.act, 'doctor') >= 2) {
+      return { ok: false, msg: 'Kuota pengobatan alternatif tahun ini sudah habis (2/2).' };
+    }
     if (!isSick && optId !== 'donor_pmi' && getQuotaCount(state.quotas.act, 'doctor') >= 2) {
       return { ok: false, msg: 'Sudah cukup berobat tahun ini (2/2).' };
     }
@@ -631,6 +760,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     markActivityDone(state, 'healthCheck');
 
     if (optId === 'optik') {
+      bumpQuota(state.quotas.act, 'doctor_optik');
       state.char.avatar.glasses = true;
       if (state.char.avatarConfig?.v === 2 && state.char.avatarConfig.style) {
         if (!state.char.avatarConfig.style.eyewear || state.char.avatarConfig.style.eyewear === 'none') {
@@ -747,6 +877,84 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     return { ok: false, msg: 'Semua media sosial (Twt, Instagram, TikTok) diakses langsung melalui Menu HP.' };
   }
 
+  if (actId === 'rehab' && ['bnn', 'pesantren_rehab'].includes(optId) && !(state.char.addictions || []).length) {
+    return { ok: false, msg: 'Tidak ada kecanduan aktif untuk menjalani rehabilitasi intensif.' };
+  }
+  if (actId === 'lawsuit') {
+    const activeGrievances = getActiveLegalGrievances(state);
+    if (activeGrievances.length === 0) {
+      return { ok: false, msg: 'Tidak ada kasus/sengketa hukum aktif untuk digugat.' };
+    }
+    const targetId = metaOpt.grievanceId || (optId.includes(':') ? optId.split(':')[1] : activeGrievances[0].id);
+    const grievance = activeGrievances.find((g) => g.id === targetId) || activeGrievances[0];
+    if (!grievance) {
+      return { ok: false, msg: 'Kasus hukum yang dipilih sudah kedaluwarsa atau telah diselesaikan.' };
+    }
+    const actDefLaw = ACTIVITIES_32.find((a) => a.id === 'lawsuit');
+    const qLimitLaw = actDefLaw?.limit ?? 1;
+    if (getQuotaCount(state.quotas.act, 'lawsuit') >= qLimitLaw) {
+      return { ok: false, msg: `Batas pengajuan gugatan hukum tahun ini sudah tercapai (${qLimitLaw} dari ${qLimitLaw}).` };
+    }
+    const isKondang = metaOpt.lawyerType === 'kondang' || optId === 'gugat_kondang' || optId.startsWith('gugat_kondang:');
+    let lawyerFee = 0;
+    if (isKondang) {
+      lawyerFee = metaOpt.lawyerFee || Math.min(
+        scaledActCost(state, 25000000),
+        Math.max(scaledActCost(state, 2500000), Math.round((grievance.maxPayout || eraCost(20000000, year)) * 0.25))
+      );
+      const sp = spendLiquidMoney(state, 'Lainnya', `Jasa Pengacara Kondang (${grievance.title})`, lawyerFee, { mandatory: false });
+      if (!sp?.ok) {
+        return { ok: false, msg: sp?.msg || `Dana tunai/bank tidak cukup untuk menyewa Pengacara Kondang (${rp(lawyerFee)}).` };
+      }
+    }
+    bumpQuota(state.quotas.act, 'lawsuit');
+    const list = ensureLegalGrievances(state);
+    state.char.legalGrievances = list.filter((g) => g && g.id !== grievance.id);
+
+    const winChance = isKondang ? 0.74 : 0.42;
+    const wonCase = payment?.forceWin === true
+      ? true
+      : (payment?.forceLose === true ? false : rng.chance(winChance));
+
+    if (wonCase) {
+      const ratio = isKondang ? (0.75 + rng.next() * 0.25) : (0.45 + rng.next() * 0.30);
+      const won = Math.max(eraCost(2500000, year), Math.round((grievance.maxPayout || eraCost(20000000, year)) * ratio));
+      addIncome(state, 'Lainnya', `Ganti rugi gugatan: ${grievance.title}`, won);
+      applyStatDelta(state, { kebahagiaan: 10, stres: -10 });
+      addLog(state, `Gugatan "${grievance.title}" melawan ${grievance.defendant} dikabulkan! Aku menerima ganti rugi ${rp(won)}.`, { tone: 'good' });
+      return {
+        ok: true,
+        won: true,
+        payout: won,
+        lawyerFee,
+        grievance,
+        msg: `Menang gugatan +${rp(won)}!`,
+        resultCard: {
+          title: 'Gugatan Hukum Menang!',
+          body: `Pengadilan mengabulkan gugatan "${grievance.title}" melawan ${grievance.defendant} dengan ganti rugi ${rp(won)}.`,
+          barLabel: 'Kebahagiaan',
+          barValue: state.char.stats.kebahagiaan
+        }
+      };
+    }
+    applyStatDelta(state, { stres: 8, kebahagiaan: -5 });
+    addLog(state, `Gugatan "${grievance.title}" melawan ${grievance.defendant} ditolak majelis hakim.`, { tone: 'warn' });
+    return {
+      ok: true,
+      won: false,
+      payout: 0,
+      lawyerFee,
+      grievance,
+      msg: 'Gugatan ditolak pengadilan.',
+      resultCard: {
+        title: 'Gugatan Ditolak',
+        body: `Majelis hakim menolak gugatan "${grievance.title}" melawan ${grievance.defendant}. Kasus ditutup.`,
+        barLabel: 'Stres',
+        barValue: state.char.hidden.stres
+      }
+    };
+  }
+
   // Quota guard synced to ACTIVITIES_32 (skip book purchases so buying a book doesn't consume mind_body quota)
   const skipGeneralQuota = actId === 'mind_body' && optId.startsWith('book_');
   const actDef = ACTIVITIES_32.find((a) => a.id === actId);
@@ -855,7 +1063,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     applyStatDelta(state, { keimanan: 7, stres: -7, kebahagiaan: 4, repKampung: optId === 'rumah_ibadah' ? 3 : 0 });
     const t = optId === 'rumah_ibadah' ? `Aku mengikuti kegiatan ibadah bersama warga (${state.char.religion}).` : 'Aku meluangkan waktu beribadah dan berdoa dengan khusyuk.';
     addLog(state, t);
-    return { ok: true, msg: 'Hati lebih tenang.', resultCard: { title: 'Ketenangan Batin', body: t, barLabel: 'Keimanan', barValue: state.char.hidden.keimanan } };
+    return { ok: true, inline: true, msg: 'Hati lebih tenang.', resultCard: { title: 'Ketenangan Batin', body: t, barLabel: 'Keimanan', barValue: state.char.hidden.keimanan } };
   }
 
   if (actId === 'mind_body') {
@@ -883,30 +1091,32 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     return { ok: true, resultCard: { title: 'Pola Makan Sehat', body: txt, barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
   }
 
-  // ===== CAR FREE DAY (CFD) =====
+  // ===== CAR FREE DAY (CFD) / LARI PAGI TAMAN KOTA =====
   if (actId === 'cfd') {
-    setStage(state, 'alun_alun', 'happy', 'Car Free Day');
+    const abroadCfd = isCharacterAbroad(state);
+    const placeLabel = abroadCfd ? 'Taman Kota' : 'Car Free Day';
+    setStage(state, 'alun_alun', 'happy', abroadCfd ? 'Lari Pagi / Taman Kota' : 'Car Free Day');
     const sk = ensureSkills(state);
     markActivityDone(state, 'leisure');
     if (optId === 'cfd_olahraga') {
       markActivityDone(state, 'exercise');
       sk.jogging = clamp((sk.jogging || 0) + 4);
       applyStatDelta(state, { kesehatan: 7, atletisme: 5, kebahagiaan: 5, stres: -8 });
-      addLog(state, `Aku bangun pagi ikut olahraga di Car Free Day (${getSkillLevel(sk.jogging).short}). Badan terasa segar bugar!`, { tone: 'good' });
-      return { ok: true, resultCard: { title: 'Olahraga Pagi di CFD!', body: 'Berlari santai di jalanan bebas kendaraan menyegarkan tubuh dan pikiranmu.', barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
+      addLog(state, `Aku bangun pagi ikut olahraga di ${placeLabel} (${getSkillLevel(sk.jogging).short}). Badan terasa segar bugar!`, { tone: 'good' });
+      return { ok: true, inline: true, resultCard: { title: abroadCfd ? 'Lari Pagi di Taman Kota!' : 'Olahraga Pagi di CFD!', body: abroadCfd ? 'Berlari santai di taman kota menyegarkan tubuh dan pikiranmu.' : 'Berlari santai di jalanan bebas kendaraan menyegarkan tubuh dan pikiranmu.', barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
     }
     if (optId === 'cfd_main') {
       markActivityDone(state, 'social');
       applyStatDelta(state, { kebahagiaan: 10, stres: -10, repKampung: 3 }, { funCategory: 'cfd' });
       const compNote = boostSocialCompanion(state, 4, rng, { preferFriend: true });
-      addLog(state, `Aku jalan-jalan, berfoto, dan nongkrong seru di keramaian Car Free Day${compNote} (${payRes.label}).`, { tone: 'good' });
-      return { ok: true, resultCard: { title: 'Main Seru di CFD!', body: `Suasana Minggu pagi di CFD bikin mood-mu melonjak${compNote} (${payRes.label}).`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+      addLog(state, `Aku jalan-jalan, berfoto, dan bersantai di keramaian ${placeLabel}${compNote} (${payRes.label}).`, { tone: 'good' });
+      return { ok: true, inline: true, resultCard: { title: abroadCfd ? 'Santai di Taman Kota!' : 'Main Seru di CFD!', body: `Suasana akhir pekan di ${placeLabel} bikin mood-mu melonjak${compNote} (${payRes.label}).`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
     }
     // cfd_ngemil
     const snackCount = bumpQuota(state.quotas.act, 'cfd_ngemil_cnt');
     applyStatDelta(state, { kebahagiaan: 11, stres: -6, kesehatan: snackCount >= 2 ? -3 : -1 }, { funCategory: 'cfd' });
-    addLog(state, `Aku berburu jajanan kaki lima di Car Free Day (${payRes.label}). Perut kenyang dan hati senang!`, { tone: 'good' });
-    return { ok: true, resultCard: { title: 'Ngemil Kuliner CFD!', body: `Kamu puas menyantap jajanan favorit di CFD (${payRes.label}).`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+    addLog(state, `Aku berburu jajanan lokal di ${placeLabel} (${payRes.label}). Perut kenyang dan hati senang!`, { tone: 'good' });
+    return { ok: true, inline: true, resultCard: { title: abroadCfd ? 'Kuliner Taman Kota!' : 'Ngemil Kuliner CFD!', body: `Kamu puas menyantap jajanan favorit di ${placeLabel} (${payRes.label}).`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
   }
 
   // ===== GYM (4 TIER + RISIKO CIDERA & PENYAKIT ALAT KOTOR + SKILL GYM) =====
@@ -985,6 +1195,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
     addLog(state, `Aku menjalani sesi ${m.name} (${payRes.label}). Batin terasa jauh lebih tenang (${lv.short}).`, { tone: 'good' });
     return {
       ok: true,
+      inline: true,
       resultCard: {
         title: `${m.ico} ${m.name}`,
         body: `Pikiranmu terasa jernih dan beban stres jauh berkurang (${lv.short}).`,
@@ -1008,14 +1219,21 @@ export function runActivityOption(state, actId, optId, payment = {}) {
 
   if (actId === 'plastic_surgery') {
     markActivityDone(state, 'grooming');
-    if (rng.chance(0.84)) {
+    const failed = payment?.forceFail === true || !rng.chance(0.84);
+    if (!failed) {
       applyStatDelta(state, { penampilan: optId === 'bedah_plastik' ? 22 : 10, kebahagiaan: 10 });
       addLog(state, `Perawatan estetika (${payRes.label}) berjalan mulus dan membuatku makin percaya diri.`, { tone: 'good' });
       return { ok: true, msg: 'Perawatan berhasil!', resultCard: { title: 'Hasil Memuaskan!', body: `Prosedur estetika berjalan lancar (${payRes.label}).`, barLabel: 'Penampilan', barValue: state.char.stats.penampilan } };
     }
     applyStatDelta(state, { penampilan: -16, kesehatan: -12, stres: 15 });
-    addLog(state, 'Tindakan estetika mengalami komplikasi (botched)!', { tone: 'bad' });
-    return { ok: true, msg: 'Komplikasi!', resultCard: { title: 'Prosedur Gagal (Botched)!', body: 'Terjadi komplikasi pada prosedur estetikamu.', barLabel: 'Penampilan', barValue: state.char.stats.penampilan } };
+    addLegalGrievance(state, {
+      kind: 'malapraktik',
+      title: optId === 'bedah_plastik' ? 'Malapraktik Bedah Plastik' : 'Malapraktik Klinik Kecantikan',
+      defendant: isCharacterAbroad(state) ? 'Klinik Estetika Lokal' : 'Klinik Estetika',
+      maxPayout: eraCost(optId === 'bedah_plastik' ? 90000000 : 18000000, year)
+    });
+    addLog(state, 'Tindakan estetika mengalami komplikasi (botched)! Kamu dapat mengajukan Gugatan Hukum malapraktik dalam 2 tahun.', { tone: 'bad' });
+    return { ok: true, botched: true, msg: 'Komplikasi! Kasus malapraktik tercatat untuk Gugatan Hukum.', resultCard: { title: 'Prosedur Gagal (Botched)!', body: 'Terjadi komplikasi pada prosedur estetikamu. Kasus malapraktik kini tercatat di menu Gugatan Hukum.', barLabel: 'Penampilan', barValue: state.char.stats.penampilan } };
   }
 
   if (actId === 'love') {
@@ -1127,13 +1345,17 @@ export function runActivityOption(state, actId, optId, payment = {}) {
 
   if (actId === 'adoption') {
     const adoptAge = rng.int(1, 5);
+    const abroadAdopt = isCharacterAbroad(state);
     const child = createNpc(rng, {
       role: 'Anak Angkat', group: 'children', age: adoptAge, birthYear: year - adoptAge,
       cityId: state.char.cityId, religion: state.char.religion, job: 'Anak-anak', closeness: 78
     });
     state.npcs.push(child);
     applyStatDelta(state, { kebahagiaan: 14, repKampung: 6 });
-    addLog(state, `Aku resmi mengadopsi anak bernama ${child.name} (${child.age} th) (${payRes.label}).`, { tone: 'good' });
+    const adoptNote = (abroadAdopt && optId === 'adopsi_kerabat')
+      ? `Aku menuntaskan administrasi adopsi lintas negara dari keluarga di tanah air dan resmi mengangkat ${child.name} (${child.age} th) (${payRes.label}).`
+      : `Aku resmi mengadopsi anak bernama ${child.name} (${child.age} th) (${payRes.label}).`;
+    addLog(state, adoptNote, { tone: 'good' });
     return { ok: true, msg: `Mengadopsi ${child.name}!`, resultCard: { title: 'Anggota Keluarga Baru!', body: `${child.name} (${child.age} th) resmi masuk ke keluargamu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
   }
 
@@ -1229,7 +1451,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
       } else {
         addLog(state, `Aku menghabiskan beberapa batang rokok di tongkrongan (${payRes.label}).`, { tone: 'warn' });
       }
-      return { ok: true, msg: 'Merokok menurunkan kesehatan.', resultCard: { title: 'Asap Rokok', body: 'Stres sesaat mereda, namun paru-paru dan kesehatanmu mulai menurun.', barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
+      return { ok: true, inline: false, msg: 'Merokok menurunkan kesehatan.', resultCard: { title: 'Asap Rokok', body: 'Stres sesaat mereda, namun paru-paru dan kesehatanmu mulai menurun.', barLabel: 'Kesehatan', barValue: state.char.stats.kesehatan } };
     }
     setStage(state, optId === 'warkop' || optId === 'klub_malam' ? 'angkringan_malam' : 'alun_alun', 'happy', metaOpt.label);
     let compNote = '';
@@ -1245,7 +1467,14 @@ export function runActivityOption(state, actId, optId, payment = {}) {
       }
       addLog(state, `Aku menikmati ${metaOpt.label}${compNote} (${payRes.label}). Pikiran terasa segar kembali.`, { tone: 'good' });
     }
-    return { ok: true, msg: 'Menyenangkan!', resultCard: { title: metaOpt.label, body: `Aktivitas selesai${compNote} (${payRes.label}). Suasana hatimu membaik!`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+    const isLightWarkop = actId === 'nightlife' && optId === 'warkop';
+    const isRiskyClub = actId === 'nightlife' && optId === 'klub_malam';
+    return {
+      ok: true,
+      ...(isLightWarkop ? { inline: true } : isRiskyClub ? { inline: false } : {}),
+      msg: 'Menyenangkan!',
+      resultCard: { title: metaOpt.label, body: `Aktivitas selesai${compNote} (${payRes.label}). Suasana hatimu membaik!`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan }
+    };
   }
 
   if (actId === 'pets') {
@@ -1324,14 +1553,7 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   if (actId === 'lawsuit') {
-    if (rng.chance(optId === 'gugat_kondang' ? 0.68 : 0.35)) {
-      const won = eraCost(optId === 'gugat_kondang' ? 75000000 : 12000000, year);
-      addIncome(state, 'Lainnya', 'Ganti rugi gugatan hukum', won);
-      addLog(state, `Gugatan hukumku dikabulkan! Aku menerima ganti rugi ${rp(won)}.`, { tone: 'good' });
-      return { ok: true, msg: `Menang +${rp(won)}!`, resultCard: { title: 'Gugatan Menang!', body: `Pengadilan mengabulkan gugatanmu dengan ganti rugi ${rp(won)}.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
-    }
-    addLog(state, 'Gugatan hukumku ditolak majelis hakim.', { tone: 'warn' });
-    return { ok: true, msg: 'Gugatan kalah.', resultCard: { title: 'Gugatan Ditolak', body: 'Majelis hakim menolak gugatanmu kali ini.', barLabel: 'Stres', barValue: state.char.hidden.stres } };
+    return { ok: false, msg: 'Tidak ada kasus/sengketa hukum aktif untuk digugat.' };
   }
 
   if (actId === 'will') {
@@ -1542,7 +1764,10 @@ export function runActivityOption(state, actId, optId, payment = {}) {
   }
 
   if (actId === 'gamble' || actId === 'animal_race' || actId === 'lottery' || actId === 'sweepstakes') {
-    const illegal = ['gaple', 'sabung_ayam', 'togel'].includes(optId);
+    const abroadBet = isCharacterAbroad(state);
+    const illegal = abroadBet
+      ? (optId === 'gaple')
+      : ['gaple', 'sabung_ayam', 'togel'].includes(optId);
     if (illegal && rng.chance(0.16)) {
       state.char.skckClean = false;
       state.char.lastCrimeYear = year;
@@ -1910,10 +2135,20 @@ export const PRISON_ACTIONS = [
   { id: 'lapas_olahraga', label: 'Olahraga Lapas', ico: 'bolt', desc: 'Senam dan latihan fisik di halaman blok (Sehat+, Atletisme+, Stres−)', limit: 2 },
   { id: 'lapas_baca', label: 'Baca Buku Lapas', ico: 'school', desc: 'Mengisi waktu dengan buku di perpustakaan lapas (Cerdas+, Disiplin+, Stres−)', limit: 2 },
   { id: 'lapas_jenguk', label: 'Jenguk Keluarga', ico: 'rel', desc: 'Menerima kunjungan keluarga atau pasangan di ruang besuk (Relasi+, Bahagia+, Stres−)', limit: 2 },
-  { id: 'lapas_remisi', label: 'Ajukan Remisi', ico: 'scroll', desc: 'Permohonan pengurangan masa tahanan 1 tahun (1x setahun)', limit: 1 }
+  { id: 'lapas_remisi', label: 'Ajukan Remisi', ico: 'scroll', desc: 'Permohonan pengurangan masa tahanan 1 tahun (1x setahun)', limit: 1 },
+  { id: 'lapas_banding', label: 'Ajukan Banding & Sewa Pengacara', ico: 'scale', desc: 'Sewa pengacara kasasi (biaya besar) — jika dikabulkan potong vonis 1–2 tahun', limit: 1, baseCost: 25_000_000 },
+  { id: 'lapas_bengkel', label: 'Kerja Bengkel / Keterampilan Lapas', ico: 'wrench', desc: 'Upah kerja bengkel, naikkan Keterampilan & Disiplin, perbesar peluang remisi', limit: 1 },
+  { id: 'lapas_geng', label: 'Jalin Koneksi Geng Lapas', ico: 'crime', desc: 'Naikkan Koneksi & Reputasi Dunia Bawah, berisiko bentrok atau +1 th vonis', limit: 1, highRisk: true },
+  { id: 'lapas_kabur', label: 'Rencana Kabur dari Lapas', ico: 'warn', desc: 'Risiko ekstrem! Sukses: bebas tapi Buronan (Heat 100%). Gagal: +3 th & Sehat−', limit: 1, highRisk: true }
 ];
 
-export function runPrisonAction(state, actionId) {
+export function getPrisonActionCost(state, actionId) {
+  const meta = PRISON_ACTIONS.find((a) => a.id === actionId);
+  if (!meta?.baseCost) return 0;
+  return eraCost(meta.baseCost, currentYear(state));
+}
+
+export function runPrisonAction(state, actionId, opts = {}) {
   if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
   if (!isInPrison(state)) {
     return { ok: false, msg: 'Aksi ini hanya tersedia saat sedang menjalani masa tahanan.' };
@@ -1921,12 +2156,85 @@ export function runPrisonAction(state, actionId) {
   const meta = PRISON_ACTIONS.find((a) => a.id === actionId);
   if (!meta) return { ok: false, msg: 'Aksi lapas tidak dikenali.' };
 
+  if (!state.quotas) state.quotas = {};
+  if (!state.quotas.act) state.quotas.act = {};
   const used = getQuotaCount(state.quotas.act, actionId);
   if (used >= meta.limit) {
     return { ok: false, msg: `Batas "${meta.label}" tahun ini sudah habis (${used}/${meta.limit}).` };
   }
-  bumpQuota(state.quotas.act, actionId);
+
   const rng = getRng(state);
+  const year = currentYear(state);
+
+  // 5. Ajukan Banding & Sewa Pengacara — cek & potong dana SEBELUM konsumsi kuota!
+  if (actionId === 'lapas_banding') {
+    const cost = getPrisonActionCost(state, actionId);
+    const sp = spendLiquidMoney(state, 'Lainnya', 'Biaya pengacara & banding kasasi', cost, { mandatory: false });
+    if (!sp?.ok) {
+      return { ok: false, msg: sp?.msg || `Dana tunai/bank tidak cukup untuk menyewa pengacara banding (${rp(cost)}).` };
+    }
+    bumpQuota(state.quotas.act, actionId);
+    const intel = Number(state.char.stats?.kecerdasan ?? 50);
+    const appealChance = clamp((52 + (intel - 50) * 0.25) / 100, 0.42, 0.72);
+    const succeeded = opts.forceSuccess === true
+      ? true
+      : (opts.forceFail === true ? false : rng.chance(appealChance));
+
+    if (succeeded) {
+      const cutYears = rng.int(1, 2);
+      state.char.inPrison = Math.max(0, (Number(state.char.inPrison) || 0) - cutYears);
+      applyStatDelta(state, { kebahagiaan: 14, stres: -12 });
+      if (state.char.inPrison === 0) {
+        setStage(state, 'rumah_pagi', 'happy', 'Bebas Lewat Banding');
+        addLog(state, `Banding kasasiku bersama pengacara (${rp(cost)}) dikabulkan majelis hakim! Vonis dipotong ${cutYears} tahun dan aku langsung bebas!`, { tone: 'good' });
+        return {
+          ok: true,
+          accepted: true,
+          cutYears,
+          cost,
+          resultCard: {
+            title: 'Banding Dikabulkan — Bebas!',
+            ribbonTone: 'mint',
+            body: `Pengacara berhasil memangkas vonismu ${cutYears} tahun (${rp(cost)}). Kamu resmi bebas dari lapas hari ini!`,
+            barLabel: 'Kebahagiaan',
+            barValue: state.char.stats.kebahagiaan
+          }
+        };
+      }
+      addLog(state, `Banding hukumku (${rp(cost)}) dikabulkan! Masa tahanan dipotong ${cutYears} tahun (sisa ${state.char.inPrison} tahun).`, { tone: 'good' });
+      return {
+        ok: true,
+        accepted: true,
+        cutYears,
+        cost,
+        resultCard: {
+          title: `Banding Dikabulkan (−${cutYears} Tahun)!`,
+          ribbonTone: 'mint',
+          body: `Majelis hakim menerima pembelaan pengacaramu (${rp(cost)}). Sisa masa tahananmu kini ${state.char.inPrison} tahun.`,
+          barLabel: 'Kebahagiaan',
+          barValue: state.char.stats.kebahagiaan
+        }
+      };
+    }
+
+    applyStatDelta(state, { kebahagiaan: -5, stres: 6 });
+    addLog(state, `Banding hukumku bersama pengacara (${rp(cost)}) ditolak oleh pengadilan tinggi. Sisa vonis tetap ${state.char.inPrison} tahun.`, { tone: 'warn' });
+    return {
+      ok: true,
+      accepted: false,
+      cutYears: 0,
+      cost,
+      resultCard: {
+        title: 'Banding Ditolak',
+        ribbonTone: 'amber',
+        body: `Permohonan banding (${rp(cost)}) belum dikabulkan hakim tahun ini. Sisa tahanan tetap ${state.char.inPrison} tahun.`,
+        barLabel: 'Stres',
+        barValue: state.char.hidden.stres
+      }
+    };
+  }
+
+  bumpQuota(state.quotas.act, actionId);
 
   if (actionId === 'lapas_olahraga') {
     applyStatDelta(state, { kesehatan: 6, atletisme: 5, stres: -6, disiplin: 2 });
@@ -1978,10 +2286,142 @@ export function runPrisonAction(state, actionId) {
     };
   }
 
-  // lapas_remisi
+  // 6. Kerja Bengkel / Keterampilan Lapas
+  if (actionId === 'lapas_bengkel') {
+    const wage = eraCost(1_250_000, year);
+    addIncome(state, 'Gaji', 'Upah kerja bengkel pembinaan lapas', wage);
+    const sk = ensureSkills(state);
+    sk.crafting = clamp((sk.crafting || 0) + 8, 0, 100);
+    state.char.hidden.keterampilan = clamp((state.char.hidden.keterampilan || 30) + 8, 0, 100);
+    state.char.prisonWorkshopBonus = Math.min(3, (Number(state.char.prisonWorkshopBonus) || 0) + 1);
+    applyStatDelta(state, { disiplin: 7, kesehatan: 2, stres: -4, kebahagiaan: 3 });
+    addLog(state, `Aku bekerja tekun di bengkel keterampilan lapas, mendapat upah premi ${rp(wage)}, +Keterampilan, +Disiplin, dan nilai plus untuk pengajuan remisi.`, { tone: 'good' });
+    return {
+      ok: true,
+      wage,
+      resultCard: {
+        title: 'Kerja Bengkel Lapas',
+        ribbonTone: 'mint',
+        body: `Kamu menerima upah premi ${rp(wage)}, keterampilan & disiplin meningkat, serta peluang remisi tahunanmu kini lebih besar!`,
+        barLabel: 'Keterampilan',
+        barValue: state.char.hidden.keterampilan
+      }
+    };
+  }
+
+  // 7. Jalin Koneksi Geng Lapas
+  if (actionId === 'lapas_geng') {
+    const uw = ensureUnderworldState(state);
+    const connGain = rng.int(8, 14);
+    const repGain = rng.int(6, 11);
+    uw.connections = clamp(uw.connections + connGain, 0, 100);
+    uw.darkRep = clamp(uw.darkRep + repGain, 0, 100);
+    ensureUnderworldState(state);
+
+    const outcome = opts.forceRiskOutcome
+      || (rng.chance(0.32) ? (rng.chance(0.55) ? 'brawl' : 'guard') : 'safe');
+
+    if (outcome === 'brawl') {
+      applyStatDelta(state, { kesehatan: -12, stres: 8, kebahagiaan: -4 });
+      addLog(state, `Aku menjalin koneksi geng lapas (+${connGain} Koneksi Dunia Bawah), namun sempat terlibat bentrok fisik dengan blok lawan (-Kesehatan).`, { tone: 'warn' });
+      return {
+        ok: true,
+        incident: 'brawl',
+        resultCard: {
+          title: 'Koneksi Geng — Sempat Bentrok!',
+          ribbonTone: 'amber',
+          body: `Koneksi Dunia Bawah naik +${connGain} (${uw.connections}/100) dan Reputasi Gelap +${repGain}, tetapi kamu lebam akibat bentrok antarnapi.`,
+          barLabel: 'Koneksi Dunia Bawah',
+          barValue: uw.connections
+        }
+      };
+    }
+
+    if (outcome === 'guard') {
+      state.char.inPrison = (Number(state.char.inPrison) || 1) + 1;
+      applyStatDelta(state, { disiplin: -10, stres: 10, kebahagiaan: -6 });
+      addLog(state, `Pertemuanku dengan jaringan geng lapas dipergoki sipir! Koneksi naik +${connGain}, tetapi masa tahananku ditambah +1 tahun (sisa ${state.char.inPrison} tahun).`, { tone: 'bad' });
+      return {
+        ok: true,
+        incident: 'guard',
+        resultCard: {
+          title: 'Dipergoki Sipir (+1 Tahun Vonis)!',
+          ribbonTone: 'red',
+          body: `Koneksi Dunia Bawah naik +${connGain}, namun catatan pelanggaran menambah masa tahananmu +1 tahun menjadi ${state.char.inPrison} tahun.`,
+          barLabel: 'Koneksi Dunia Bawah',
+          barValue: uw.connections
+        }
+      };
+    }
+
+    applyStatDelta(state, { stres: -2 });
+    addLog(state, `Aku membangun jaringan strategis dengan geng berpengaruh di dalam lapas (+${connGain} Koneksi, +${repGain} Reputasi Gelap).`, { tone: 'twist' });
+    return {
+      ok: true,
+      incident: 'safe',
+      resultCard: {
+        title: 'Koneksi Geng Lapas Terjalin',
+        ribbonTone: 'amber',
+        body: `Jaringan Dunia Bawahmu menguat tanpa terendus sipir (+${connGain} Koneksi, +${repGain} Reputasi Gelap).`,
+        barLabel: 'Koneksi Dunia Bawah',
+        barValue: uw.connections
+      }
+    };
+  }
+
+  // 8. Rencana Kabur dari Lapas (Risiko Ekstrem)
+  if (actionId === 'lapas_kabur') {
+    const uw = ensureUnderworldState(state);
+    const atlet = Number(state.char.hidden?.atletisme ?? 40);
+    const logika = Number(state.char.hidden?.logika ?? 40);
+    const escapeChance = clamp((22 + (atlet - 40) * 0.2 + (logika - 40) * 0.15 + uw.connections * 0.14) / 100, 0.16, 0.44);
+    const escaped = opts.forceSuccess === true
+      ? true
+      : (opts.forceFail === true ? false : rng.chance(escapeChance));
+
+    if (escaped) {
+      state.char.inPrison = 0;
+      state.char.fugitive = true;
+      uw.heat = 100;
+      uw.fugitive = true;
+      ensureUnderworldState(state);
+      applyStatDelta(state, { kebahagiaan: 12, stres: 14, repKampung: -15 });
+      setStage(state, 'angkringan_malam', 'crime', 'Buronan Lapas');
+      addLog(state, 'Aku nekat melarikan diri dari lapas saat pergantian jaga dan berhasil lolos! Namun namaku kini masuk DPO Buronan Nasional (Radar Polisi 100%).', { tone: 'twist' });
+      return {
+        ok: true,
+        escaped: true,
+        resultCard: {
+          title: 'Berhasil Kabur — Status Buronan!',
+          ribbonTone: 'amber',
+          body: 'Kamu bebas dari balik jeruji, tetapi Radar Polisi langsung menyentuh 100% dengan status Buronan (DPO). Segera dinginkan Heat lewat Cuci Uang atau Shredder Laptop!',
+          barLabel: 'Radar Polisi (Heat)',
+          barValue: uw.heat
+        }
+      };
+    }
+
+    state.char.inPrison = (Number(state.char.inPrison) || 1) + 3;
+    applyStatDelta(state, { kesehatan: -18, kebahagiaan: -15, stres: 16, disiplin: -12 });
+    addLog(state, `Rencana kaburku dari lapas gagal total dan digagalkan regu jaga! Aku babak belur dan divonis tambahan +3 tahun (sisa ${state.char.inPrison} tahun).`, { tone: 'bad' });
+    return {
+      ok: true,
+      escaped: false,
+      resultCard: {
+        title: 'Gagal Kabur (+3 Tahun Vonis)!',
+        ribbonTone: 'red',
+        body: `Regu sipir menangkapmu di pagar luar! Kesehatanmu turun tajam dan vonis diperberat +3 tahun menjadi ${state.char.inPrison} tahun.`,
+        barLabel: 'Kesehatan',
+        barValue: state.char.stats.kesehatan
+      }
+    };
+  }
+
+  // 4. lapas_remisi (terhubung dengan bonus kerja bengkel lapas!)
   const disiplin = state.char.hidden?.disiplin ?? 50;
-  const chance = disiplin >= 50 ? 0.72 : 0.3;
-  if (rng.chance(chance)) {
+  const workshopBoost = Math.min(0.24, (Number(state.char.prisonWorkshopBonus) || 0) * 0.14);
+  const chance = clamp((disiplin >= 50 ? 0.72 : 0.30) + workshopBoost, 0.25, 0.94);
+  if (opts.forceSuccess === true || (opts.forceFail !== true && rng.chance(chance))) {
     state.char.inPrison = Math.max(0, (Number(state.char.inPrison) || 0) - 1);
     applyStatDelta(state, { kebahagiaan: 12, stres: -10, disiplin: 4 });
     if (state.char.inPrison === 0) {
@@ -2018,7 +2458,7 @@ export function runPrisonAction(state, actionId) {
     resultCard: {
       title: 'Remisi Belum Disetujui',
       ribbonTone: 'amber',
-      body: 'Catatan kedisiplinan dinilai belum cukup. Tingkatkan disiplin lewat olahraga atau membaca di lapas.',
+      body: 'Catatan kedisiplinan dinilai belum cukup. Tingkatkan disiplin lewat olahraga, membaca, atau kerja bengkel di lapas.',
       barLabel: 'Disiplin',
       barValue: state.char.hidden.disiplin
     }
@@ -2037,11 +2477,24 @@ export const FISHING_CATCH_CATALOG = [
 ];
 
 export function resolveFishingGalatama(state, opts = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat dan tidak dapat memancing.' };
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa memancing saat menjalani masa tahanan.' };
+  const abroadNow = isCharacterAbroad(state);
+  const fishTitle = abroadNow ? 'Memancing Danau / Laut' : 'Mancing Galatama';
   const age = Math.round(state?.char?.age || 0);
-  if (age < 8) return { ok: false, msg: 'Mancing Galatama baru terbuka mulai usia 8+ tahun.' };
-  if (getQuotaCount(state, 'fishing') >= 2) {
-    return { ok: false, msg: 'Batas Mancing Galatama tahun ini sudah habis (2x/tahun).' };
+  if (age < 8) return { ok: false, msg: `${fishTitle} baru terbuka mulai usia 8+ tahun.` };
+  if (!state.quotas) state.quotas = {};
+  if (!state.quotas.act) state.quotas.act = {};
+  if (getQuotaCount(state.quotas.act, 'fishing') >= 2) {
+    return { ok: false, msg: `Batas ${fishTitle} tahun ini sudah habis (2x/tahun).` };
+  }
+
+  const ticketCost = Math.max(0, Math.round(Number(opts.ticketCost) || 0));
+  if (ticketCost > 0) {
+    const sp = spendLiquidMoney(state, 'Hiburan & Hadiah', `Tiket ${fishTitle}`, ticketCost, { mandatory: false });
+    if (!sp?.ok) {
+      return { ok: false, msg: sp?.msg || `Dana tunai/bank tidak cukup untuk tiket ${fishTitle} (${rp(ticketCost)}).` };
+    }
   }
 
   const rng = getRng(state);
@@ -2072,9 +2525,9 @@ export function resolveFishingGalatama(state, opts = {}) {
   const catchItem = FISHING_CATCH_CATALOG.find((c) => c.tier === tier) || FISHING_CATCH_CATALOG[0];
   const prizeCash = catchItem.baseCash > 0 ? eraCost(catchItem.baseCash, year) : 0;
 
-  bumpQuota(state, 'fishing');
+  bumpQuota(state.quotas.act, 'fishing');
   if (prizeCash > 0) {
-    addIncome(state, 'Hiburan & Hadiah', `Hadiah Mancing Galatama (${catchItem.name})`, prizeCash);
+    addIncome(state, 'Hiburan & Hadiah', `Hadiah ${fishTitle} (${catchItem.name})`, prizeCash);
   }
   applyStatDelta(state, {
     kebahagiaan: catchItem.happy,
@@ -2083,10 +2536,12 @@ export function resolveFishingGalatama(state, opts = {}) {
 
   const modeTag = isAuto ? 'Auto Mancing' : `Strike ${hits}/3${perfects > 0 ? ` (${perfects} sempurna)` : ''}`;
   const cashNote = prizeCash > 0 ? ` dan membawa pulang hadiah ${rp(prizeCash)}` : '';
-  addLog(state, `Aku ikut Mancing Galatama (${modeTag}) dan mendapatkan ${catchItem.name}${cashNote}.`, { tone: tier >= 2 ? 'good' : 'normal' });
+  addLog(state, `Aku ikut ${fishTitle} (${modeTag}) dan mendapatkan ${catchItem.name}${cashNote}.`, { tone: tier >= 2 ? 'good' : 'normal' });
 
   return {
     ok: true,
+    activityLabel: fishTitle,
+    cost: ticketCost,
     auto: isAuto,
     hits,
     perfects,

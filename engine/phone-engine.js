@@ -2,9 +2,9 @@
 import { getEraInfo, eraCost, rp, getSeason } from '../data/eras.js?v=v45';
 import { clamp, getRng, makeUniqueId } from './rng.js?v=v45';
 import { addLog } from './journal.js?v=v45';
-import { currentYear, isInPrison, applyStatDelta, getParents, getPartner, getNpcCallName, isFamilyKinshipNpc, applyPrisonConsequences } from './rules.js?v=v45';
+import { currentYear, isInPrison, applyStatDelta, getParents, getPartner, getNpcCallName, isFamilyKinshipNpc, applyPrisonConsequences, addLegalGrievance } from './rules.js?v=v45';
 import {
-  ensureFinanceState, addIncome, spendMoney, recordBankTx, isLivingWithParents,
+  ensureFinanceState, addIncome, spendMoney, spendLiquidMoney, recordBankTx, isLivingWithParents,
   ensureMarketState, getMarketPortfolioSummary
 } from './finance-engine.js?v=v45';
 import { MARKET_NEWS_TEMPLATES } from '../data/finance-data.js?v=v45';
@@ -79,8 +79,68 @@ function requireInternet(state, access) {
   return { ok: true };
 }
 
+const MAX_PHONE_TX_LOG = 80;
+const MAX_SOCIAL_POSTS = 40;
+
+export function isColdWalletActive(state) {
+  return Boolean(state?.laptop?.coldWalletActive || state?.phone?.laptop?.coldWalletActive);
+}
+
+export function prunePhoneSaveBloat(state) {
+  if (!state) return;
+  const p = state.phone;
+  if (p && typeof p === 'object') {
+    if (Array.isArray(p.txLog) && p.txLog.length > MAX_PHONE_TX_LOG) {
+      p.txLog = p.txLog.slice(0, MAX_PHONE_TX_LOG);
+    }
+    if (Array.isArray(p.bankTxLog) && p.bankTxLog.length > MAX_PHONE_TX_LOG) {
+      p.bankTxLog = p.bankTxLog.slice(0, MAX_PHONE_TX_LOG);
+    }
+    if (Array.isArray(p.notifications) && p.notifications.length > 30) {
+      p.notifications = p.notifications.slice(0, 30);
+    }
+    if (Array.isArray(p.socialFeed) && p.socialFeed.length > MAX_SOCIAL_POSTS) {
+      p.socialFeed = p.socialFeed.slice(0, MAX_SOCIAL_POSTS);
+    }
+    if (p.social && typeof p.social === 'object') {
+      for (const key of ['x', 'ig', 'tiktok', 'tt']) {
+        if (Array.isArray(p.social[key]?.posts) && p.social[key].posts.length > MAX_SOCIAL_POSTS) {
+          p.social[key].posts = p.social[key].posts.slice(0, MAX_SOCIAL_POSTS);
+        }
+      }
+    }
+  }
+  const smList = [state.finance?.socialMedia, state.char?.socialMedia];
+  for (const sm of smList) {
+    if (!sm || typeof sm !== 'object') continue;
+    if (Array.isArray(sm.feed) && sm.feed.length > MAX_SOCIAL_POSTS) {
+      sm.feed = sm.feed.slice(0, MAX_SOCIAL_POSTS);
+    }
+    if (Array.isArray(sm.accounts)) {
+      for (const acc of sm.accounts) {
+        if (Array.isArray(acc?.posts) && acc.posts.length > MAX_SOCIAL_POSTS) {
+          acc.posts = acc.posts.slice(0, MAX_SOCIAL_POSTS);
+        }
+      }
+    }
+  }
+}
+
 function logPhoneTx(state, { channel = 'mbanking', kind = 'tx', desc = '', amount = 0, dir = 'out' } = {}) {
   recordBankTx(state, { channel, kind, desc, amount, dir });
+  const p = state?.phone;
+  if (p && typeof p === 'object') {
+    if (!Array.isArray(p.txLog)) p.txLog = [];
+    p.txLog.unshift({
+      year: currentYear(state),
+      channel,
+      kind,
+      desc: String(desc || ''),
+      amount: Math.max(0, Math.round(Number(amount) || 0)),
+      dir: dir === 'in' ? 'in' : 'out'
+    });
+    if (p.txLog.length > MAX_PHONE_TX_LOG) p.txLog = p.txLog.slice(0, MAX_PHONE_TX_LOG);
+  }
 }
 
 export function getFoodDeliveryBrand(state) {
@@ -279,6 +339,7 @@ export function ensurePhoneState(state) {
       unreadMessages: 0,
       pendingOrders: [],
       messages: [],
+      txLog: [],
       bankTxLog: [],
       scamClickedThisYear: false,
       foodOrdersThisYear: 0,
@@ -295,6 +356,7 @@ export function ensurePhoneState(state) {
   p.eWalletBalance = Math.max(0, Math.round(p.eWalletBalance));
   if (!Array.isArray(p.pendingOrders)) p.pendingOrders = [];
   if (!Array.isArray(p.messages)) p.messages = [];
+  if (!Array.isArray(p.txLog)) p.txLog = [];
   if (!Array.isArray(p.bankTxLog)) p.bankTxLog = [];
   if (!Array.isArray(p.notifications)) p.notifications = [];
   if (p.bankTxLog.length === 0 && Array.isArray(state.finance?.bankTxLog) && state.finance.bankTxLog.length > 0) {
@@ -307,7 +369,11 @@ export function ensurePhoneState(state) {
   if (!p.wallpaper || !PHONE_WALLPAPERS.some((w) => w.id === p.wallpaper)) p.wallpaper = 'sky';
   if (typeof p.skipLockscreen !== 'boolean') p.skipLockscreen = false;
   p.carrier = getPhoneCarrierName(state);
+  if (state.laptop && typeof state.laptop === 'object') {
+    p.laptop = state.laptop;
+  }
 
+  prunePhoneSaveBloat(state);
   recoverGhostPhoneFromLedger(state);
   syncPhoneOwnership(state);
   p.unreadMessages = p.messages.filter((m) => !m.read && !m.resolved).length;
@@ -694,6 +760,36 @@ export function buyInternetQuota(state) {
   return { ok: true, totalCost: pay.totalCost, msg: 'Pulsa & paket data aktif untuk tahun ini!' };
 }
 
+export function activateLaptopInternet(state) {
+  if (isInPrison(state)) {
+    return { ok: false, msg: 'Akses internet diblokir selama berada di dalam Lapas.' };
+  }
+  const own = getOwnedLaptopInfo(state);
+  const access = getPhoneAccessStatus(state);
+  if (!own.owned && !access.allowed) {
+    return { ok: false, msg: 'Kamu belum memiliki Laptop atau HP untuk mengaktifkan paket internet.' };
+  }
+  const p = ensurePhoneState(state);
+  if (p.internetActive) {
+    return { ok: true, alreadyActive: true, totalCost: 0, msg: 'Koneksi internet sudah aktif tahun ini.' };
+  }
+  const year = currentYear(state);
+  const cost = eraCost(360000, year);
+  if (p.eWalletBalance >= cost) {
+    p.eWalletBalance = Math.max(0, Math.round(p.eWalletBalance - cost));
+    logPhoneTx(state, { channel: 'ewallet', kind: 'payment', desc: 'Paket internet Laptop & HP setahun', amount: cost, dir: 'out' });
+  } else {
+    const sp = spendLiquidMoney(state, 'Gaya Hidup', 'Paket internet Laptop & HP setahun', cost, { mandatory: false });
+    if (!sp?.ok) {
+      return { ok: false, msg: `Dana tunai/bank tidak cukup untuk paket internet (${rp(cost)}).` };
+    }
+    logPhoneTx(state, { channel: 'mbanking', kind: 'payment', desc: 'Paket internet Laptop & HP setahun', amount: cost, dir: 'out' });
+  }
+  p.internetActive = true;
+  addLog(state, `Aku mengaktifkan paket internet untuk Laptop & HP setahun (${rp(cost)}).`, { tone: 'good' });
+  return { ok: true, totalCost: cost, msg: `Paket internet aktif (${rp(cost)})! Kini Laptop siap online.` };
+}
+
 /**
  * Validasi pembayaran ketat (anti-minus) untuk semua transaksi HP.
  * itemPrice, shippingFee, serviceFee dalam basis rupiah 2026 lalu disesuaikan eraCost.
@@ -967,7 +1063,7 @@ export function buyOnlineShopItem(state, shopItemId, method = 'ewallet', opts = 
 
   // Pre-validasi sebelum memotong uang
   const finPre = ensureFinanceState(state);
-  if (item.possessionId && (finPre.possessions || []).some((x) => x && (x.itemId === item.possessionId || x.id === item.possessionId))) {
+  if (item.possessionId && item.category === 'gadget' && (finPre.possessions || []).some((x) => x && (x.itemId === item.possessionId || x.id === item.possessionId))) {
     return { ok: false, msg: `Kamu sudah memiliki ${item.name}.` };
   }
   if (item.giftGroup === 'parents' && getParents(state).length === 0) {
@@ -1014,19 +1110,21 @@ export function buyOnlineShopItem(state, shopItemId, method = 'ewallet', opts = 
   if (item.possessionId) {
     const fin = ensureFinanceState(state);
     fin.possessions = fin.possessions || [];
-    const phMeta = resolvePhoneMeta({ ...item, itemId: item.possessionId });
+    const isGadgetItem = item.category === 'gadget';
+    const phMeta = isGadgetItem ? resolvePhoneMeta({ ...item, itemId: item.possessionId }) : null;
+    const posCategory = item.possessionCategory || (isGadgetItem ? 'gadget' : item.category || 'lainnya');
     const newPos = {
       id: makeUniqueId('pos'),
       itemId: item.possessionId,
       name: item.name.replace(/ \(.*\)$/, ''),
       brand: item.brand || phMeta?.brand || null,
-      subCategory: item.subCategory || (phMeta ? 'smartphone' : 'lainnya'),
+      subCategory: item.subCategory || (phMeta ? 'smartphone' : posCategory),
       phoneTier: item.phoneTier || phMeta?.phoneTier || null,
       phoneOs: item.phoneOs || phMeta?.phoneOs || null,
       cameraScore: item.cameraScore ?? phMeta?.cameraScore ?? null,
       perfScore: item.perfScore ?? phMeta?.perfScore ?? null,
-      category: 'gadget',
-      ico: 'chat',
+      category: posCategory,
+      ico: item.possessionIco || (isGadgetItem ? 'chat' : 'bag'),
       purchaseYear: year,
       value: pay.totalCost,
       condition: 100,
@@ -1282,13 +1380,16 @@ export function generateIncomingMessages(state, year = currentYear(state)) {
   const created = [];
 
   const candidates = [];
-  getParents(state).slice(0, 1).forEach((n) => candidates.push({ npc: n, group: 'parents' }));
+  getParents(state)
+    .filter((n) => n && n.alive !== false && !n.blocked)
+    .slice(0, 1)
+    .forEach((n) => candidates.push({ npc: n, group: 'parents' }));
   const partner = getPartner(state);
-  if (partner) candidates.push({ npc: partner, group: 'partner' });
-  const friend = (state.npcs || []).find((n) => n.group === 'friends' && n.alive && !n.isEnemy);
+  if (partner && partner.alive !== false && !partner.blocked) candidates.push({ npc: partner, group: 'partner' });
+  const friend = (state.npcs || []).find((n) => n && n.group === 'friends' && n.alive && !n.isEnemy && !n.blocked);
   if (friend) candidates.push({ npc: friend, group: 'friends' });
   if (state.career?.jobId) {
-    const boss = (state.career.coworkers || []).find((cw) => cw && cw.alive !== false && (cw.isBoss || /atasan|boss|manajer/i.test(cw.role || '')));
+    const boss = (state.career.coworkers || []).find((cw) => cw && cw.alive !== false && !cw.blocked && (cw.isBoss || /atasan|boss|manajer/i.test(cw.role || '')));
     if (boss) candidates.push({ npc: boss, group: 'boss' });
   }
 
@@ -1305,6 +1406,7 @@ export function generateIncomingMessages(state, year = currentYear(state)) {
   }
 
   selected.forEach(({ npc, group }) => {
+    if (!npc || npc.alive === false || npc.blocked) return;
     const sameLoc = isSameLocationWithNpc(state, npc);
     let tplKey = group;
     if (group === 'parents') {
@@ -1351,17 +1453,32 @@ export function generateIncomingMessages(state, year = currentYear(state)) {
 
   if (access.isSmartphone && !p.messages.some((m) => m.kind === 'scam_apk' && !m.resolved)) {
     if (rng.chance(0.28)) {
-      const scam = {
-        id: `msg_scam_${year}_${Math.floor(rng.next() * 100000)}`,
-        year,
-        kind: 'scam_apk',
-        sender: CHAT_TEMPLATES.scam_apk.sender,
-        title: CHAT_TEMPLATES.scam_apk.title,
-        text: CHAT_TEMPLATES.scam_apk.text,
-        read: false,
-        replied: false,
-        resolved: false
-      };
+      const inIndonesia = isDomesticIndonesia(state);
+      const scam = inIndonesia
+        ? {
+            id: `msg_scam_${year}_${Math.floor(rng.next() * 100000)}`,
+            year,
+            kind: 'scam_apk',
+            sender: CHAT_TEMPLATES.scam_apk.sender,
+            title: CHAT_TEMPLATES.scam_apk.title,
+            text: CHAT_TEMPLATES.scam_apk.text,
+            isInternationalPhishing: false,
+            read: false,
+            replied: false,
+            resolved: false
+          }
+        : {
+            id: `msg_scam_${year}_${Math.floor(rng.next() * 100000)}`,
+            year,
+            kind: 'scam_apk',
+            sender: 'International Customs / Bank Alert',
+            title: 'Customs_Parcel_Fee_Verify.link',
+            text: 'Your international parcel is held at customs. Tap this Bank Verify Link within 24 hours to pay the clearance fee and unlock delivery.',
+            isInternationalPhishing: true,
+            read: false,
+            replied: false,
+            resolved: false
+          };
       p.messages.unshift(scam);
       created.push(scam);
     }
@@ -1500,16 +1617,20 @@ export function handleApkScam(state, messageId, action = 'block') {
   msg.resolved = true;
   p.unreadMessages = p.messages.filter((m) => !m.read && !m.resolved).length;
 
+  const scamLabel = msg.isInternationalPhishing
+    ? (msg.title || 'tautan phishing internasional')
+    : 'file Undangan_Nikah.apk';
+
   if (action === 'block') {
     applyStatDelta(state, { disiplin: 2, stres: -1 });
-    addLog(state, 'Aku langsung memblokir nomor penipu yang mengirim file Undangan_Nikah.apk.', { tone: 'good' });
+    addLog(state, `Aku langsung memblokir pengirim penipuan (${scamLabel}).`, { tone: 'good' });
     return { ok: true, safe: true, drained: 0, msg: 'Bagus! Nomor penipu berhasil diblokir dan saldo aman.' };
   }
 
   // action === 'click' -> cek proteksi Dompet Dingin Laptop OS terlebih dahulu!
-  if (state.laptop?.coldWalletActive) {
+  if (isColdWalletActive(state)) {
     applyStatDelta(state, { stres: 2 });
-    addLog(state, 'Proteksi Dompet Dingin & Firewall Laptop OS berhasil memblokir file .apk berbahaya! Seluruh saldo bank, e-wallet, dan kripto tetap 100% aman.', { tone: 'good' });
+    addLog(state, `Proteksi Dompet Dingin & Firewall Laptop OS otomatis menahan serangan ${scamLabel}! Seluruh saldo bank, e-wallet, dan kripto tetap 100% aman.`, { tone: 'good' });
     return {
       ok: true,
       safe: true,
@@ -1517,7 +1638,7 @@ export function handleApkScam(state, messageId, action = 'block') {
       drained: 0,
       bankLoss: 0,
       ewLoss: 0,
-      msg: 'Aman! Proteksi Dompet Dingin & 2FA Laptop OS memblokir file .apk berbahaya sehingga saldo tidak terkuras.'
+      msg: 'Aman! Firewall & Dompet Dingin Laptop OS langsung mencegat tautan/file scam sehingga saldomu terselamatkan.'
     };
   }
 
@@ -1530,15 +1651,23 @@ export function handleApkScam(state, messageId, action = 'block') {
 
   if (fin.bankAccount && bankLoss > 0) {
     fin.bankAccount.balance = Math.max(0, bankBal - bankLoss);
-    logPhoneTx(state, { channel: 'mbanking', kind: 'scam', desc: 'Debit ilegal (.apk berbahaya)', amount: bankLoss, dir: 'out' });
+    logPhoneTx(state, { channel: 'mbanking', kind: 'scam', desc: `Debit ilegal (${scamLabel})`, amount: bankLoss, dir: 'out' });
   }
   if (ewLoss > 0) {
     p.eWalletBalance = Math.max(0, ewBal - ewLoss);
-    logPhoneTx(state, { channel: 'ewallet', kind: 'scam', desc: 'Debit ilegal (.apk berbahaya)', amount: ewLoss, dir: 'out' });
+    logPhoneTx(state, { channel: 'ewallet', kind: 'scam', desc: `Debit ilegal (${scamLabel})`, amount: ewLoss, dir: 'out' });
   }
 
+  if (totalLoss > 0) {
+    addLegalGrievance(state, {
+      kind: 'penipuan_digital',
+      title: msg.isInternationalPhishing ? 'Penipuan Phishing Internasional' : 'Penipuan Digital / APK Scam',
+      defendant: msg.sender || 'Sindikat Penipuan Siber',
+      maxPayout: Math.max(eraCost(12000000, currentYear(state)), Math.round(totalLoss * 1.15))
+    });
+  }
   applyStatDelta(state, { stres: 18, kebahagiaan: -14 });
-  addLog(state, `WASPADA! Mengklik Undangan_Nikah.apk membuat saldo rekening/e-wallet terkuras ${rp(totalLoss)}!`, { tone: 'bad' });
+  addLog(state, `WASPADA! Mengklik ${scamLabel} membuat saldo rekening/e-wallet terkuras ${rp(totalLoss)}!`, { tone: 'bad' });
   return {
     ok: true,
     safe: false,
@@ -1546,8 +1675,8 @@ export function handleApkScam(state, messageId, action = 'block') {
     bankLoss,
     ewLoss,
     msg: totalLoss > 0
-      ? `File .apk berbahaya! Saldo terkuras ${rp(totalLoss)} (Bank: ${rp(bankLoss)}, E-Wallet: ${rp(ewLoss)}).`
-      : 'File .apk berbahaya berhasil dicegah menguras saldo karena saldo digitalmu kosong, tapi data HP sempat terancam!'
+      ? `Tautan/file scam berbahaya! Saldo terkuras ${rp(totalLoss)} (Bank: ${rp(bankLoss)}, E-Wallet: ${rp(ewLoss)}).`
+      : 'Tautan/file scam berbahaya dicegah menguras saldo karena saldo digitalmu kosong, tapi data HP sempat terancam!'
   };
 }
 
@@ -1776,6 +1905,13 @@ export function claimNativeSocialEndorse(state, platformId = 'x') {
     year: currentYear(state)
   };
   sm.feed = [card, ...(sm.feed || [])].slice(0, 24);
+  const accEndorse = (sm.accounts || []).find((a) => a.id === normId);
+  if (accEndorse) {
+    if (!Array.isArray(accEndorse.posts)) accEndorse.posts = [];
+    accEndorse.posts.unshift({ id: card.id, year: card.year, style: card.style, outcome: card.outcome, likes: card.likes, caption: card.caption });
+    if (accEndorse.posts.length > MAX_SOCIAL_POSTS) accEndorse.posts = accEndorse.posts.slice(0, MAX_SOCIAL_POSTS);
+  }
+  prunePhoneSaveBloat(state);
   pushPhoneNotification(state, {
     appId: meta.appId,
     modalType: meta.modalType,
@@ -1874,6 +2010,12 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
     commentKey = 'cancel';
     sm.doxxed = true;
     sm.doxxedUntilYear = year + 2;
+    addLegalGrievance(state, {
+      kind: 'pencemaran_nama',
+      title: `Pencemaran Nama Baik & Doxxing (${meta.label})`,
+      defendant: `Penyebar Data (${meta.label})`,
+      maxPayout: eraCost(35000000, year)
+    });
     applyStatDelta(state, { stres: 14, repKampung: -10, kebahagiaan: -8 });
     extraMsg = `WASPADA! Identitas pribadimu disebar (doxxed) selama 2 tahun akibat cuitan di ${meta.label}.`;
     addLog(state, `WASPADA! Akibat debat panas di ${meta.label}, data pribadiku mengalami doxxing selama 2 tahun.`, { tone: 'bad' });
@@ -1925,6 +2067,12 @@ export function publishNativeSocialPost(state, platformId, style = 'keseharian',
     year
   };
   sm.feed = [card, ...(sm.feed || [])].slice(0, 24);
+  if (acc) {
+    if (!Array.isArray(acc.posts)) acc.posts = [];
+    acc.posts.unshift({ id: card.id, year: card.year, style: card.style, outcome: card.outcome, likes: card.likes, caption: card.caption });
+    if (acc.posts.length > MAX_SOCIAL_POSTS) acc.posts = acc.posts.slice(0, MAX_SOCIAL_POSTS);
+  }
+  prunePhoneSaveBloat(state);
 
   if (outcome !== 'normal') {
     pushPhoneNotification(state, {
@@ -2000,6 +2148,10 @@ export function ensureLaptopState(state) {
     };
   }
   const lp = state.laptop;
+  if (state.phone?.laptop?.coldWalletActive && !lp.coldWalletActive) {
+    lp.coldWalletActive = true;
+    lp.securityScore = 100;
+  }
   if (typeof lp.coldWalletActive !== 'boolean') lp.coldWalletActive = false;
   if (typeof lp.securityScore !== 'number' || !Number.isFinite(lp.securityScore)) {
     lp.securityScore = lp.coldWalletActive ? 100 : 35;
@@ -2009,6 +2161,9 @@ export function ensureLaptopState(state) {
   if (typeof lp.freelanceCountTotal !== 'number') lp.freelanceCountTotal = 0;
   if (typeof lp.darkOpsCountTotal !== 'number') lp.darkOpsCountTotal = 0;
   if (!lp.wallpaper) lp.wallpaper = 'aurora';
+  if (state.phone && typeof state.phone === 'object') {
+    state.phone.laptop = lp;
+  }
   return lp;
 }
 
@@ -2117,25 +2272,26 @@ export function resolveLaptopEmail(state, emailId, action = 'accept') {
   return { ok: true, inline: true, earned: honor, msg: `Honor proyek email ${rp(honor)} masuk kas!` };
 }
 
+function readLaptopTalentScore(t) {
+  if (t && typeof t === 'object') {
+    const pot = Number(t.potential);
+    const sk = Number(t.skill);
+    if (Number.isFinite(pot) && Number.isFinite(sk)) return Math.round(pot * 0.5 + sk * 0.5);
+    if (Number.isFinite(sk)) return sk;
+    if (Number.isFinite(pot)) return pot;
+    return 50;
+  }
+  const n = Number(t);
+  return Number.isFinite(n) ? n : 50;
+}
+
 export function computeLaptopFreelanceSynergy(state, proj) {
   const talents = state?.char?.talents || {};
   const skills = state?.char?.skills || {};
-  const readTalentScore = (t) => {
-    if (t && typeof t === 'object') {
-      const pot = Number(t.potential);
-      const sk = Number(t.skill);
-      if (Number.isFinite(pot) && Number.isFinite(sk)) return Math.round(pot * 0.5 + sk * 0.5);
-      if (Number.isFinite(sk)) return sk;
-      if (Number.isFinite(pot)) return pot;
-      return 50;
-    }
-    const n = Number(t);
-    return Number.isFinite(n) ? n : 50;
-  };
-  const logika = readTalentScore(talents.logika);
-  const keteramp = readTalentScore(talents.keterampilan);
-  const seni = readTalentScore(talents.seni);
-  const bahasa = readTalentScore(talents.bahasa);
+  const logika = readLaptopTalentScore(talents.logika);
+  const keteramp = readLaptopTalentScore(talents.keterampilan);
+  const seni = readLaptopTalentScore(talents.seni);
+  const bahasa = readLaptopTalentScore(talents.bahasa);
 
   const primaryTalent = proj?.skillFocus === 'kreativitas'
     ? Math.max(seni, keteramp, Math.round((seni + bahasa) / 2))
@@ -2180,6 +2336,13 @@ export function runLaptopFreelanceProject(state, projectId, opts = {}) {
   if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
   const own = getOwnedLaptopInfo(state);
   if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC terlebih dahulu.' };
+  if (!state.phone?.internetActive) {
+    return {
+      ok: false,
+      needInternet: true,
+      msg: 'Butuh koneksi internet aktif untuk proyek/operasi online di Laptop.'
+    };
+  }
   const proj = LAPTOP_FREELANCE_PROJECTS.find((p) => p.id === projectId);
   if (!proj) return { ok: false, msg: 'Proyek freelance tidak ditemukan.' };
   const age = state.char?.age || 0;
@@ -2188,6 +2351,18 @@ export function runLaptopFreelanceProject(state, projectId, opts = {}) {
   const intel = Number(state.char?.stats?.kecerdasan || 50);
   if (intel < proj.minIntel) {
     return { ok: false, msg: `Butuh Kecerdasan minimal ${proj.minIntel} untuk proyek ini (saat ini ${intel}).` };
+  }
+  const flRep = clamp(Number(state.career?.freelanceReputation || 0), 0, 100);
+  if ((proj.minRep || 0) > 0 && flRep < proj.minRep) {
+    return { ok: false, msg: `Butuh Reputasi Freelance minimal ${proj.minRep} untuk proyek tier ${proj.tier || 'lanjut'} (saat ini ${flRep}).` };
+  }
+  const logikaScore = readLaptopTalentScore(state.char?.talents?.logika);
+  if ((proj.minLogic || 0) > 0 && logikaScore < proj.minLogic) {
+    return { ok: false, msg: `Butuh bakat Logika minimal ${proj.minLogic} untuk proyek ini (saat ini ${logikaScore}).` };
+  }
+  const skillScore = readLaptopTalentScore(state.char?.talents?.keterampilan);
+  if ((proj.minSkill || 0) > 0 && skillScore < proj.minSkill) {
+    return { ok: false, msg: `Butuh bakat Keterampilan minimal ${proj.minSkill} untuk proyek ini (saat ini ${skillScore}).` };
   }
 
   const q = getQuotaBucket(state);
@@ -2266,32 +2441,105 @@ export function activateColdWalletSecurity(state) {
   }
   const year = currentYear(state);
   const cost = eraCost(750000, year);
-  const sp = spendMoney(state, 'Lainnya', 'Aktivasi Hardware Cold Wallet & Firewall Laptop OS', cost, { mandatory: false });
-  if (!sp.ok) return sp;
+  const sp = spendLiquidMoney(state, 'Lainnya', 'Aktivasi Hardware Cold Wallet & Firewall Laptop OS', cost, { mandatory: false });
+  if (!sp?.ok) return sp || { ok: false, msg: `Dana tunai/bank tidak cukup untuk Dompet Dingin (${rp(cost)}).` };
 
   lp.coldWalletActive = true;
   lp.coldWalletActivatedYear = year;
   lp.securityScore = 100;
+  const p = ensurePhoneState(state);
+  if (p) p.laptop = lp;
   applyStatDelta(state, { stres: -4, disiplin: 3 });
-  addLog(state, `Aku mengaktifkan Dompet Dingin (Cold Wallet) & Firewall 2FA di ${own.deviceName} (${rp(cost)}). Aset kripto, bank, & data kini kebal dari penipuan .apk!`, { tone: 'good' });
+  addLog(state, `Aku mengaktifkan Dompet Dingin (Cold Wallet) & Firewall 2FA di ${own.deviceName} (${rp(cost)}). Aset kripto, bank, & data kini kebal dari peretasan bursa & penipuan .apk!`, { tone: 'good' });
   return {
     ok: true,
     coldWalletActive: true,
-    msg: `Dompet Dingin aktif (${rp(cost)})! Saldo & kriptomu kini terlindungi dari scam .apk.`,
+    msg: `Dompet Dingin aktif (${rp(cost)})! Saldo & kriptomu kini terlindungi dari peretasan bursa & scam .apk.`,
     resultCard: {
       title: 'Dompet Dingin Aktif!',
       ribbonTone: 'mint',
-      body: `Perangkat keamanan 2FA & Cold Wallet terpasang di ${own.deviceName}. Penipuan file .apk kini otomatis diblokir!`,
+      body: `Perangkat keamanan 2FA & Cold Wallet terpasang di ${own.deviceName}. Aset kripto kini kebal peretasan bursa & penipuan .apk otomatis dicegat!`,
       barLabel: 'Keamanan Aset',
       barValue: 100
     }
   };
 }
 
-export function runLaptopDarkwebOp(state, opId) {
+export function runLaptopShredder(state, opts = {}) {
+  if (isInPrison(state)) return { ok: false, msg: 'Akses Laptop OS tidak tersedia selama di penjara.' };
+  const own = getOwnedLaptopInfo(state);
+  if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC.' };
+
+  const uw = state.underworld;
+  const heatBefore = Math.max(0, Math.round(Number(uw?.heat || 0)));
+  if (!uw || heatBefore <= 0) {
+    return { ok: false, msg: 'Tidak ada jejak digital / Heat aparat yang perlu dihapus saat ini.' };
+  }
+
+  const q = getQuotaBucket(state);
+  if ((q.laptopShredder || 0) >= 1) {
+    return { ok: false, msg: 'Shredder (Hapus Jejak) sudah digunakan tahun ini (maks 1×/tahun).' };
+  }
+  q.laptopShredder = (q.laptopShredder || 0) + 1;
+
+  const rng = getRng(state);
+  const logika = readLaptopTalentScore(state.char?.talents?.logika);
+  const intel = Number(state.char?.stats?.kecerdasan || 50);
+  const failChance = clamp(0.14 - ((logika - 50) * 0.0016 + (intel - 50) * 0.0008), 0.04, 0.16);
+  const failed = opts.forceFail === true || (opts.forceSuccess !== true && rng.chance(failChance));
+
+  if (failed) {
+    const heatAfter = clamp(heatBefore + 2, 0, 100);
+    uw.heat = heatAfter;
+    applyStatDelta(state, { stres: 4 });
+    addLog(state, `Aku menjalankan Shredder di ${own.deviceName}, namun sisa metadata sempat memicu alarm ringan (+2% Heat, kini ${heatAfter}%).`, { tone: 'warn' });
+    return {
+      ok: true,
+      inline: true,
+      success: false,
+      cost: 0,
+      heatBefore,
+      heatAfter,
+      heatReduced: 0,
+      logika,
+      msg: `Pembersihan kurang sempurna! Sisa log memicu +2% Heat (kini ${heatAfter}%) & +4 Stres.`
+    };
+  }
+
+  const minDrop = logika >= 75 ? 11 : logika >= 60 ? 9 : 8;
+  const rawDrop = typeof opts.forcedDrop === 'number'
+    ? clamp(Math.round(opts.forcedDrop), 8, 16)
+    : rng.int(minDrop, 16);
+  const heatAfter = Math.max(0, heatBefore - rawDrop);
+  const heatReduced = heatBefore - heatAfter;
+  uw.heat = heatAfter;
+  applyStatDelta(state, { stres: -2 });
+  addLog(state, `Aku menjalankan Penghancur Bukti (Shredder) di ${own.deviceName} dan menghapus jejak digital (-${heatReduced}% Heat, kini ${heatAfter}%).`, { tone: 'good' });
+  return {
+    ok: true,
+    inline: true,
+    success: true,
+    cost: 0,
+    heatBefore,
+    heatAfter,
+    heatReduced,
+    rawDrop,
+    logika,
+    msg: `Jejak digital berhasil dihancurkan! Heat aparat turun -${heatReduced}% (kini ${heatAfter}%) tanpa biaya.`
+  };
+}
+
+export function runLaptopDarkwebOp(state, opId, opts = {}) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak tersedia selama menjalani masa tahanan.' };
   const own = getOwnedLaptopInfo(state);
   if (!own.owned) return { ok: false, msg: 'Kamu harus memiliki Laptop atau PC.' };
+  if (!state.phone?.internetActive) {
+    return {
+      ok: false,
+      needInternet: true,
+      msg: 'Butuh koneksi internet aktif untuk proyek/operasi online di Laptop.'
+    };
+  }
   const op = LAPTOP_DARKWEB_OPS.find((o) => o.id === opId);
   if (!op) return { ok: false, msg: 'Operasi dunia bawah tidak dikenal.' };
   if ((state.char?.age || 0) < op.minAge) return { ok: false, msg: `Akses Retas / Info Gelap hanya untuk usia ${op.minAge}+ tahun.` };
@@ -2307,15 +2555,24 @@ export function runLaptopDarkwebOp(state, opId) {
   const lp = ensureLaptopState(state);
   const intel = Number(state.char?.stats?.kecerdasan || 50);
   const coldBonus = lp.coldWalletActive ? 0.05 : 0;
-  const effRisk = Math.max(0.10, op.risk - (intel - 50) * 0.002 - coldBonus);
+  const puzzleWon = Boolean(opts?.puzzleWon);
+  const puzzleBonus = puzzleWon ? 0.15 : 0;
+  const baseRisk = Math.max(0.10, op.risk - (intel - 50) * 0.002 - coldBonus);
+  const effRisk = puzzleWon ? Math.max(0.05, baseRisk - puzzleBonus) : baseRisk;
 
-  if (rng.chance(effRisk)) {
+  const caught = typeof opts?.forcedCaught === 'boolean'
+    ? opts.forcedCaught
+    : (typeof opts?.forcedRoll === 'number' ? opts.forcedRoll < effRisk : rng.chance(effRisk));
+
+  if (caught) {
     applyPrisonConsequences(state, op.prisonYears, `kejahatan siber (${op.title})`);
     applyStatDelta(state, { integritas: op.integrityLoss, kebahagiaan: -20, repKeluarga: -18, repKampung: -20, stres: 22 });
     addLog(state, `TERBONGKAR! Jejak digitalku pada "${op.title}" dilacak aparat siber. Aku divonis ${op.prisonYears} tahun penjara & SKCK kotor permanen!`, { tone: 'bad' });
     return {
       ok: true,
       caught: true,
+      puzzleWon,
+      effRisk,
       prisonYears: op.prisonYears,
       msg: `Tertangkap unit siber! Divonis ${op.prisonYears} tahun penjara.`,
       resultCard: {
@@ -2328,7 +2585,8 @@ export function runLaptopDarkwebOp(state, opId) {
     };
   }
 
-  const loot = eraCost(Math.round(op.lootBase * (0.9 + (own.perfScore / 250))), year);
+  const lootMult = (0.9 + (own.perfScore / 250)) * (puzzleWon ? 1.15 : 1);
+  const loot = eraCost(Math.round(op.lootBase * lootMult), year);
   addIncome(state, 'Lainnya', `Hasil operasi gelap: ${op.title}`, loot);
   applyStatDelta(state, { integritas: op.integrityLoss, keimanan: -6, stres: 9 });
   lp.darkOpsCountTotal += 1;
@@ -2339,16 +2597,19 @@ export function runLaptopDarkwebOp(state, opId) {
     const newsItem = (m.marketNews || [])[0];
     if (newsItem) tipNote = ` Bocoran pasar: ${newsItem.headline}`;
   }
-  addLog(state, `Operasi bawah tanah "${op.title}" lolos tanpa terdeteksi (+${rp(loot)}, integritas turun).${tipNote}`, { tone: 'twist' });
+  const bypassNote = puzzleWon ? ' (Bypass Hex sukses: +15% peluang & bonus hasil!)' : '';
+  addLog(state, `Operasi bawah tanah "${op.title}" lolos tanpa terdeteksi (+${rp(loot)}, integritas turun).${bypassNote}${tipNote}`, { tone: 'twist' });
   return {
     ok: true,
     caught: false,
+    puzzleWon,
+    effRisk,
     loot,
-    msg: `Lolos! Mengantongi ${rp(loot)} dari dunia bawah.${tipNote}`,
+    msg: `Lolos! Mengantongi ${rp(loot)} dari dunia bawah.${bypassNote}${tipNote}`,
     resultCard: {
       title: 'Operasi Gelap Berhasil',
       ribbonTone: 'amber',
-      body: `Kamu berhasil mengantongi ${rp(loot)} dari "${op.title}" tanpa terlacak, namun integritas merosot.${tipNote}`,
+      body: `Kamu berhasil mengantongi ${rp(loot)} dari "${op.title}" tanpa terlacak, namun integritas merosot.${bypassNote}${tipNote}`,
       barLabel: 'Integritas',
       barValue: state.char.hidden.integritas
     }

@@ -17,6 +17,7 @@ import { addHabitSignal } from './causal-engine.js?v=v45';
 import { getCity } from '../data/eras.js?v=v45';
 import { canApplyFlpp, syncSocialMediaState } from './wni-adult-engine.js?v=v45';
 import { switchPhoneDevice } from './license-engine.js?v=v45';
+import { evaluateSmartGiftMatch, formatGiftTraitReaction } from './relationship-engine.js?v=v45';
 
 const LOCAL_PHONE_TIER_RANK = { flagship: 5, midrange: 4, smartphone: 4, entry: 3, qwerty: 2, jadul: 1, none: 0 };
 
@@ -1215,16 +1216,18 @@ export function giftPossessionToNpc(state, itemId, npcId) {
   if (linkedLoan) {
     return { ok: false, msg: `Barang ini masih dalam cicilan ${linkedLoan.label} (sisa ${rp(linkedLoan.amount)}). Lunasi dulu sebelum dihadiahkan.` };
   }
-  const npc = (state.npcs || []).find((n) => n.id === npcId && n.alive);
+  const npc = (state.npcs || []).find((n) => n.id === npcId);
   if (!npc) return { ok: false, msg: 'Penerima hadiah tidak ditemukan.' };
+  if (!npc.alive) return { ok: false, msg: `${npc.name} sudah wafat dan tidak dapat menerima hadiah.` };
 
   const item = fin.possessions.splice(idx, 1)[0];
   resyncPhoneAfterRemoval(state, item);
   const rng = getRng(state);
 
   if (item.isFake && rng.chance(0.68)) {
-    npc.closeness = clamp(npc.closeness - 18);
+    npc.closeness = clamp((npc.closeness ?? 50) - 18);
     npc.respect = clamp((npc.respect ?? 60) - 15);
+    npc.trust = clamp((npc.trust ?? 60) - 12);
     npc.memories = npc.memories || [];
     npc.memories.unshift(`Diberi hadiah barang imitasi (${item.name}) (Umur ${state.char?.age ?? 0} th)`);
     applyStatDelta(state, { kebahagiaan: -8, stres: 6, integritas: -6 });
@@ -1235,6 +1238,8 @@ export function giftPossessionToNpc(state, itemId, npcId) {
     return {
       ok: true,
       detectedFake: true,
+      smartGiftMatch: false,
+      smartGiftBonus: 0,
       resultCard: {
         title: 'Ketahuan Barang KW!',
         ribbonTone: 'red',
@@ -1245,20 +1250,41 @@ export function giftPossessionToNpc(state, itemId, npcId) {
     };
   }
 
-  const boost = item.isFake ? 6 : clamp(10 + Math.round((item.prestige || 4) * 1.1), 10, 28);
-  npc.closeness = clamp(npc.closeness + boost);
-  npc.respect = clamp((npc.respect ?? 60) + Math.round(boost * 0.6));
+  const smartMatch = evaluateSmartGiftMatch(npc, item);
+  const baseBoost = item.isFake ? 6 : clamp(10 + Math.round((item.prestige || 4) * 1.1), 10, 28);
+  const smartBonus = smartMatch.matched ? smartMatch.extraBonus : 0;
+  const totalBoost = baseBoost + smartBonus;
+  const trustBoost = (item.isFake ? 2 : 4) + (smartMatch.matched ? 4 : 0);
+
+  npc.closeness = clamp((npc.closeness ?? 50) + totalBoost);
+  npc.trust = clamp((npc.trust ?? 60) + trustBoost);
+  npc.respect = clamp((npc.respect ?? 60) + Math.round(totalBoost * 0.6));
   npc.memories = npc.memories || [];
-  npc.memories.unshift(`Menerima hadiah ${item.name} (Umur ${state.char?.age ?? 0} th)`);
-  applyStatDelta(state, { kebahagiaan: 6 });
-  addLog(state, `Aku menghadiahkan ${item.name} kepada ${npc.name}. Ia terharu dan sangat senang (+${boost} kedekatan)!`, { tone: 'good' });
+  npc.memories.unshift(
+    `Menerima hadiah ${item.name}${smartMatch.matched ? ' (kado favorit!)' : ''} (Umur ${state.char?.age ?? 0} th)`
+  );
+
+  const traitReaction = formatGiftTraitReaction(npc, item, smartMatch);
+  const body = `${traitReaction} Kedekatan +${totalBoost}, Kepercayaan +${trustBoost}.`;
+  applyStatDelta(state, { kebahagiaan: smartMatch.matched ? 8 : 6 });
+  addLog(
+    state,
+    `Aku menghadiahkan ${item.name} kepada ${npc.name}.${smartMatch.matched ? ` Kado tepat sasaran sesuai sifatnya (+${totalBoost} kedekatan, +${smartBonus} bonus kecocokan)!` : ` Ia sangat senang (+${totalBoost} kedekatan)!`}`,
+    { tone: 'good' }
+  );
   return {
     ok: true,
     detectedFake: false,
+    smartGiftMatch: smartMatch.matched,
+    smartGiftBonus: smartBonus,
+    closenessGain: totalBoost,
+    trustGain: trustBoost,
+    traitReaction,
+    msg: body,
     resultCard: {
-      title: 'Hadiah Berkesan!',
+      title: smartMatch.matched ? `${npc.name} Terkesan Banget!` : 'Hadiah Berkesan!',
       ribbonTone: 'mint',
-      body: `${npc.name} sangat menyukai ${item.name}! Kedekatan meningkat +${boost}.`,
+      body,
       barLabel: `Kedekatan ${npc.name}`,
       barValue: npc.closeness
     }

@@ -1738,3 +1738,17 @@
   margin-top: 2px;
 }
 
+.shop-effect-tag {
+  margin-top: 4px;
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: #047857;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+

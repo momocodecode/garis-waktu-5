@@ -170,6 +170,8 @@ test('KARIR-3.5: freelanceReputation syncs bidirectionally between Career Menu a
   const proj = LAPTOP_FREELANCE_PROJECTS[0];
   const low = makeAdultState(9360);
   const high = makeAdultState(9360);
+  low.phone = { ...(low.phone || {}), internetActive: true };
+  high.phone = { ...(high.phone || {}), internetActive: true };
   low.career.freelanceReputation = 0;
   high.career.freelanceReputation = 80;
 

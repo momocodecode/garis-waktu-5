@@ -96,7 +96,12 @@ const NON_DATABLE_GROUPS = new Set([
 ]);
 
 export function evaluateSmartGiftMatch(npc, gift) {
-  if (!npc || !gift || gift.tier === 'zonk') return { matched: false, extraBonus: 0, quote: '' };
+  if (!npc || !gift || gift.tier === 'zonk' || gift.isFake) {
+    return { matched: false, extraBonus: 0, quote: '' };
+  }
+  const cat = String(gift.category || '').toLowerCase();
+  if (cat === 'imitasi') return { matched: false, extraBonus: 0, quote: '' };
+
   const trait = String(npc.trait || '').toLowerCase();
   const job = String(npc.job || '').toLowerCase();
   const role = String(npc.role || '').toLowerCase();
@@ -105,28 +110,76 @@ export function evaluateSmartGiftMatch(npc, gift) {
   const age = Number(npc.age) || 0;
   const relig = Number(npc.religiosity) || 50;
 
-  if (gift.id === 'dapur' && /(hangat|penyayang|sabar|ibu|chef|koki|memasak|kopi|kuliner)/.test(hay)) {
+  const gid = String(gift.id || '').toLowerCase();
+  const itemId = String(gift.itemId || '').toLowerCase();
+  const subCat = String(gift.subCategory || '').toLowerCase();
+  const gName = String(gift.name || '').toLowerCase();
+  const giftHay = `${gid} ${itemId} ${cat} ${subCat} ${gName}`;
+
+  if ((gid === 'dapur' || cat === 'resep' || /(dapur|kopi|masak|resep)/.test(giftHay))
+    && /(hangat|penyayang|sabar|ibu|chef|koki|memasak|kopi|kuliner)/.test(hay)) {
     return { matched: true, extraBonus: 8, quote: 'Ya ampun, kamu tahu banget aku suka bikin kopi dan masak di rumah!' };
   }
-  if ((gift.id === 'jam' || gift.id === 'emas') && /(perfeksionis|sombong|ambisius|elegan|direktur|manajer|komisaris|pewaris|founder|bankir|hakim|pengacara)/.test(hay)) {
+  if ((gid === 'jam' || gid === 'emas' || cat === 'perhiasan' || /(jwl_|cincin|kalung|berlian|mutiara|jam tangan|jam saku|emas)/.test(giftHay))
+    && (/(gengsian|perfeksionis|sombong|ambisius|elegan|direktur|manajer|komisaris|pewaris|founder|bankir|hakim|pengacara|romantis)/.test(hay)
+      || (cat === 'perhiasan' && (npc.group === 'partner' || /(setia|hangat|posesif|ibu)/.test(hay))))) {
     return { matched: true, extraBonus: 9, quote: 'Wah, elegan dan berkelas sekali! Selera kamu memang jempolan.' };
   }
-  if (gift.id === 'batik' && (relig >= 65 || /(tradisional|sopan|kolot|religius|guru|dosen|ayah|ibu|nenek|kakek|keraton)/.test(hay))) {
-    return { matched: true, extraBonus: 8, quote: 'Motif dan bahannya sopan banget, pas sekali buat acara pentingku!' };
+  if ((gid === 'batik' || cat === 'antik' || /(batik|tenun|keris|guci|lukisan|gamelan|angklung)/.test(giftHay))
+    && (relig >= 65 || /(tradisional|sopan|kolot|religius|guru|dosen|ayah|ibu|nenek|kakek|keraton|seniman|kurator|kolektor|sejarah|budaya|keras kepala|bijak)/.test(hay))) {
+    const quote = gid === 'batik' || /batik|tenun/.test(giftHay)
+      ? 'Motif dan bahannya sopan banget, pas sekali buat acara pentingku!'
+      : 'Wah, karya budaya bernilai tinggi sekali! Aku sangat menghargai koleksi seperti ini.';
+    return { matched: true, extraBonus: 8, quote };
   }
-  if ((gift.id === 'buah' || gift.id === 'herbal') && (age >= 50 || /(sehat|olahraga|atlet|dokter|perawat|kakek|nenek|orang tua|ayah|ibu)/.test(hay))) {
+  if ((gid === 'buah' || gid === 'herbal' || /(buah|herbal|smartwatch)/.test(giftHay))
+    && (age >= 50 || /(sehat|olahraga|atlet|dokter|perawat|kakek|nenek|orang tua|ayah|ibu|suportif)/.test(hay))) {
     return { matched: true, extraBonus: 7, quote: 'Perhatian kecil yang bikin badan terasa segar, terima kasih sudah peduli kesehatanku!' };
   }
-  if (gift.id === 'gadget' && /(modern|gila kerja|gamer|tech|programmer|developer|engineer|pelajar|mahasiswa|konten)/.test(hay)) {
+  if ((gid === 'gadget' || cat === 'gadget' || ['smartphone', 'laptop', 'pc_gaming', 'kamera', 'audio_wearable'].includes(subCat)
+      || /^(hp_|lp_|pc_|cam_|aud_|wr_|gd_)/.test(itemId)
+      || /(iphone|samsung|xiaomi|laptop|macbook|kamera|konsol|headphone|earphone|smartphone)/.test(giftHay))
+    && /(modern|gila kerja|gamer|tech|programmer|developer|engineer|pelajar|mahasiswa|konten|kreatif|humoris|ambisius|desainer|fotografer|kreator|pengaruh buruk)/.test(hay)) {
     return { matched: true, extraBonus: 10, quote: 'Gila, ini spek impianku! Kerja dan hobiku bakal makin ngebut!' };
   }
-  if (gift.id === 'wisata' && (npc.group === 'partner' || /(humoris|ceria|petualang|romantis|suportif)/.test(hay))) {
+  if ((cat === 'musik' || /^mus_/.test(itemId) || /(gitar|bass|keyboard|piano|drum|angklung|gamelan|musik)/.test(giftHay))
+    && /(musik|musisi|seniman|kreatif|humoris|ceria|hangat|suportif|emosional|romantis|pelajar|mahasiswa)/.test(hay)) {
+    return { matched: true, extraBonus: 8, quote: 'Wah, aku langsung pengen mainin alat musik ini! Kamu tahu banget cara bikin mood-ku naik!' };
+  }
+  if (gid === 'wisata' && (npc.group === 'partner' || /(humoris|ceria|petualang|romantis|suportif)/.test(hay))) {
     return { matched: true, extraBonus: 9, quote: 'Akhirnya bisa liburan bareng melepas penat! Ini kado paling berkesan!' };
   }
-  if (['martabak', 'gorengan', 'hampers'].includes(gift.id) && /(ramah|humoris|santai|ceria|sahabat|teman)/.test(hay)) {
+  if (['martabak', 'gorengan', 'hampers'].includes(gid) && /(ramah|humoris|santai|ceria|sahabat|teman)/.test(hay)) {
     return { matched: true, extraBonus: 6, quote: 'Nah ini baru camilan juara! Cocok banget buat nemenin ngobrol santai!' };
   }
   return { matched: false, extraBonus: 0, quote: '' };
+}
+
+export function formatGiftTraitReaction(npc, item, smartMatch = null) {
+  const name = npc?.name || 'Ia';
+  const itemName = item?.name || 'hadiah ini';
+  const trait = String(npc?.trait || '').toLowerCase().trim();
+  const byTrait = {
+    hangat: `${name} memelukmu penuh rasa syukur saat menerima ${itemName}.`,
+    suportif: `${name} tersenyum tulus dan mendoakan rezekimu makin lancar karena ${itemName}.`,
+    gengsian: `${name} berusaha tetap tenang, namun matanya berbinar bangga memandangi ${itemName}.`,
+    humoris: `${name} tertawa senang sambil bercanda bahwa ${itemName} membuatnya merasa seperti sultan.`,
+    pelit: `${name} kaget sekaligus girang menerima ${itemName} secara cuma-cuma dan berjanji merawatnya baik-baik.`,
+    'keras kepala': `Sikap kaku ${name} langsung melunak setelah melihat niat baikmu lewat ${itemName}.`,
+    posesif: `${name} menyimpan ${itemName} erat-erat sebagai tanda betapa dekatnya kalian berdua.`,
+    setia: `${name} tampak terharu dan berjanji akan selalu menjaga ${itemName} sebagai kenangan berharga.`,
+    emosional: `Mata ${name} berkaca-kaca terharu saat membuka ${itemName} darimu.`,
+    'pengaruh buruk': `${name} bersorak antusias dan langsung ingin memamerkan ${itemName} ke tongkrongan.`,
+    perfeksionis: `${name} memeriksa detail ${itemName} dengan teliti lalu mengangguk sangat puas.`,
+    ambisius: `${name} mengapresiasi kelas dan kualitas ${itemName} yang mendukung gaya hidupnya.`,
+    kreatif: `${name} langsung mendapat banyak inspirasi baru begitu memegang ${itemName}.`,
+    sombong: `${name} tersenyum puas mengakui bahwa ${itemName} sepadan dengan seleranya.`
+  };
+  const traitLine = byTrait[trait] || `${name} menerima ${itemName} dengan senyum gembira.`;
+  if (smartMatch?.matched && smartMatch.quote) {
+    return `"${smartMatch.quote}" ${traitLine}`;
+  }
+  return traitLine;
 }
 
 export function findAnyNpcById(state, npcId) {
@@ -958,7 +1011,7 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
   const npcCall = getNpcCallName(state, npc);
 
   // Bagian 2.2: Interaksi romantis & intim HANYA jika KEDUA karakter >= 18 tahun!
-  if (isInPrison(state) && ['wedding', 'elope', 'propose', 'make_love', 'recruit', 'pet_treat', 'pet_bathe', 'pet_vet', 'pet_release', 'ask_out', 'minta_restu', 'child_secret_visit', 'ex_reconnect', 'ex_reconcile'].includes(actionType)) {
+  if (isInPrison(state) && ['wedding', 'elope', 'propose', 'make_love', 'recruit', 'pet_treat', 'pet_feed_pet', 'pet_walk_play', 'pet_contest', 'pet_bathe', 'pet_vet', 'pet_release', 'ask_out', 'minta_restu', 'child_secret_visit', 'ex_reconnect', 'ex_reconcile'].includes(actionType)) {
     const body = 'Aksi ini tidak bisa dilakukan saat menjalani masa tahanan.';
     return { ok: false, msg: body, resultCard: npcCard(state, npc, 'Sedang di Tahanan', body, { ribbonTone: 'amber', ico: 'lock' }) };
   }
@@ -989,7 +1042,8 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     break_up: 'Mengakhiri hubungan', divorce: 'Menggugat cerai',
     best_friend: 'Mengajak jadi sahabat', demote_best_friend: 'Menurunkan dari sahabat',
     unfriend: 'Memutus pertemanan',
-    pet_treat: 'Memberi camilan', pet_bathe: 'Memandikan', pet_vet: 'Ke dokter hewan', pet_release: 'Melepaskan',
+    pet_treat: 'Memberi camilan', pet_feed_pet: 'Memberi makan & elus', pet_walk_play: 'Mengajak jalan / main',
+    pet_contest: 'Mengikutkan kontes hewan', pet_bathe: 'Memandikan', pet_vet: 'Ke dokter hewan', pet_release: 'Melepaskan',
     ex_reconnect: 'Menyapa mantan', ex_reconcile: 'Mengajak balikan', ex_argue: 'Mengungkit masa lalu',
     ex_cut_contact: 'Menjaga jarak dari mantan', ex_child_support: 'Mengirim nafkah anak',
     child_acknowledge: 'Mengakui & melegalkan status anak', child_support: 'Mengirim nafkah anak',
@@ -1004,7 +1058,8 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
 
   // Bagian 2.2: Mengulang interaksi yang sama ke orang yang sama di tahun yang sama -> marah (-10)
   const skipRepeatFor = [
-    'pet_treat', 'pet_bathe', 'pet_vet', 'pet_release', 'break_up', 'divorce', 'unfriend', 'demote_best_friend',
+    'pet_treat', 'pet_feed_pet', 'pet_walk_play', 'pet_contest', 'pet_bathe', 'pet_vet', 'pet_release',
+    'break_up', 'divorce', 'unfriend', 'demote_best_friend',
     'child_acknowledge', 'child_dna_test', 'ex_cut_contact', 'child_distance'
   ];
   if (!skipRepeatFor.includes(actionType)) {
@@ -1597,8 +1652,77 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     return { ok: true, msg: body, resultCard: npcCard(state, npc, 'Pertemanan Berakhir', body, { ribbonTone: 'red', ico: 'people' }) };
   }
 
-  // Hewan peliharaan (dengan kuota tahunan & alur izin orang tua untuk dokter hewan < 17 th)
+  // Hewan peliharaan (4 aksi utama AKT-3 + aksi klasik dengan kuota tahunan)
   if (!state.quotas.pet) state.quotas.pet = {};
+  if (actionType === 'pet_feed_pet') {
+    const qKey = `${npc.id}:feed`;
+    if (getQuotaCount(state.quotas.pet, qKey) >= 2) {
+      const msg = `${npc.name} sudah kenyang dan puas dielus tahun ini (2/2).`;
+      return { ok: false, msg, resultCard: npcCard(state, npc, 'Sudah Kenyang', msg, { ribbonTone: 'amber', ico: 'pet' }) };
+    }
+    bumpQuota(state.quotas.pet, qKey);
+    npc.closeness = clamp((npc.closeness ?? 60) + 10);
+    applyStatDelta(state, { kebahagiaan: 7, stres: -6 });
+    const species = String(npc.petSpecies || npc.role || 'hewan peliharaan').toLowerCase();
+    const cuteLine = species.includes('burung')
+      ? `${npc.name} berkicau merdu sambil menyantap pakan favoritnya dari tanganmu!`
+      : `${npc.name} langsung mendengkur manja sambil menyantap makanan dan menikmati elusanmu!`;
+    addLog(state, `Aku memberi makan dan mengelus ${npc.name}. ${cuteLine}`, { tone: 'good' });
+    return { ok: true, msg: cuteLine, resultCard: npcCard(state, npc, `${npc.name} Makin Manja!`, cuteLine, { ribbonTone: 'mint', ico: 'pet' }) };
+  }
+  if (actionType === 'pet_walk_play') {
+    const qKey = `${npc.id}:walk`;
+    if (getQuotaCount(state.quotas.pet, qKey) >= 2) {
+      const msg = `${npc.name} sudah cukup lelah bermain tahun ini (2/2).`;
+      return { ok: false, msg, resultCard: npcCard(state, npc, 'Butuh Istirahat', msg, { ribbonTone: 'amber', ico: 'pet' }) };
+    }
+    bumpQuota(state.quotas.pet, qKey);
+    markActivityDone(state, 'leisure');
+    npc.closeness = clamp((npc.closeness ?? 60) + 9);
+    applyStatDelta(state, { kesehatan: 6, kebahagiaan: 6, stres: -5 });
+    const body = `Kamu mengajak ${npc.name} jalan santai dan main bersama di taman sekitar rumah. Badanmu ikut bugar dan ${npc.name} tampak super ceria!`;
+    addLog(state, `Aku mengajak ${npc.name} jalan-jalan dan bermain sore (+Kesehatan, +Kedekatan).`, { tone: 'good' });
+    return { ok: true, msg: body, resultCard: npcCard(state, npc, `Main Seru Bareng ${npc.name}!`, body, { ribbonTone: 'mint', ico: 'pet' }) };
+  }
+  if (actionType === 'pet_contest') {
+    const qKey = `${npc.id}:contest`;
+    if (getQuotaCount(state.quotas.pet, qKey) >= 1) {
+      const msg = `${npc.name} sudah mengikuti kontes hewan tahun ini (1/1).`;
+      return { ok: false, msg, resultCard: npcCard(state, npc, 'Kuota Kontes Habis', msg, { ribbonTone: 'amber', ico: 'pet' }) };
+    }
+    if (npc.illness) {
+      const msg = `${npc.name} sedang sakit (${npc.illness}) — bawa ke Dokter Hewan dulu sebelum ikut kontes!`;
+      return { ok: false, msg, resultCard: npcCard(state, npc, 'Belum Fit untuk Kontes', msg, { ribbonTone: 'amber', ico: 'med' }) };
+    }
+    const fee = eraCost(150_000, year);
+    const sp = spendLiquidMoney(state, 'Hiburan', `Biaya daftar Kontes Hewan (${npc.name})`, fee, { mandatory: false });
+    if (!sp?.ok) {
+      return {
+        ok: false,
+        msg: sp?.msg || `Dana tunai/bank tidak cukup untuk biaya daftar kontes (${rp(fee)}).`,
+        resultCard: npcCard(state, npc, 'Dana Tidak Cukup', sp?.msg || `Butuh ${rp(fee)} untuk daftar kontes.`, { ribbonTone: 'red', ico: 'warn' })
+      };
+    }
+    bumpQuota(state.quotas.pet, qKey);
+    const winProb = clamp(0.32 + ((npc.closeness ?? 60) / 100) * 0.40, 0.30, 0.76);
+    const won = payload.forceWin === true ? true : (payload.forceLose === true ? false : rng.chance(winProb));
+    if (won) {
+      const prize = eraCost(rng.int(900_000, 2_200_000), year);
+      addIncome(state, 'Lainnya', `Hadiah Juara Kontes Hewan (${npc.name})`, prize);
+      npc.closeness = clamp((npc.closeness ?? 60) + 10);
+      applyStatDelta(state, { kebahagiaan: 12, repKampung: 5, stres: -6 });
+      if (!Array.isArray(npc.memories)) npc.memories = [];
+      npc.memories.unshift(`Juara Kontes Hewan Peliharaan (${year})`);
+      const body = `Luar biasa! ${npc.name} mencuri perhatian juri dan meraih juara Kontes Hewan! Kamu membawa pulang piala dan hadiah ${rp(prize)}!`;
+      addLog(state, `${npc.name} menjuarai Kontes Hewan Peliharaan dan memenangkan hadiah ${rp(prize)}!`, { tone: 'good' });
+      return { ok: true, won: true, prize, msg: body, resultCard: npcCard(state, npc, `${npc.name} Juara Kontes!`, body, { ribbonTone: 'mint', ico: 'pet' }) };
+    }
+    npc.closeness = clamp((npc.closeness ?? 60) + 4);
+    applyStatDelta(state, { kebahagiaan: 4, stres: -2 });
+    const body = `${npc.name} tampil menggemaskan di panggung kontes! Meski belum naik podium tahun ini, kalian tetap pulang dengan hati senang.`;
+    addLog(state, `Aku mengikutkan ${npc.name} ke Kontes Hewan Peliharaan — belum juara, tapi pengalamannya seru!`);
+    return { ok: true, won: false, prize: 0, msg: body, resultCard: npcCard(state, npc, `Pengalaman Seru ${npc.name}`, body, { ribbonTone: 'mint', ico: 'pet' }) };
+  }
   if (actionType === 'pet_treat') {
     const qKey = `${npc.id}:treat`;
     if (getQuotaCount(state.quotas.pet, qKey) >= 2) {
@@ -1607,7 +1731,7 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
     }
     bumpQuota(state.quotas.pet, qKey);
     npc.closeness = clamp(npc.closeness + 9);
-    applyStatDelta(state, { kebahagiaan: 4 });
+    applyStatDelta(state, { kebahagiaan: 5, stres: -4 });
     const body = `${npc.name} langsung melahap camilan kesukaannya dengan sangat gembira!`;
     addLog(state, `Aku memberi camilan kesukaan untuk ${npc.name}.`);
     return { ok: true, msg: body, resultCard: npcCard(state, npc, `${npc.name} Senang!`, body, { ribbonTone: 'mint', ico: 'pet' }) };
@@ -1637,19 +1761,37 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
       return { ok: false, msg, resultCard: npcCard(state, npc, 'Kuota Tahunan Habis', msg, { ribbonTone: 'amber', ico: 'med' }) };
     }
     const cost = eraCost(250000, year);
-    const payVet = processPayment(state, cost, payload.mode || 'self', payload.selfAmount || 0, `Dokter hewan untuk ${npc.name}`);
-    if (!payVet.ok) {
-      return {
-        ...payVet,
-        resultCard: npcCard(state, npc, 'Belum Bisa ke Dokter Hewan', payVet.msg || 'Pendanaan belum tersedia.', { ribbonTone: 'red', ico: 'warn' })
-      };
+    let payLabel = '';
+    if (payload.mode === 'parent') {
+      const payVet = processPayment(state, cost, 'parent', payload.selfAmount || 0, `Dokter hewan untuk ${npc.name}`);
+      if (!payVet.ok) {
+        return {
+          ...payVet,
+          resultCard: npcCard(state, npc, 'Belum Bisa ke Dokter Hewan', payVet.msg || 'Pendanaan belum tersedia.', { ribbonTone: 'red', ico: 'warn' })
+        };
+      }
+      payLabel = payVet.label;
+    } else {
+      const spVet = spendLiquidMoney(state, 'Kesehatan', `Dokter hewan untuk ${npc.name}`, cost, { mandatory: false });
+      if (!spVet?.ok) {
+        return {
+          ok: false,
+          msg: spVet?.msg || `Dana tunai/bank tidak cukup untuk biaya dokter hewan (${rp(cost)}).`,
+          resultCard: npcCard(state, npc, 'Belum Bisa ke Dokter Hewan', spVet?.msg || `Butuh ${rp(cost)} untuk dokter hewan.`, { ribbonTone: 'red', ico: 'warn' })
+        };
+      }
+      payLabel = rp(cost);
     }
     bumpQuota(state.quotas.pet, qKey);
+    const wasSick = Boolean(npc.illness);
     npc.illness = null;
     npc.closeness = clamp(npc.closeness + 8);
-    const body = `Dokter hewan memeriksa ${npc.name} (${payVet.label}) dan menyatakan kondisinya kini kembali sehat dan bugar.`;
-    addLog(state, `Aku membawa ${npc.name} ke dokter hewan (${payVet.label}) hingga kondisinya kembali bugar.`, { tone: 'good' });
-    return { ok: true, msg: body, resultCard: npcCard(state, npc, 'Pemeriksaan Selesai', body, { ribbonTone: 'mint', ico: 'med' }) };
+    applyStatDelta(state, { kebahagiaan: wasSick ? 7 : 3, stres: wasSick ? -6 : -2 });
+    const body = wasSick
+      ? `Dokter hewan merawat ${npc.name} (${payLabel}) hingga sembuh total dan kembali lincah!`
+      : `Dokter hewan memeriksa ${npc.name} (${payLabel}) dan menyatakan kondisinya sehat dan bugar.`;
+    addLog(state, `Aku membawa ${npc.name} ke dokter hewan (${payLabel}) hingga kondisinya kembali bugar.`, { tone: 'good' });
+    return { ok: true, cured: wasSick, cost, msg: body, resultCard: npcCard(state, npc, wasSick ? `${npc.name} Sembuh!` : 'Pemeriksaan Selesai', body, { ribbonTone: 'mint', ico: 'med' }) };
   }
   if (actionType === 'pet_release') {
     let body = `Kamu melepaskan ${npc.name} dan berharap ia menemukan rumah baru.`;
@@ -1717,8 +1859,8 @@ export function performRoleRelAction(state, npcId, actionType, payload = {}) {
 
   if (actionType === 'ex_child_support' || actionType === 'child_support') {
     const amt = eraCost(actionType === 'ex_child_support' ? 1500000 : 1200000, year);
-    const sp = (state.char.age >= 17 ? spendLiquidMoney : spendMoney)(state, 'Keluarga', `Nafkah anak melalui ${npc.name}`, amt, { mandatory: false });
-    if (!sp.ok) return { ok: false, msg: sp.msg, resultCard: npcCard(state, npc, 'Dana Tidak Cukup', sp.msg, { ribbonTone: 'red', ico: 'warn' }) };
+    const sp = spendLiquidMoney(state, 'Keluarga', `Nafkah anak melalui ${npc.name}`, amt, { mandatory: false });
+    if (!sp?.ok) return { ok: false, msg: sp?.msg || `Dana tunai/bank tidak cukup (${rp(amt)}).`, resultCard: npcCard(state, npc, 'Dana Tidak Cukup', sp?.msg || `Dana tunai/bank tidak cukup (${rp(amt)}).`, { ribbonTone: 'red', ico: 'warn' }) };
     npc.closeness = clamp((npc.closeness ?? 50) + 10);
     npc.supportGivenYear = year;
     if (npc.group === 'exes') {
@@ -1863,6 +2005,7 @@ export function gatherAndGreetFamily(state) {
 
 export function getNpcInteractionMenu(state, npc) {
   const age = state.char?.age || 0;
+  const targetAge = Number(npc?.age ?? 0);
   const year = currentYear(state);
   ensureNpcSocialFields(state, npc);
   const isParent = npc.group === 'parents';
@@ -1871,15 +2014,96 @@ export function getNpcInteractionMenu(state, npc) {
   const venueShort = 'Bioskop';
   const hasBiz = (state.career?.businesses || []).length > 0;
   const hasNegSentiment = Boolean(npc.sentiment && ['masih_kesal', 'canggung', 'terluka'].includes(npc.sentiment.id));
+  const isPet = npc.group === 'pets' || Boolean(npc.petSpecies);
+  const isUnackChild = npc.group === 'children' && Boolean(npc.isOutOfWedlock) && !npc.acknowledged;
+  const unackItems = isUnackChild ? [
+    { kind: 'r', act: 'child_acknowledge', label: 'Akui & Legalkan Status Anak', ico: 'shield', minAge: 17 },
+    { kind: 'r', act: 'child_support', label: 'Kirim Nafkah Anak', ico: 'cash', minAge: 17 },
+    { kind: 'r', act: 'child_secret_visit', label: 'Kunjungi Diam-Diam', ico: 'people', minAge: 13 },
+    { kind: 'r', act: 'child_dna_test', label: 'Tes DNA / Pastikan Status', ico: 'search', minAge: 18, show: !npc.dnaVerified },
+    { kind: 'r', act: 'child_distance', label: 'Jaga Jarak / Abaikan', ico: 'warn', minAge: 13, danger: true }
+  ] : [];
+
+  // Menu khusus Hewan Peliharaan (bukan menu manusia!)
+  if (isPet) {
+    return [
+      { kind: 'r', act: 'pet_feed_pet', label: 'Beri Makan & Elus', ico: 'heart', minAge: 0, locked: false, blockedByLdr: false, lockLabel: null },
+      { kind: 'r', act: 'pet_walk_play', label: 'Ajak Jalan / Main', ico: 'compass', minAge: 0, locked: false, blockedByLdr: false, lockLabel: null },
+      { kind: 'r', act: 'pet_vet', label: 'Bawa ke Dokter Hewan', ico: 'med', minAge: 0, locked: false, blockedByLdr: false, lockLabel: null },
+      { kind: 'r', act: 'pet_contest', label: 'Ikutkan Kontes Hewan', ico: 'spark', minAge: 0, locked: false, blockedByLdr: false, lockLabel: null }
+    ];
+  }
+
+  // Menu khusus Bayi (0-2 th): blokir total aksi dewasa/umum
+  if (!isPet && npc.group !== 'exes' && targetAge <= 2) {
+    const babyItems = [
+      ...unackItems,
+      { kind: 's', act: 'bayi_gendong', label: 'Gendong & Timang-Timang', ico: 'heart', minAge: 4 },
+      { kind: 's', act: 'bayi_susu', label: 'Beri Susu / MPASI', ico: 'heart', minAge: 6 },
+      { kind: 's', act: 'bayi_popok', label: 'Ganti Popok & Mandikan', ico: 'heart', minAge: 10 },
+      { kind: 's', act: 'bayi_cilukba', label: 'Main Cilukba & Berceloteh', ico: 'smile', minAge: 3 },
+      { kind: 's', act: 'bayi_jemur', label: 'Ajak Berjemur / Jalan Pagi', ico: 'compass', minAge: 6 },
+      { kind: 's', act: 'bayi_posyandu', label: 'Bawa Imunisasi / Posyandu', ico: 'heart', minAge: 12 },
+      { kind: 's', act: 'bayi_ninabobo', label: 'Bacakan Doa / Nina Bobo', ico: 'heart', minAge: 5 }
+    ];
+    return babyItems
+      .filter((it) => it.show !== false)
+      .map((it) => ({
+        ...it,
+        locked: age < it.minAge,
+        blockedByLdr: false,
+        lockLabel: age < it.minAge ? `Min ${it.minAge} th` : null
+      }));
+  }
+
+  // Menu khusus Balita (3-5 th): blokir total aksi dewasa/tidak masuk akal
+  if (!isPet && npc.group !== 'exes' && targetAge >= 3 && targetAge <= 5) {
+    const toddlerItems = [
+      ...unackItems,
+      { kind: 's', act: 'balita_dongeng', label: 'Bacakan Buku Dongeng', ico: 'book', minAge: 6 },
+      { kind: 's', act: 'balita_gambar', label: 'Main Balok / Menggambar Bareng', ico: 'smile', minAge: 4 },
+      { kind: 's', act: 'balita_taman', label: 'Ajak Main di Taman / Ayunan', ico: 'compass', minAge: 6 },
+      { kind: 's', act: 'balita_jajan', label: 'Belikan Es Krim / Jajan', ico: 'gift', minAge: 8 },
+      { kind: 's', act: 'balita_calistung', label: 'Ajari Huruf & Angka Ringan', ico: 'book', minAge: 8 },
+      { kind: 's', act: 'balita_doa', label: 'Ajari Sopan Santun & Berdoa', ico: 'heart', minAge: 8 },
+      { kind: 's', act: 'balita_tantrum', label: 'Tenangkan Saat Merajuk / Tantrum', ico: 'heart', minAge: 8 }
+    ];
+    return toddlerItems
+      .filter((it) => it.show !== false)
+      .map((it) => ({
+        ...it,
+        locked: age < it.minAge,
+        blockedByLdr: false,
+        lockLabel: age < it.minAge ? `Min ${it.minAge} th` : null
+      }));
+  }
 
   // Menu khusus Mantan & Fling (berbeda dari pasangan aktif)
   if (npc.group === 'exes') {
+    const hasSharedChild = Boolean(npc.hasChildWithPlayer)
+      || (state.npcs || []).some((c) => c && (c.group === 'children' || c.group === 'step_children') && c.otherParentId === npc.id);
+    if (npc.blocked) {
+      return [{
+        kind: 's',
+        act: 'ex_blokir',
+        label: 'Buka Blokir Kontak',
+        ico: 'lock',
+        minAge: 13,
+        locked: age < 13,
+        blockedByLdr: false,
+        lockLabel: age < 13 ? 'Min 13 th' : null
+      }];
+    }
     const exItems = [
-      { kind: 'r', act: 'ex_reconnect', label: 'Sapa & Tanya Kabar', ico: 'chat', minAge: 13 },
+      { kind: 'r', act: 'ex_reconnect', label: 'Sapa Canggung / Tanya Kabar', ico: 'chat', minAge: 13 },
+      { kind: 's', act: 'ex_stalk', label: 'Intip Medsos Mantan', ico: 'search', minAge: 13 },
+      { kind: 's', act: 'ex_closure', label: 'Minta Maaf & Berdamai (Closure)', ico: 'heart', minAge: 13 },
       { kind: 'r', act: 'ex_reconcile', label: 'Ajak Balikan', ico: 'rel', minAge: 13, show: !getPartner(state) && !npc.blocked },
-      { kind: 'r', act: 'ex_child_support', label: 'Kirim Nafkah Anak', ico: 'cash', minAge: 17, show: Boolean(npc.hasChildWithPlayer) },
-      { kind: 'r', act: 'ex_argue', label: 'Ungkit Masa Lalu', ico: 'bolt', minAge: 13, danger: true },
-      { kind: 'r', act: 'ex_cut_contact', label: 'Jaga Jarak / Blokir', ico: 'lock', minAge: 13, show: !npc.blocked }
+      { kind: 'r', act: 'ex_argue', label: 'Ungkit Masa Lalu / Sindir', ico: 'bolt', minAge: 13, danger: true },
+      { kind: 'r', act: 'ex_cut_contact', label: 'Blokir Kontak', ico: 'lock', minAge: 13, show: !npc.blocked },
+      { kind: 's', act: 'ex_bahas_anak', label: 'Bahas Sekolah & Perkembangan Anak', ico: 'book', minAge: 15, show: hasSharedChild },
+      { kind: 'r', act: 'ex_child_support', label: 'Kirim Tambahan Biaya / Nafkah Anak', ico: 'cash', minAge: 15, show: hasSharedChild },
+      { kind: 's', act: 'ex_damai_anak', label: 'Berdamai Demi Anak', ico: 'heart', minAge: 15, show: hasSharedChild }
     ];
     return exItems
       .filter((it) => it.show !== false)
@@ -1891,32 +2115,28 @@ export function getNpcInteractionMenu(state, npc) {
       }));
   }
 
-  const isUnackChild = npc.group === 'children' && Boolean(npc.isOutOfWedlock) && !npc.acknowledged;
+  const isTargetChild = !isPet && targetAge >= 6 && targetAge <= 12;
   const canFlirt = !NON_DATABLE_GROUPS.has(npc.group)
     && npc.group !== 'partner'
+    && targetAge >= 13
     && !state.edu?.teachers?.some((t) => t.id === npc.id)
     && isValidDatingPair(state, npc);
 
   const items = [
-    ...(isUnackChild ? [
-      { kind: 'r', act: 'child_acknowledge', label: 'Akui & Legalkan Status Anak', ico: 'shield', minAge: 17 },
-      { kind: 'r', act: 'child_support', label: 'Kirim Nafkah Anak', ico: 'cash', minAge: 17 },
-      { kind: 'r', act: 'child_secret_visit', label: 'Kunjungi Diam-Diam', ico: 'people', minAge: 13 },
-      { kind: 'r', act: 'child_dna_test', label: 'Tes DNA / Pastikan Status', ico: 'search', minAge: 18, show: !npc.dnaVerified },
-      { kind: 'r', act: 'child_distance', label: 'Jaga Jarak / Abaikan', ico: 'warn', minAge: 13, danger: true }
-    ] : []),
+    ...unackItems,
     ...(hasNegSentiment ? [{ kind: 'u', act: 'apologize', label: 'Minta Maaf (Perbaiki Suasana)', ico: 'rel', minAge: 4 }] : []),
-    { kind: 'u', act: 'chat', label: sameLoc ? 'Ngobrol / Curhat' : 'Chat / Telepon', ico: 'chat', minAge: 3 },
-    { kind: 'u', act: 'help_task', label: npc.mood === 'lelah' ? 'Bikin Teh / Bantu Ringan' : 'Bantu Pekerjaan Kecil', ico: 'spark', minAge: 5, physicalOnly: true },
-    { kind: 'u', act: 'ask_advice', label: 'Minta Nasihat', ico: 'brain', minAge: 6 },
+    { kind: 'u', act: 'chat', label: sameLoc ? (isTargetChild ? 'Ngobrol Santai' : 'Ngobrol / Curhat') : 'Chat / Telepon', ico: 'chat', minAge: 3 },
+    { kind: 'u', act: 'help_task', label: isTargetChild ? 'Bantu PR / Belajar' : (npc.mood === 'lelah' ? 'Bikin Teh / Bantu Ringan' : 'Bantu Pekerjaan Kecil'), ico: 'spark', minAge: 5, physicalOnly: true },
+    { kind: 'u', act: 'ask_advice', label: 'Minta Nasihat', ico: 'brain', minAge: 6, targetMinAge: 13 },
     { kind: 'u', act: 'joke', label: 'Lempar Candaan', ico: 'smile', minAge: 5 },
-    { kind: 'u', act: 'deep_talk', label: 'Obrolan Hati ke Hati', ico: 'rel', minAge: 12 },
-    { kind: 'u', act: 'tease', label: 'Ledek Bercanda', ico: 'spark', minAge: 7 },
-    { kind: 'u', act: 'spend_time', label: 'Luangkan Waktu', ico: 'people', minAge: 3, physicalOnly: true },
+    { kind: 'u', act: 'deep_talk', label: 'Obrolan Hati ke Hati', ico: 'rel', minAge: 12, targetMinAge: 13 },
+    { kind: 'u', act: 'tease', label: 'Ledek Bercanda', ico: 'spark', minAge: 7, targetMinAge: 10 },
+    { kind: 'u', act: 'spend_time', label: isTargetChild ? 'Main Gim / Sepeda Bareng' : 'Luangkan Waktu', ico: 'people', minAge: 3, physicalOnly: true },
     { kind: 'u', act: 'compliment', label: 'Puji / Sanjung', ico: 'spark', minAge: 4 },
-    ...(canFlirt ? [{ kind: 'u', act: 'flirt', label: age < 18 ? 'Goda Ringan (Remaja)' : 'Rayu / Goda', ico: 'rel', minAge: 13 }] : []),
-    { kind: 'u', act: 'movie', label: `Ajak Nonton ${venueShort}`, ico: 'film', minAge: 6, picker: 'movie_picker', physicalOnly: true },
+    ...(canFlirt ? [{ kind: 'u', act: 'flirt', label: age < 18 ? 'Goda Ringan (Remaja)' : 'Rayu / Goda', ico: 'rel', minAge: 13, targetMinAge: 13 }] : []),
+    { kind: 'u', act: 'movie', label: `Ajak Nonton ${venueShort}`, ico: 'film', minAge: 6, targetMinAge: 6, picker: 'movie_picker', physicalOnly: true },
     ...(() => {
+      if (targetAge < 13) return [];
       if (isParent && hasGraduatedCollege(state)) {
         const isBroke = getLiquidFunds(state).total < eraCost(1000000, year);
         return isBroke ? [{ kind: 'r', act: 'ask_money', label: 'Minta Bantuan Darurat', ico: 'cash', minAge: 7 }] : [];
@@ -1927,15 +2147,17 @@ export function getNpcInteractionMenu(state, npc) {
       return [];
     })(),
     { kind: 'u', act: 'gift', label: sameLoc ? 'Beri Hadiah' : 'Kirim Kado Online (+Ongkir)', ico: 'gift', minAge: 8, picker: 'gift_picker' },
-    { kind: 'u', act: 'spy', label: 'Kepo / Intip Diam-Diam', ico: 'search', minAge: 9 },
-    { kind: 'r', act: 'deal', label: isParent ? 'Nego / Kesepakatan' : 'Buat Kesepakatan', ico: 'scroll', minAge: 10, picker: 'deal_picker' },
-    { kind: 'r', act: 'give_money', label: isParent ? 'Kasih / Kirim Uang' : 'Beri Uang', ico: 'bank', minAge: 12, picker: 'give_money_picker' },
-    { kind: 'r', act: 'recruit', label: hasBiz ? 'Rekrut Bantu Usaha' : 'Ajak Kerja Sama / Bazar', ico: 'briefcase', minAge: 15 },
-    { kind: 'u', act: 'insult', label: !sameLoc ? 'Adu Argumen (Chat/Telepon)' : (isParent ? 'Bantah Kasar / Sindir' : 'Sindir / Hina'), ico: 'bolt', minAge: 6, danger: true }
+    { kind: 'u', act: 'spy', label: 'Kepo / Intip Diam-Diam', ico: 'search', minAge: 9, targetMinAge: 13 },
+    { kind: 'r', act: 'deal', label: isParent ? 'Nego / Kesepakatan' : 'Buat Kesepakatan', ico: 'scroll', minAge: 10, targetMinAge: 13, picker: 'deal_picker' },
+    { kind: 'r', act: 'give_money', label: isTargetChild ? 'Beri Uang Jajan' : (isParent ? 'Kasih / Kirim Uang' : 'Beri Uang'), ico: 'bank', minAge: 12, targetMinAge: 6, picker: 'give_money_picker' },
+    { kind: 'r', act: 'recruit', label: hasBiz ? 'Rekrut Bantu Usaha' : 'Ajak Kerja Sama / Bazar', ico: 'briefcase', minAge: 15, targetMinAge: 13 },
+    { kind: 'u', act: 'insult', label: !sameLoc ? 'Adu Argumen (Chat/Telepon)' : (isParent ? 'Bantah Kasar / Sindir' : 'Sindir / Hina'), ico: 'bolt', minAge: 6, targetMinAge: 13, danger: true }
   ];
 
   return items
     .filter((it) => it.show !== false)
+    .filter((it) => typeof it.targetMinAge !== 'number' || targetAge >= it.targetMinAge)
+    .filter((it) => typeof it.targetMaxAge !== 'number' || targetAge <= it.targetMaxAge)
     .map((it) => {
       const ageLock = age < it.minAge;
       const ldrLock = !sameLoc && Boolean(it.physicalOnly);
@@ -1951,6 +2173,9 @@ export function getNpcInteractionMenu(state, npc) {
 export function requestNpcFinanceAccess(state, npcId) {
   const npc = findAnyNpcById(state, npcId);
   if (!npc || !npc.alive) return { ok: false, msg: 'Karakter tidak ditemukan.' };
+  if (Number(npc.age || 0) <= 12) {
+    return { ok: false, msg: 'Anak di bawah 13 tahun belum memiliki catatan keuangan pribadi.' };
+  }
   if (npc.group === 'parents' || npc.financeShared) {
     npc.financeShared = true;
     return { ok: true, msg: 'Rincian keuangan sudah dapat dilihat.' };

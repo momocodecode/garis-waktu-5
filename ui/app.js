@@ -60,6 +60,7 @@ const ctx = {
   _lastViewKey: '',
   _lastJournalCount: 0,
   actCat: 'semua',
+  actSearch: '',
   journalPhase: 'semua',
   activeActId: null,
   reverseJournal: false,

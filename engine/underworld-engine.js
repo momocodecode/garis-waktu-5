@@ -16,7 +16,7 @@ import {
   addIncome, spendMoney, spendLiquidMoney, getFinanceSnapshot, coverShortfallFromAdultBank
 } from './finance-engine.js?v=v45';
 import { isCharacterAbroad } from './abroad-engine.js?v=v45';
-import { syncSocialMediaState } from './wni-adult-engine.js?v=v45';
+import { syncSocialMediaState, isDoxxedActive } from './wni-adult-engine.js?v=v45';
 import { createNpc } from './state.js?v=v45';
 import { pushPhoneNotification } from './phone-engine.js?v=v45';
 import { getLuxuryAttireBuff } from './career-assets-engine.js?v=v45';
@@ -261,6 +261,8 @@ export function ensureUnderworldState(state) {
   uw.rankIdx = rank.idx;
   uw.rankLabel = rank.label;
   uw.doubleLifeActive = Boolean(hasDoubleLifeCover(state) && (uw.darkRep > 0 || uw.connections > 0 || uw.heat > 0));
+  uw.fugitive = Boolean(state.char?.fugitive || uw.fugitive);
+  if (state.char) state.char.fugitive = uw.fugitive;
   return uw;
 }
 
@@ -511,35 +513,58 @@ export function processAnnualUnderworldTurn(state, closedYear = currentYear(stat
     addLog(state, `Jaringan ${uw.rankLabel}-ku di ${uw.territory} wilayah menyetor uang keamanan tahunan sebesar ${rp(tribute)}.`, { tone: 'twist' });
   }
 
-  // Pendinginan pasif heat jika tidak beroperasi tahun lalu
+  const isFugitive = Boolean(state.char?.fugitive || uw.fugitive);
+
+  // Pendinginan pasif heat jika tidak beroperasi tahun lalu (buronan lebih sulit dingin otomatis)
   if (!hadOps && uw.heat > 0) {
-    uw.heat = clamp(uw.heat - 8, 0, 100);
+    uw.heat = clamp(uw.heat - (isFugitive ? 4 : 8), 0, 100);
   } else if (uw.heat > 0) {
-    uw.heat = clamp(uw.heat - 3, 0, 100);
+    uw.heat = clamp(uw.heat - (isFugitive ? 1 : 3), 0, 100);
   }
 
-  // Risiko penggerebekan jika Heat >= 82 tidak segera dicuci
+  // Jika buronan berhasil mendinginkan heat hingga <= 25 (via pengacara/shredder), status buronan mereda
+  if (isFugitive && uw.heat <= 25) {
+    state.char.fugitive = false;
+    uw.fugitive = false;
+    addLog(state, 'Jejak pelarianku berhasil diredam lewat jalur gelap dan pengacara. Status buronan resmiku tidak lagi aktif diburu.', { tone: 'twist' });
+  }
+
+  // Risiko penggerebekan jika Heat >= 82 atau berstatus Buronan (Heat >= 55)
   let raided = false;
-  if (uw.heat >= 82) {
+  const raidTriggeredThreshold = isFugitive ? uw.heat >= 55 : uw.heat >= 82;
+  if (raidTriggeredThreshold) {
     const rng = getRng(state);
-    const raidChance = Math.min(0.65, (uw.heat - 70) / 50);
+    const raidChance = isFugitive
+      ? Math.min(0.78, Math.max(0.38, (uw.heat - 35) / 80))
+      : Math.min(0.65, (uw.heat - 70) / 50);
     if (rng.chance(raidChance)) {
       raided = true;
-      const yrs = uw.rankIdx >= 2 ? 3 : 2;
-      applyPrisonConsequences(state, yrs, 'penggerebekan sindikat (Heat terlalu tinggi)');
+      const baseYrs = uw.rankIdx >= 2 ? 3 : 2;
+      const yrs = baseYrs + (isFugitive ? 2 : 0);
+      state.char.fugitive = false;
+      uw.fugitive = false;
+      applyPrisonConsequences(state, yrs, isFugitive ? 'penangkapan buronan lapas' : 'penggerebekan sindikat (Heat terlalu tinggi)');
       uw.heat = clamp(uw.heat - 45, 15, 100);
       applyStatDelta(state, { kebahagiaan: -20, repKampung: -20 });
       setStage(state, 'penjara', 'crime', `Ditahan ${yrs} Tahun`);
-      addLog(state, `Karena Radar Polisi/KPK terlalu panas tanpa dibersihkan, markasmu digerebek aparat! Kamu divonis ${yrs} tahun penjara.`, { tone: 'bad' });
+      addLog(
+        state,
+        isFugitive
+          ? `Aparat gabungan melacak tempat persembunyian buronanmu! Kamu kembali ditangkap dan divonis ${yrs} tahun penjara.`
+          : `Karena Radar Polisi/KPK terlalu panas tanpa dibersihkan, markasmu digerebek aparat! Kamu divonis ${yrs} tahun penjara.`,
+        { tone: 'bad' }
+      );
     }
   }
 
-  if (!raided && uw.heat >= 60) {
+  if (!raided && (uw.heat >= 60 || state.char?.fugitive)) {
     sendUnderworldRiskAlert(
       state,
-      `Radar Polisi/KPK Tinggi (${uw.heat}%)`,
-      'Sumber anonim mengabarkan namamu masuk pantauan tahun ini. Bersihkan jejak lewat pengacara atau lobi tertutup.',
-      uw.heat >= 80 ? 'bad' : 'warn'
+      state.char?.fugitive ? `Status Buronan Aktif (Heat ${uw.heat}%)` : `Radar Polisi/KPK Tinggi (${uw.heat}%)`,
+      state.char?.fugitive
+        ? 'Aparat masih menyebar foto buronanmu! Segera dinginkan Heat lewat Cuci Uang/Pengacara atau Shredder Laptop agar tidak tertangkap lagi.'
+        : 'Sumber anonim mengabarkan namamu masuk pantauan tahun ini. Bersihkan jejak lewat pengacara atau lobi tertutup.',
+      uw.heat >= 80 || state.char?.fugitive ? 'bad' : 'warn'
     );
   }
 
@@ -1053,4 +1078,393 @@ export function processAnnualEliteTurn(state) {
       b.reputation = clamp((b.reputation || 50) + 2, 0, 100);
     });
   }
+}
+
+// =====================================================================
+// 4. DASHBOARD KETENARAN (FAME) 2x2 — AKT-3
+// =====================================================================
+
+export const FAME_MAX_ACTS_PER_YEAR = 2;
+
+export const FAME_TIERS = [
+  { id: 'selebgram', minScore: 0, label: 'Selebgram Lokal' },
+  { id: 'figur_publik', minScore: 35, label: 'Figur Publik' },
+  { id: 'artis_nasional', minScore: 60, label: 'Artis Nasional' },
+  { id: 'ikon_nusantara', minScore: 85, label: 'Ikon Nusantara' }
+];
+
+export const FAME_ACTIONS = [
+  {
+    id: 'fame_podcast',
+    label: 'Tampil di Podcast / Talkshow Viral',
+    desc: 'Bintang tamu podcast populer untuk mendongkrak ketenaran, follower medsos & honor.',
+    baseCost: 0
+  },
+  {
+    id: 'fame_brand_deal',
+    label: 'Kontrak Brand Ambassador / Iklan',
+    desc: 'Teken kontrak iklan nasional dengan bayaran besar sesuai skor ketenaranmu.',
+    baseCost: 0
+  },
+  {
+    id: 'fame_memoir',
+    label: 'Tulis Buku / Memoar',
+    desc: 'Terbitkan kisah perjalanan hidupmu untuk royalti, kecerdasan & reputasi publik.',
+    baseCost: 0
+  },
+  {
+    id: 'fame_personal_brand',
+    label: 'Luncurkan Brand Pribadi',
+    desc: 'Bangun lini produk personal (fashion/skincare/kuliner) yang mengalirkan royalti tahunan.',
+    baseCost: 65_000_000
+  },
+  {
+    id: 'fame_clarify',
+    label: 'Konferensi Pers Klarifikasi',
+    desc: 'Gelar klarifikasi terbuka untuk meredam badai doxxing dan memulihkan citra publik.',
+    baseCost: 0,
+    scandalOnly: true
+  }
+];
+
+export function getTotalSocialFollowers(state) {
+  const sm = syncSocialMediaState(state);
+  if (!sm) return 0;
+  const accSum = (sm.accounts || []).reduce((sum, a) => sum + Math.max(0, Math.round(Number(a?.followers) || 0)), 0);
+  return Math.max(accSum, Math.max(0, Math.round(Number(sm.followers) || 0)));
+}
+
+export function getFameTier(score = 0) {
+  const s = clamp(Number(score) || 0, 0, 100);
+  let chosen = FAME_TIERS[0];
+  for (const t of FAME_TIERS) {
+    if (s >= t.minScore) chosen = t;
+  }
+  return chosen;
+}
+
+export function isFameUnlocked(state) {
+  const age = Number(state?.char?.age) || 0;
+  if (age < 16) return false;
+  const score = Number(state?.char?.hidden?.ketenaran) || 0;
+  const followers = getTotalSocialFollowers(state);
+  return score >= 20 || followers >= 10_000;
+}
+
+export function ensureFameState(state) {
+  if (!state.fame || typeof state.fame !== 'object') {
+    state.fame = {
+      actsThisYear: 0,
+      totalEarned: 0,
+      booksPublished: 0,
+      scandalLevel: 0,
+      personalBrand: null
+    };
+  }
+  const f = state.fame;
+  f.actsThisYear = Math.max(0, Math.round(Number(f.actsThisYear) || 0));
+  f.totalEarned = Math.max(0, Math.round(Number(f.totalEarned) || 0));
+  f.booksPublished = Math.max(0, Math.round(Number(f.booksPublished) || 0));
+  f.scandalLevel = clamp(Math.round(Number(f.scandalLevel) || 0), 0, 100);
+  if (f.personalBrand && typeof f.personalBrand === 'object') {
+    f.personalBrand.active = Boolean(f.personalBrand.active);
+    f.personalBrand.level = Math.max(1, Math.round(Number(f.personalBrand.level) || 1));
+    f.personalBrand.name = String(f.personalBrand.name || 'Brand Pribadi');
+  } else {
+    f.personalBrand = null;
+  }
+
+  const doxxed = isDoxxedActive(state);
+  const rep = Number(state?.char?.reputation?.kampung ?? 55);
+  let imageStatus = 'Positif';
+  if (doxxed || f.scandalLevel >= 60) imageStatus = 'Skandal';
+  else if (f.scandalLevel >= 25 || rep < 35) imageStatus = 'Kontroversial';
+
+  const score = clamp(Math.round(Number(state?.char?.hidden?.ketenaran) || 0), 0, 100);
+  const followers = getTotalSocialFollowers(state);
+  const tier = getFameTier(score);
+
+  f.imageStatus = imageStatus;
+  f.totalFollowers = followers;
+  f.tierLabel = tier.label;
+  f.score = score;
+  return f;
+}
+
+export function getFameActionCost(state, actionId) {
+  const act = FAME_ACTIONS.find((a) => a.id === actionId);
+  if (!act || !act.baseCost) return 0;
+  const f = ensureFameState(state);
+  const year = currentYear(state);
+  if (actionId === 'fame_personal_brand' && f.personalBrand?.active) {
+    return eraCost(Math.round(act.baseCost * (0.75 + 0.35 * (f.personalBrand.level || 1))), year);
+  }
+  return eraCost(act.baseCost, year);
+}
+
+function addSocialFollowersBroadcast(state, totalGain) {
+  const gain = Math.max(0, Math.round(Number(totalGain) || 0));
+  if (gain <= 0) return 0;
+  const sm = syncSocialMediaState(state);
+  if (!sm) return 0;
+  if (!Array.isArray(sm.accounts) || sm.accounts.length === 0) {
+    sm.accounts = [
+      { id: 'ig', name: 'Instagram', platform: 'Instagram', followers: 0, verified: false },
+      { id: 'tt', name: 'TikTok', platform: 'TikTok', followers: 0, verified: false },
+      { id: 'x', name: 'Twt', platform: 'Twt', followers: 0, verified: false }
+    ];
+    sm.active = true;
+    sm.platform = 'Instagram';
+  }
+  const count = sm.accounts.length;
+  const each = Math.floor(gain / count);
+  let rem = gain - each * count;
+  for (const acc of sm.accounts) {
+    const add = each + (rem > 0 ? 1 : 0);
+    if (rem > 0) rem -= 1;
+    acc.followers = Math.max(0, Math.round((Number(acc.followers) || 0) + add));
+    if (acc.followers >= 50000) acc.verified = true;
+  }
+  sm.followers = sm.accounts.reduce((s, a) => s + (Number(a.followers) || 0), 0);
+  syncSocialMediaState(state);
+  return gain;
+}
+
+export function runFameAction(state, actionId, opts = {}) {
+  if (!state?.char?.alive) return { ok: false, msg: 'Karakter sudah wafat.' };
+  if (isInPrison(state)) return { ok: false, msg: 'Aktivitas Ketenaran tidak tersedia selama di lapas.' };
+  if (!isFameUnlocked(state)) {
+    return { ok: false, msg: 'Dashboard Ketenaran terbuka mulai usia 16+ dengan Ketenaran >= 20 atau Total Follower >= 10.000.' };
+  }
+  const f = ensureFameState(state);
+  const act = FAME_ACTIONS.find((a) => a.id === actionId);
+  if (!act) return { ok: false, msg: 'Aksi Ketenaran tidak ditemukan.' };
+  if (f.actsThisYear >= FAME_MAX_ACTS_PER_YEAR) {
+    return { ok: false, msg: `Agenda Ketenaran tahun ini sudah penuh (${f.actsThisYear}/${FAME_MAX_ACTS_PER_YEAR}).` };
+  }
+
+  const doxxedNow = isDoxxedActive(state);
+  if (actionId === 'fame_clarify' && !doxxedNow && f.imageStatus === 'Positif') {
+    return { ok: false, msg: 'Citra publikmu sedang positif — tidak perlu konferensi pers klarifikasi saat ini.' };
+  }
+
+  const year = currentYear(state);
+  const rng = getRng(state);
+  const fameScore = clamp(Number(state.char?.hidden?.ketenaran) || 20, 0, 100);
+  const scandalMult = f.imageStatus === 'Skandal' ? 0.58 : f.imageStatus === 'Kontroversial' ? 0.82 : 1.0;
+
+  // 1. Tampil di Podcast / Talkshow Viral
+  if (actionId === 'fame_podcast') {
+    f.actsThisYear += 1;
+    const honor = Math.round(eraCost(6_500_000 + fameScore * 240_000, year) * scandalMult);
+    const fameGain = rng.int(7, 12);
+    const folGain = Math.round((rng.int(4500, 14500)) * (1 + fameScore / 80));
+    addIncome(state, 'Gaji', 'Honor bintang tamu Podcast / Talkshow Viral', honor);
+    f.totalEarned += honor;
+    addSocialFollowersBroadcast(state, folGain);
+    applyStatDelta(state, { ketenaran: fameGain, kebahagiaan: 6, karisma: 2, stres: -2 });
+    const updated = ensureFameState(state);
+    addLog(state, `Aku tampil di Podcast & Talkshow Viral, meraih +${folGain.toLocaleString('id-ID')} follower baru dan honor ${rp(honor)}.`, { tone: 'good' });
+    return {
+      ok: true,
+      honor,
+      followersGained: folGain,
+      msg: `Viral! +${folGain.toLocaleString('id-ID')} follower & +${rp(honor)}`,
+      resultCard: {
+        title: 'Podcast & Talkshow Viral!',
+        ribbonTone: 'mint',
+        body: `Cuplikan obrolanmu ramai dibagikan warganet (+${folGain.toLocaleString('id-ID')} follower medsos) dan kamu mengantongi honor ${rp(honor)}.`,
+        barLabel: `Ketenaran (${updated.tierLabel})`,
+        barValue: updated.score
+      }
+    };
+  }
+
+  // 2. Kontrak Brand Ambassador / Iklan
+  if (actionId === 'fame_brand_deal') {
+    f.actsThisYear += 1;
+    const rawPay = eraCost(18_000_000 + fameScore * 680_000, year);
+    const pay = Math.round(rawPay * scandalMult);
+    addIncome(state, 'Gaji', 'Kontrak Brand Ambassador & Iklan Nasional', pay);
+    f.totalEarned += pay;
+    applyStatDelta(state, { ketenaran: 5, kebahagiaan: 7, penampilan: 2 });
+    const updated = ensureFameState(state);
+    const scandalNote = scandalMult < 1 ? ' (nilai kontrak sedikit terpotong karena citra sedang kurang prima)' : '';
+    addLog(state, `Aku menandatangani kontrak Brand Ambassador & iklan nasional senilai ${rp(pay)}${scandalNote}.`, { tone: 'good' });
+    return {
+      ok: true,
+      honor: pay,
+      msg: `Kontrak BA cair +${rp(pay)}!`,
+      resultCard: {
+        title: 'Kontrak Brand Ambassador!',
+        ribbonTone: 'mint',
+        body: `Brand besar menggandengmu sebagai wajah kampanye tahun ini dengan bayaran ${rp(pay)}${scandalNote}.`,
+        barLabel: `Ketenaran (${updated.tierLabel})`,
+        barValue: updated.score
+      }
+    };
+  }
+
+  // 3. Tulis Buku / Memoar
+  if (actionId === 'fame_memoir') {
+    f.actsThisYear += 1;
+    f.booksPublished += 1;
+    const royalty = Math.round(eraCost(14_000_000 + fameScore * 340_000, year) * (0.9 + Math.min(0.4, f.booksPublished * 0.1)));
+    addIncome(state, 'Lainnya', `Royalti Buku / Memoar ke-${f.booksPublished}`, royalty);
+    f.totalEarned += royalty;
+    applyStatDelta(state, { ketenaran: 6, kecerdasan: 4, repKampung: 6, kebahagiaan: 6 });
+    const updated = ensureFameState(state);
+    addLog(state, `Buku memoar ke-${f.booksPublished}-ku terbit dan laris di pasaran! Royalti awal ${rp(royalty)} masuk kas.`, { tone: 'good' });
+    return {
+      ok: true,
+      honor: royalty,
+      msg: `Memoar terbit! Royalti +${rp(royalty)}`,
+      resultCard: {
+        title: `Buku Memoar #${f.booksPublished} Terbit!`,
+        ribbonTone: 'mint',
+        body: `Kisah hidupmu menginspirasi pembaca (+Kecerdasan, +Reputasi) dan menghasilkan royalti ${rp(royalty)}.`,
+        barLabel: `Ketenaran (${updated.tierLabel})`,
+        barValue: updated.score
+      }
+    };
+  }
+
+  // 4. Luncurkan Brand Pribadi (Modal via spendLiquidMoney)
+  if (actionId === 'fame_personal_brand') {
+    const cost = getFameActionCost(state, actionId);
+    const isUpgrade = Boolean(f.personalBrand?.active);
+    const brandName = f.personalBrand?.name || `${String(state.char.name || 'Bintang').split(' ')[0]} Signature`;
+    const sp = spendLiquidMoney(
+      state,
+      'Investasi',
+      isUpgrade ? `Ekspansi Brand Pribadi (${brandName})` : `Peluncuran Brand Pribadi (${brandName})`,
+      cost,
+      { mandatory: false }
+    );
+    if (!sp?.ok) {
+      return { ok: false, msg: sp?.msg || `Dana tunai/bank tidak cukup untuk modal Brand Pribadi (${rp(cost)}).` };
+    }
+    f.actsThisYear += 1;
+    if (isUpgrade) {
+      f.personalBrand.level = clamp((f.personalBrand.level || 1) + 1, 1, 5);
+    } else {
+      f.personalBrand = {
+        active: true,
+        name: brandName,
+        level: 1,
+        launchedYear: year
+      };
+    }
+    const folBoost = rng.int(6000, 15000);
+    addSocialFollowersBroadcast(state, folBoost);
+    applyStatDelta(state, { ketenaran: 9, kebahagiaan: 10, repKampung: 5 });
+    const updated = ensureFameState(state);
+    addLog(
+      state,
+      isUpgrade
+        ? `Aku mengekspansi lini Brand Pribadi "${brandName}" ke Level ${f.personalBrand.level} (${rp(cost)}). Royalti tahunan kini lebih besar!`
+        : `Aku resmi meluncurkan Brand Pribadi "${brandName}" dengan modal ${rp(cost)}! Mulai tahun depan, royalti brand akan mengalir tiap tahun.`,
+      { tone: 'good' }
+    );
+    return {
+      ok: true,
+      cost,
+      brand: f.personalBrand,
+      msg: isUpgrade ? `Brand ${brandName} naik ke Lv ${f.personalBrand.level}!` : `Brand Pribadi ${brandName} resmi meluncur!`,
+      resultCard: {
+        title: isUpgrade ? `Ekspansi ${brandName} (Lv ${f.personalBrand.level})` : `Brand Pribadi Meluncur!`,
+        ribbonTone: 'mint',
+        body: isUpgrade
+          ? `Lini produk "${brandName}" makin besar (+${folBoost.toLocaleString('id-ID')} follower) dan meningkatkan royalti tahunanmu.`
+          : `"${brandName}" langsung mencuri perhatian penggemar (+${folBoost.toLocaleString('id-ID')} follower) dan siap menyetor royalti tahunan setiap tutup tahun!`,
+        barLabel: `Ketenaran (${updated.tierLabel})`,
+        barValue: updated.score
+      }
+    };
+  }
+
+  // 5. Konferensi Pers Klarifikasi (Meredam doxxing / citra buruk)
+  if (actionId === 'fame_clarify') {
+    f.actsThisYear += 1;
+    const karisma = Number(state.char?.hidden?.karisma ?? 50);
+    const cerdas = Number(state.char?.stats?.kecerdasan ?? 50);
+    const successChance = clamp((45 + (karisma - 45) * 0.45 + (cerdas - 45) * 0.35) / 100, 0.35, 0.90);
+    const succeeded = opts.forceSuccess === true
+      ? true
+      : (opts.forceFail === true ? false : rng.chance(successChance));
+
+    const sm = syncSocialMediaState(state);
+    if (succeeded) {
+      if (sm) {
+        sm.doxxed = false;
+        sm.doxxedUntilYear = 0;
+        syncSocialMediaState(state);
+      }
+      f.scandalLevel = clamp(f.scandalLevel - 50, 0, 100);
+      applyStatDelta(state, { repKampung: 10, kebahagiaan: 8, stres: -12, ketenaran: 3 });
+      const updated = ensureFameState(state);
+      addLog(state, 'Konferensi pers klarifikasiku berjalan lugas dan menyentuh publik! Badai doxxing mereda dan citra publikku kembali pulih.', { tone: 'good' });
+      return {
+        ok: true,
+        clarified: true,
+        msg: 'Klarifikasi sukses! Skandal & doxxing mereda.',
+        resultCard: {
+          title: 'Klarifikasi Publik Berhasil!',
+          ribbonTone: 'mint',
+          body: 'Pernyataan resmimu diterima positif oleh media dan warganet. Status doxxing langsung dicabut dan citramu berangsur pulih!',
+          barLabel: `Citra Publik: ${updated.imageStatus}`,
+          barValue: updated.score
+        }
+      };
+    }
+
+    if (sm && sm.doxxedUntilYear > year) {
+      sm.doxxedUntilYear = Math.max(year, sm.doxxedUntilYear - 1);
+      syncSocialMediaState(state);
+    }
+    f.scandalLevel = clamp(f.scandalLevel - 15, 0, 100);
+    applyStatDelta(state, { stres: 5, kebahagiaan: -4 });
+    const updated = ensureFameState(state);
+    addLog(state, 'Konferensi pers klarifikasiku masih menuai pro-kontra di media sosial, namun setidaknya tekanan publik sedikit berkurang.', { tone: 'warn' });
+    return {
+      ok: true,
+      clarified: false,
+      msg: 'Klarifikasi kurang meyakinkan, tekanan sedikit mereda.',
+      resultCard: {
+        title: 'Klarifikasi Masih Tuai Pro-Kontra',
+        ribbonTone: 'amber',
+        body: 'Sebagian warganet belum sepenuhnya puas, namun durasi krisis sedikit terpangkas. Coba perkuat karisma atau klarifikasi ulang.',
+        barLabel: `Citra Publik: ${updated.imageStatus}`,
+        barValue: updated.score
+      }
+    };
+  }
+
+  return { ok: false, msg: 'Aksi Ketenaran tidak tersedia.' };
+}
+
+export function processAnnualFameTurn(state, closedYear = currentYear(state)) {
+  if (!state?.fame && !isFameUnlocked(state)) return { royalty: 0 };
+  const f = ensureFameState(state);
+  f.actsThisYear = 0;
+
+  if (!state.char?.alive || isInPrison(state)) return { royalty: 0 };
+
+  if (!isDoxxedActive(state) && f.scandalLevel > 0) {
+    f.scandalLevel = clamp(f.scandalLevel - 14, 0, 100);
+  }
+
+  let royalty = 0;
+  if (f.personalBrand?.active) {
+    const score = clamp(Number(state.char?.hidden?.ketenaran) || 20, 0, 100);
+    const lvl = Math.max(1, Number(f.personalBrand.level) || 1);
+    const scandalMult = f.imageStatus === 'Skandal' ? 0.65 : 1.0;
+    royalty = Math.round(eraCost(18_000_000 + score * 480_000, closedYear) * (0.75 + 0.35 * lvl) * scandalMult);
+    addIncome(state, 'Usaha', `Royalti tahunan Brand Pribadi (${f.personalBrand.name})`, royalty, { year: closedYear });
+    f.totalEarned += royalty;
+    addLog(state, `Brand Pribadi "${f.personalBrand.name}" (Lv ${lvl}) menyetor royalti tahunan sebesar ${rp(royalty)}.`, { tone: 'good' });
+  }
+
+  ensureFameState(state);
+  return { royalty };
 }
