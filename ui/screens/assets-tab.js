@@ -3,7 +3,7 @@ import { getLifestyleById } from '../../data/finance-data.js?v=v45';
 import { getSlikMeta, RECIPES_CATALOG } from '../../data/assets-shop-data.js?v=v45';
 import { currentYear } from '../../engine/rules.js?v=v45';
 import {
-  ensureFinanceState, getFinanceSnapshot, isLivingWithParents, payAutoDebt,
+  ensureFinanceState, getFinanceSnapshot, getLiquidFunds, isLivingWithParents, payAutoDebt,
   getPendingBillsAndUpkeepSummary, payAllBillsAndMaintainAssets
 } from '../../engine/finance-engine.js?v=v45';
 import { ensureCreditState } from '../../engine/credit-pinjol-engine.js?v=v45';
@@ -11,6 +11,7 @@ import { askParentVehicle } from '../../engine/career-assets-engine.js?v=v45';
 import { syncPhoneOwnership, getOwnedLaptopInfo } from '../../engine/phone-engine.js?v=v45';
 import { renderFocusHintStripHtml, bindFocusHintLinks } from './plans-tab.js?v=v45';
 import { pxIcon, vehicleIcon } from '../pixel-icons.js?v=v45';
+import { esc } from '../ui-config.js?v=v45';
 
 function condColor(val) {
   const n = Math.max(0, Math.min(100, Math.round(val ?? 95)));
@@ -86,18 +87,71 @@ export function renderAssetsTabScreen(el, state, ctx) {
   const billsSummary = getPendingBillsAndUpkeepSummary(state);
   const showBillsQol = billsSummary.count > 0 || age >= 17 || fin.properties.length > 0 || fin.vehicles.length > 0;
 
+  const allocLiquid = Math.max(0, (snap.cash || 0) + (snap.bankBalance || 0) + (snap.eWalletBalance || 0));
+  const allocInvest = Math.max(0, (snap.investmentsTotal || 0) + (snap.goldValue || 0));
+  const allocPropBig = Math.max(0, (snap.propertiesTotal || 0) + (snap.vehiclesTotal || 0) + (snap.possessionsTotal || 0) + (snap.premiumAssetsTotal || 0));
+  const allocBiz = Math.max(0, (snap.businessCashTotal || 0) + (snap.businessEquityTotal || 0));
+  const allocTotal = allocLiquid + allocInvest + allocPropBig + allocBiz;
+  const allocItems = [
+    { key: 'liquid', label: 'Likuid', value: allocLiquid, color: '#10B981' },
+    { key: 'invest', label: 'Investasi', value: allocInvest, color: '#3B82F6' },
+    { key: 'prop', label: 'Properti & Aset Besar', value: allocPropBig, color: '#F59E0B' },
+    { key: 'biz', label: 'Bisnis', value: allocBiz, color: '#8B5CF6' }
+  ].map((b) => ({
+    ...b,
+    pct: allocTotal > 0 ? Math.round((b.value / allocTotal) * 100) : 0,
+    rawPct: allocTotal > 0 ? (b.value / allocTotal) * 100 : 0
+  }));
+
+  const nonLiquidAssets = allocInvest + allocPropBig + allocBiz;
+
   el.innerHTML = `
     <div class="panel-card assets-hero-card">
-      <div class="kv-grid">
+      <div class="kv-grid assets-kv-grid">
         <div class="kv-box clickable" data-open-modal="finance_detail">
           <div class="kv-k">Kas Tunai</div>
           <div class="kv-v" style="color:var(--mint);">${rp(snap.cash)}</div>
+          <div class="kv-sub">Uang di dompet</div>
+        </div>
+        <div class="kv-box clickable" data-open-modal="bank_account_modal">
+          <div class="kv-k">Rekening Bank</div>
+          <div class="kv-v" style="color:${fin.bankAccount?.opened ? 'var(--mint)' : 'var(--text-muted)'};">${fin.bankAccount?.opened ? rp(snap.bankBalance) : 'Belum Ada'}</div>
+          <div class="kv-sub">${fin.bankAccount?.opened ? (fin.bankAccount.type === 'reguler' ? 'Saldo tabungan aktif' : 'Tabungan SimPel') : 'Klik untuk buka rekening'}</div>
+        </div>
+        <div class="kv-box clickable" data-open-modal="finance_detail">
+          <div class="kv-k">Nilai Aset</div>
+          <div class="kv-v" style="color:var(--text-main);">${rp(nonLiquidAssets)}</div>
+          <div class="kv-sub">Rumah, emas, investasi &amp; bisnis</div>
         </div>
         <div class="kv-box clickable" data-open-modal="finance_detail">
           <div class="kv-k">Kekayaan Bersih</div>
           <div class="kv-v" style="color:${snap.netWorth < 0 ? 'var(--danger)' : 'var(--text-main)'};">${rp(snap.netWorth)}</div>
+          <div class="kv-sub">Kas + bank + aset − utang</div>
         </div>
       </div>
+
+      ${allocTotal > 0 ? `
+        <div class="wealth-alloc-wrap" aria-label="Alokasi Kekayaan">
+          <div class="wealth-alloc-head">
+            <span class="wealth-alloc-title">Alokasi Kekayaan</span>
+            <span class="wealth-alloc-total">${rp(allocTotal)}</span>
+          </div>
+          <div class="wealth-alloc-bar">
+            ${allocItems.filter((b) => b.value > 0).map((b) => `
+              <span class="wealth-alloc-seg" style="width:${b.rawPct.toFixed(2)}%;background:${b.color};" title="${b.label}: ${rp(b.value)} (${b.pct}%)"></span>
+            `).join('')}
+          </div>
+          <div class="wealth-alloc-legend">
+            ${allocItems.map((b) => `
+              <div class="wealth-alloc-item ${b.value <= 0 ? 'is-zero' : ''}" title="${b.label}: ${rp(b.value)}">
+                <span class="wealth-alloc-dot" style="background:${b.color};"></span>
+                <span class="wealth-alloc-name">${b.label}</span>
+                <strong class="wealth-alloc-pct">${b.value > 0 && b.pct === 0 ? '<1%' : `${b.pct}%`}</strong>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       ${showBillsQol ? `
         <button class="assets-qol-btn ${billsSummary.count === 0 ? 'is-clean' : ''}" id="btn-pay-all-bills" ${billsSummary.count === 0 ? 'disabled' : ''}>
@@ -125,7 +179,7 @@ export function renderAssetsTabScreen(el, state, ctx) {
             <div style="font-size:10.5px;font-weight:800;color:var(--danger);letter-spacing:0.4px;">UTANG OTOMATIS AKTIF</div>
             <div style="font-size:13.5px;font-weight:800;color:var(--text-main);font-variant-numeric:tabular-nums;">${rp(fin.debt)}</div>
           </div>
-          <button class="btn-sec" id="btn-pay-debt" ${fin.cash <= 0 ? 'disabled' : ''}>Bayar</button>
+          <button class="btn-sec" id="btn-pay-debt" ${getLiquidFunds(state).total <= 0 ? 'disabled' : ''}>Bayar</button>
         </div>
       ` : ''}
     </div>
@@ -222,7 +276,7 @@ export function renderAssetsTabScreen(el, state, ctx) {
             <div class="menu-left" style="flex:1;min-width:0;">
               <span class="menu-ico">${vehicleIcon(v.vehicleClass || v.type, 18)}</span>
               <div class="assets-row-text" style="flex:1;min-width:0;">
-                <div class="menu-label">${v.name}${linkedLoan ? ' <span class="assets-loan-flag">Cicil</span>' : ''}</div>
+                <div class="menu-label">${esc(v.name)}${linkedLoan ? ' <span class="assets-loan-flag">Cicil</span>' : ''}</div>
                 ${renderConditionBar(v.condition)}
               </div>
             </div>
@@ -230,11 +284,11 @@ export function renderAssetsTabScreen(el, state, ctx) {
           </button>`;
       }).join('')}
       ${fin.possessions.map((item) => `
-        <button class="menu-row assets-row" data-open-pos="${item.id}">
+        <button class="menu-row assets-row" data-open-pos="${esc(item.id)}">
           <div class="menu-left" style="flex:1;min-width:0;">
             <span class="menu-ico">${pxIcon(item.ico || 'diamond', 18)}</span>
             <div class="assets-row-text" style="flex:1;min-width:0;">
-              <div class="menu-label">${item.name}${item.inMuseum ? ' <span class="assets-loan-flag ok">Galeri</span>' : ''}</div>
+              <div class="menu-label">${esc(item.name)}${item.inMuseum ? ' <span class="assets-loan-flag ok">Galeri</span>' : ''}</div>
               ${renderConditionBar(item.condition)}
             </div>
           </div>

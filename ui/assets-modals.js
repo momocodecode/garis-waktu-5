@@ -37,6 +37,75 @@ function condColor(val) {
   return n >= 65 ? 'var(--stat-green)' : n >= 35 ? 'var(--stat-amber)' : 'var(--stat-red)';
 }
 
+function getItemEffectBadges(item, { itemType = 'possession', max = 3 } = {}) {
+  if (!item) return [];
+  const badges = [];
+  const push = (label, tone = 'cyan') => {
+    if (!badges.some((b) => b.label === label)) badges.push({ label, tone });
+  };
+  const id = String(item.itemId || item.id || '').toLowerCase();
+  const name = String(item.name || '').toLowerCase();
+  const cat = String(item.category || '').toLowerCase();
+  const sub = String(item.subCategory || '').toLowerCase();
+  const hay = `${id} ${name} ${cat}`;
+  const isFake = Boolean(item.isFake);
+
+  if (itemType === 'vehicle') {
+    if (item.vehicleClass === 'balap') push('Balap Sirkuit', 'amber');
+    if (item.reqSim) push(`SIM ${item.reqSim}`, 'cyan');
+    return badges.slice(0, max);
+  }
+  if (itemType === 'property') {
+    if (item.location) push(`📍 ${item.location}`, 'cyan');
+    if (item.haunted) push('Angker', 'bad');
+    if (item.isProductiveLand) push('Hasil Panen', 'mint');
+    return badges.slice(0, max);
+  }
+
+  // Possession / Electronics / Luxury real systemic effects
+  const isConsole = /konsol|playstation|xbox|nintendo/i.test(name) || id === 'gd_konsol';
+  if (sub === 'laptop' || (sub === 'pc_gaming' && !isConsole)) {
+    push('💻 Buka Laptop OS', 'cyan');
+  } else if (isPhonePossession(item)) {
+    push('📱 Menu HP', 'cyan');
+    if (Number(item.cameraScore || 0) >= 80) push('📸 Konten Viral +', 'mint');
+  } else if (sub === 'kamera') {
+    push('📸 Kualitas Konten +', 'mint');
+  } else if (isConsole) {
+    push('🎮 Stres −', 'mint');
+  } else if (sub === 'audio_wearable') {
+    push(id === 'wr_smartwatch' ? '⌚ Gaya & Bugar' : '🎧 Mood +', 'cyan');
+  }
+
+  if (item.unlocksRecipe || cat === 'resep') push('🍳 +1 Resep', 'amber');
+  if (cat === 'musik') push('🎵 Kreativitas +', 'mint');
+
+  if (isFake) {
+    push('⚠️ Barang KW', 'bad');
+  } else {
+    const isFormal = /(jas|blazer|setelan|kemeja|batik|gaun|formal|suit|tuxedo|dress|sepatu kulit|pakaian)/.test(hay);
+    const isLuxury = id === 'jwl_jam_mewah' || /(jam tangan mekanik|swiss|rolex|tas mewah|berlian|kalung emas|cincin berlian|perhiasan)/.test(hay);
+    if (isFormal || isLuxury) {
+      push('👔 Wawancara +5%', 'mint');
+      push('💎 Lingkar Elite +', 'violet');
+    }
+    if (cat === 'antik' || id === 'mus_gamelan' || item.inMuseum || Number(item.prestige || 0) >= 16) {
+      push(item.inMuseum ? '🏛️ Dipajang Galeri' : '🏛️ Galeri', 'amber');
+    }
+    if (cat === 'perhiasan' || cat === 'antik' || Number(item.prestige || 0) >= 9) {
+      push('🎁 Kado Favorit', 'rose');
+    }
+  }
+
+  return badges.slice(0, max);
+}
+
+function renderItemEffectBadgesHtml(item, opts = {}) {
+  const badges = getItemEffectBadges(item, opts);
+  if (!badges.length) return '';
+  return `<div class="item-effect-badges">${badges.map((b) => `<span class="eff-badge is-${b.tone}">${esc(b.label)}</span>`).join('')}</div>`;
+}
+
 function handleResult(res, ctx, nextModal = null) {
   if (!res) return;
   if (!res.ok) {
@@ -243,7 +312,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                       <div class="menu-left">
                         <span class="menu-ico">${pxIcon(st.ico, 18)}</span>
                         <div class="assets-row-text">
-                          <div class="menu-label">${st.name}</div>
+                          <div class="menu-label">${esc(st.name)}</div>
                           <div class="assets-row-sub">${st.sub}</div>
                         </div>
                       </div>
@@ -294,8 +363,9 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <div class="menu-left" style="flex:1;min-width:0;">
               <span class="menu-ico">${pxIcon(it.ico || store.ico, 18)}</span>
               <div class="assets-row-text" style="flex:1;min-width:0;">
-                <div class="menu-label">${it.name}${alreadyOwned ? ' <span class="assets-loan-flag ok">Dimiliki</span>' : ''}</div>
-                <div class="assets-row-sub">${specLine}</div>
+                <div class="menu-label">${esc(it.name)}${alreadyOwned ? ' <span class="assets-loan-flag ok">Dimiliki</span>' : ''}</div>
+                <div class="assets-row-sub">${esc(specLine)}</div>
+                ${ageLocked ? '' : renderItemEffectBadgesHtml(it, { itemType: 'possession', max: 3 })}
               </div>
             </div>
             <div class="shop-price-col">
@@ -389,8 +459,9 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
                     <div class="menu-left" style="flex:1;min-width:0;">
                       <span class="menu-ico">${store.itemType === 'vehicle' ? vehicleIcon(it.vehicleClass || it.type, 18) : store.itemType === 'property' ? propertyIcon(it, 18) : pxIcon(it.ico || store.ico, 18)}</span>
                       <div class="assets-row-text" style="flex:1;min-width:0;">
-                        <div class="menu-label">${it.name}</div>
-                        <div class="assets-row-sub">${subInfo}</div>
+                        <div class="menu-label">${esc(it.name)}</div>
+                        <div class="assets-row-sub">${esc(subInfo)}</div>
+                        ${ageLocked ? '' : renderItemEffectBadgesHtml(it, { itemType: store.itemType, max: 3 })}
                       </div>
                     </div>
                     <div class="shop-price-col">
@@ -465,7 +536,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
           <div class="bl-body" style="text-align:left;max-height:76vh;overflow-y:auto;">
             <div class="bl-item-head" style="justify-content:flex-start;">
               ${store.itemType === 'vehicle' ? vehicleIcon(item.vehicleClass || item.type, 20) : store.itemType === 'property' ? propertyIcon(item, 20) : pxIcon(item.ico || store.ico, 20)}
-              <span>${item.name}</span>
+              <span>${esc(item.name)}</span>
             </div>
             <div class="bl-cost-box">
               <div class="fin-row"><span>Harga Tunai</span><strong>${rp(fullPrice)}</strong></div>
@@ -633,10 +704,10 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
       if (pts.length < 2) {
         return `<div class="mkt-chart-empty">Belum cukup data historis untuk grafik.</div>`;
       }
-      const w = 280;
-      const h = 94;
-      const padX = 8;
-      const padY = 10;
+      const w = 360;
+      const h = 112;
+      const padX = 12;
+      const padY = 14;
       const minV = Math.min(...pts);
       const maxV = Math.max(...pts);
       const span = Math.max(1, maxV - minV);
@@ -651,12 +722,12 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
       const strokeCol = isUp ? '#10B981' : '#EF4444';
       const fillTop = isUp ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.24)';
       const linePts = coords.map((c) => `${c[0]},${c[1]}`).join(' ');
-      const areaPts = `${coords[0][0]},${h - 4} ${linePts} ${coords[coords.length - 1][0]},${h - 4}`;
+      const areaPts = `${coords[0][0]},${h - 8} ${linePts} ${coords[coords.length - 1][0]},${h - 8}`;
       const lastC = coords[coords.length - 1];
       const periodPct = firstV > 0 ? ((lastV - firstV) / firstV) * 100 : 0;
       return `
         <div class="mkt-svg-wrap">
-          <svg class="mkt-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Grafik pergerakan harga">
+          <svg class="mkt-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Grafik pergerakan harga">
             <defs>
               <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="${fillTop}"/>
@@ -667,8 +738,8 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <line x1="${padX}" y1="${Math.round(h / 2)}" x2="${w - padX}" y2="${Math.round(h / 2)}" class="mkt-grid-line" />
             <line x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" class="mkt-grid-line" />
             <polygon points="${areaPts}" fill="url(#${gradId})" />
-            <polyline points="${linePts}" fill="none" stroke="${strokeCol}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
-            <circle cx="${lastC[0]}" cy="${lastC[1]}" r="3.6" fill="${strokeCol}" stroke="#FFFFFF" stroke-width="1.4" />
+            <polyline points="${linePts}" fill="none" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+            <circle cx="${lastC[0]}" cy="${lastC[1]}" r="4.5" fill="${strokeCol}" stroke="#FFFFFF" stroke-width="2" />
           </svg>
           <div class="mkt-chart-axis">
             <span>Terendah: <strong>${rp(minV)}</strong></span>
@@ -740,7 +811,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
           </div>
 
           <div class="mkt-tf-row">
-            <span class="mkt-tf-hint">${esc(selStock.desc || '')}</span>
+            <span class="mkt-tf-hint">${esc(selStock.desc || 'Riwayat Harga')}</span>
             <div class="mkt-tf-btns">
               <button type="button" class="mkt-tf-btn ${tf === '5y' ? 'active' : ''}" data-mkt-tf="5y">5 Th</button>
               <button type="button" class="mkt-tf-btn ${tf === '10y' ? 'active' : ''}" data-mkt-tf="10y">10 Th</button>
@@ -758,8 +829,8 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
 
           <div class="mkt-trade-section">
             <div class="mkt-trade-label">Beli ${esc(selStock.code)}</div>
-            <div class="seg-row">
-              ${stockPresets.map((amt) => `<button type="button" class="btn-sec" data-buy-stock="${esc(selStock.code)}" data-amt="${amt}" ${!prereqOk ? 'disabled' : ''}>+${rp(amt)}</button>`).join('')}
+            <div class="mkt-btn-grid-3">
+              ${stockPresets.map((amt) => `<button type="button" class="btn-sec mkt-action-btn" data-buy-stock="${esc(selStock.code)}" data-amt="${amt}" ${!prereqOk ? 'disabled' : ''}>+${rp(amt)}</button>`).join('')}
             </div>
             <div class="mkt-custom-row">
               <input type="number" class="mkt-input" id="mkt-stock-custom" min="10000" step="50000" placeholder="Nominal bebas (Rp)" ${!prereqOk ? 'disabled' : ''} />
@@ -770,10 +841,10 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
           ${selStock.ownedShares > 0 ? `
             <div class="mkt-trade-section">
               <div class="mkt-trade-label">Jual Posisi (${selStock.ownedShares.toFixed(2)} lbr · ${rp(posVal)})</div>
-              <div class="seg-row">
-                <button type="button" class="btn-sec" data-sell-stock="${esc(selStock.code)}" data-frac="0.25" ${!prereqOk ? 'disabled' : ''}>Jual 25%</button>
-                <button type="button" class="btn-sec" data-sell-stock="${esc(selStock.code)}" data-frac="0.5" ${!prereqOk ? 'disabled' : ''}>Jual 50%</button>
-                <button type="button" class="btn-sec" data-sell-stock="${esc(selStock.code)}" data-frac="1" ${!prereqOk ? 'disabled' : ''}>Jual 100%</button>
+              <div class="mkt-btn-grid-3">
+                <button type="button" class="btn-sec mkt-action-btn" data-sell-stock="${esc(selStock.code)}" data-frac="0.25" ${!prereqOk ? 'disabled' : ''}>Jual 25%</button>
+                <button type="button" class="btn-sec mkt-action-btn" data-sell-stock="${esc(selStock.code)}" data-frac="0.5" ${!prereqOk ? 'disabled' : ''}>Jual 50%</button>
+                <button type="button" class="btn-sec mkt-action-btn is-sell-all" data-sell-stock="${esc(selStock.code)}" data-frac="1" ${!prereqOk ? 'disabled' : ''}>Jual 100%</button>
               </div>
             </div>
           ` : ''}
@@ -832,7 +903,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
           </div>
 
           <div class="mkt-tf-row">
-            <span class="mkt-tf-hint">${esc(selCoin.desc || '')}</span>
+            <span class="mkt-tf-hint">${esc(selCoin.desc || 'Riwayat Harga')}</span>
             <div class="mkt-tf-btns">
               <button type="button" class="mkt-tf-btn ${tf === '5y' ? 'active' : ''}" data-mkt-tf="5y">5 Th</button>
               <button type="button" class="mkt-tf-btn ${tf === '10y' ? 'active' : ''}" data-mkt-tf="10y">10 Th</button>
@@ -850,8 +921,8 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
 
           <div class="mkt-trade-section">
             <div class="mkt-trade-label">Beli ${esc(selCoin.name)} (${esc(selCoin.code)})</div>
-            <div class="seg-row">
-              ${cryptoPresets.map((amt) => `<button type="button" class="btn-sec" data-buy-crypto="${esc(selCoin.code)}" data-amt="${amt}" ${!prereqOk ? 'disabled' : ''}>+${rp(amt)}</button>`).join('')}
+            <div class="mkt-btn-grid-3">
+              ${cryptoPresets.map((amt) => `<button type="button" class="btn-sec mkt-action-btn" data-buy-crypto="${esc(selCoin.code)}" data-amt="${amt}" ${!prereqOk ? 'disabled' : ''}>+${rp(amt)}</button>`).join('')}
             </div>
             <div class="mkt-custom-row">
               <input type="number" class="mkt-input" id="mkt-crypto-custom" min="10000" step="50000" placeholder="Nominal bebas (Rp)" ${!prereqOk ? 'disabled' : ''} />
@@ -862,10 +933,10 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
           ${selCoin.ownedUnits > 0 ? `
             <div class="mkt-trade-section">
               <div class="mkt-trade-label">Jual Posisi (${selCoin.ownedUnits.toFixed(4)} koin · ${rp(posVal)})</div>
-              <div class="seg-row">
-                <button type="button" class="btn-sec" data-sell-crypto="${esc(selCoin.code)}" data-frac="0.25" ${!prereqOk ? 'disabled' : ''}>Jual 25%</button>
-                <button type="button" class="btn-sec" data-sell-crypto="${esc(selCoin.code)}" data-frac="0.5" ${!prereqOk ? 'disabled' : ''}>Jual 50%</button>
-                <button type="button" class="btn-sec" data-sell-crypto="${esc(selCoin.code)}" data-frac="1" ${!prereqOk ? 'disabled' : ''}>Jual 100%</button>
+              <div class="mkt-btn-grid-3">
+                <button type="button" class="btn-sec mkt-action-btn" data-sell-crypto="${esc(selCoin.code)}" data-frac="0.25" ${!prereqOk ? 'disabled' : ''}>Jual 25%</button>
+                <button type="button" class="btn-sec mkt-action-btn" data-sell-crypto="${esc(selCoin.code)}" data-frac="0.5" ${!prereqOk ? 'disabled' : ''}>Jual 50%</button>
+                <button type="button" class="btn-sec mkt-action-btn is-sell-all" data-sell-crypto="${esc(selCoin.code)}" data-frac="1" ${!prereqOk ? 'disabled' : ''}>Jual 100%</button>
               </div>
             </div>
           ` : ''}
@@ -893,64 +964,167 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
         ${renderNewsStrip()}
       `;
     } else {
+      const goldChangePct = Number(fin.market?.goldLastChangePct || 0);
+      const goldAvg = Math.round(snap.goldAvgBuyPrice || 0);
+      const goldCost = fin.goldGrams > 0 && goldAvg > 0 ? Math.round(fin.goldGrams * goldAvg) : 0;
+      const goldPnl = goldCost > 0 ? snap.goldValue - goldCost : 0;
+      const goldPnlPct = goldCost > 0 ? (goldPnl / goldCost) * 100 : 0;
       tabBodyHtml = `
-        <div class="panel-card" style="margin:0 0 8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div style="display:flex;align-items:center;gap:8px;">
+        <div class="panel-card mkt-chart-card">
+          <div class="mkt-card-top">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
               <span class="menu-ico">${pxIcon('gold', 17)}</span>
-              <div>
-                <strong>Emas Batangan (${fin.goldGrams}g)</strong>
-                <div style="font-size:11.5px;color:var(--text-muted);">Harga ${rp(snap.goldUnitPrice)}/g · Total ${rp(snap.goldValue)}</div>
+              <div style="min-width:0;">
+                <div class="mkt-code-row">
+                  <strong class="mkt-code">EMAS</strong>
+                  <span class="tag-pill amber">Safe Haven</span>
+                </div>
+                <div class="mkt-name-sub">Emas Batangan · Saldo ${fin.goldGrams}g</div>
               </div>
             </div>
+            <div class="mkt-price-box">
+              <strong>${rp(snap.goldUnitPrice)}/g</strong>
+              <span class="${goldChangePct >= 0 ? 'mkt-up' : 'mkt-down'}">${fmtPct(goldChangePct)}/th</span>
+            </div>
           </div>
-          <div class="seg-row" style="margin-top:8px;">
-            <button class="btn-sec" data-gold="1" ${!prereqOk ? 'disabled' : ''}>Beli +1g</button>
-            <button class="btn-sec" data-gold="5" ${!prereqOk ? 'disabled' : ''}>Beli +5g</button>
-            <button class="btn-sec" data-gold="-1" ${!prereqOk || fin.goldGrams <= 0 ? 'disabled' : ''}>Jual 1g</button>
+
+          <div class="mkt-tf-row">
+            <span class="mkt-tf-hint">Aset lindung nilai (inflasi &amp; krisis)</span>
+            <div class="mkt-tf-btns">
+              <button type="button" class="mkt-tf-btn ${tf === '5y' ? 'active' : ''}" data-mkt-tf="5y">5 Th</button>
+              <button type="button" class="mkt-tf-btn ${tf === '10y' ? 'active' : ''}" data-mkt-tf="10y">10 Th</button>
+              <button type="button" class="mkt-tf-btn ${tf === 'all' ? 'active' : ''}" data-mkt-tf="all">Semua</button>
+            </div>
           </div>
+
+          ${renderMarketSparklineSvg(snap.goldHistory, tf, 'goldGrad')}
+
+          <div class="mkt-pos-grid">
+            <div><span>Nilai Posisi (${fin.goldGrams}g)</span><strong>${rp(snap.goldValue)}</strong></div>
+            <div><span>Rata-rata Beli</span><strong>${goldCost > 0 ? `${rp(goldAvg)}/g` : '—'}</strong></div>
+            <div><span>Untung/Rugi</span><strong class="${goldPnl >= 0 ? 'mkt-up' : 'mkt-down'}">${goldCost > 0 ? `${fmtPct(goldPnlPct)}` : '—'}</strong></div>
+          </div>
+
+          <div class="mkt-trade-section">
+            <div class="mkt-trade-label">Beli Emas Batangan${goldCost > 0 ? ` · Selisih ${goldPnl >= 0 ? '+' : '−'}${rp(Math.abs(goldPnl))}` : ''}</div>
+            <div class="mkt-btn-grid-3">
+              <button type="button" class="btn-sec mkt-action-btn" data-gold="1" ${!prereqOk ? 'disabled' : ''}>Beli +1g</button>
+              <button type="button" class="btn-sec mkt-action-btn" data-gold="5" ${!prereqOk ? 'disabled' : ''}>Beli +5g</button>
+              <button type="button" class="btn-sec mkt-action-btn" data-gold="10" ${!prereqOk ? 'disabled' : ''}>Beli +10g</button>
+            </div>
+            <div class="mkt-custom-row">
+              <input type="number" class="mkt-input" id="mkt-gold-custom" min="0.1" step="0.5" placeholder="Jumlah gram bebas (g)" ${!prereqOk ? 'disabled' : ''} />
+              <button type="button" class="btn-primary mkt-custom-btn" id="btn-buy-gold-custom" ${!prereqOk ? 'disabled' : ''}>Beli</button>
+            </div>
+          </div>
+
+          ${fin.goldGrams > 0 ? `
+            <div class="mkt-trade-section">
+              <div class="mkt-trade-label">Jual Posisi (${fin.goldGrams}g · ${rp(snap.goldValue)})</div>
+              <div class="mkt-btn-grid-3">
+                <button type="button" class="btn-sec mkt-action-btn" data-gold="${-Math.max(0.01, Number((fin.goldGrams * 0.25).toFixed(4)))}" ${!prereqOk ? 'disabled' : ''}>Jual 25%</button>
+                <button type="button" class="btn-sec mkt-action-btn" data-gold="${-Math.max(0.01, Number((fin.goldGrams * 0.5).toFixed(4)))}" ${!prereqOk ? 'disabled' : ''}>Jual 50%</button>
+                <button type="button" class="btn-sec mkt-action-btn is-sell-all" data-gold="${-fin.goldGrams}" ${!prereqOk ? 'disabled' : ''}>Jual 100%</button>
+              </div>
+              <div class="mkt-custom-row">
+                <input type="number" class="mkt-input" id="mkt-gold-sell-custom" min="0.1" step="0.5" max="${fin.goldGrams}" placeholder="Jual gram (maks ${fin.goldGrams}g)" ${!prereqOk ? 'disabled' : ''} />
+                <button type="button" class="btn-sec mkt-custom-btn is-sell-all" id="btn-sell-gold-custom" ${!prereqOk ? 'disabled' : ''}>Jual</button>
+              </div>
+            </div>
+          ` : ''}
         </div>
         ${invRows.map((row) => {
           const locked = !prereqOk;
+          const r25 = row.val > 0 ? Math.max(1, Math.round(row.val * 0.25)) : 0;
+          const r50 = row.val > 0 ? Math.max(1, Math.round(row.val * 0.5)) : 0;
+          const r100 = row.val > 0 ? Math.round(row.val) : 0;
           return `
             <div class="panel-card" style="margin:0 0 8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <div style="display:flex;align-items:center;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                   <span class="menu-ico">${pxIcon(row.ico, 17)}</span>
-                  <div>
-                    <strong>${row.name}</strong>
-                    <div style="font-size:11.5px;color:var(--text-muted);">${row.rate} · Saldo <strong style="color:var(--mint);">${rp(row.val)}</strong></div>
+                  <div style="min-width:0;">
+                    <strong>${esc(row.name)}</strong>
+                    <div style="font-size:11.5px;color:var(--text-muted);">${esc(row.rate)} · Saldo <strong style="color:var(--mint);">${rp(row.val)}</strong></div>
                   </div>
                 </div>
               </div>
-              <div class="seg-row" style="margin-top:8px;">
-                <button class="btn-sec" data-inv="${row.id}" data-amt="2000000" ${locked ? 'disabled' : ''}>Setor ${rp(eraCost(2000000, year))}</button>
-                <button class="btn-sec" data-inv="${row.id}" data-amt="10000000" ${locked ? 'disabled' : ''}>Setor ${rp(eraCost(10000000, year))}</button>
-                <button class="btn-sec" data-inv="${row.id}" data-amt="-1" ${locked || row.val <= 0 ? 'disabled' : ''}>Cairkan</button>
+              <div class="mkt-trade-section" style="margin-top:8px;">
+                <div class="mkt-trade-label">Setor ${esc(row.name)}</div>
+                <div class="mkt-btn-grid-3">
+                  <button type="button" class="btn-sec mkt-action-btn" data-inv="${row.id}" data-amt="2000000" ${locked ? 'disabled' : ''}>+${rp(eraCost(2000000, year))}</button>
+                  <button type="button" class="btn-sec mkt-action-btn" data-inv="${row.id}" data-amt="10000000" ${locked ? 'disabled' : ''}>+${rp(eraCost(10000000, year))}</button>
+                  <button type="button" class="btn-sec mkt-action-btn" data-inv="${row.id}" data-amt="50000000" ${locked ? 'disabled' : ''}>+${rp(eraCost(50000000, year))}</button>
+                </div>
+                <div class="mkt-custom-row">
+                  <input type="number" class="mkt-input" data-inv-custom-inp="${row.id}" min="5000" step="100000" placeholder="Nominal bebas (Rp)" ${locked ? 'disabled' : ''} />
+                  <button type="button" class="btn-primary mkt-custom-btn" data-inv-custom-btn="${row.id}" ${locked ? 'disabled' : ''}>Setor</button>
+                </div>
               </div>
+              ${row.val > 0 ? `
+                <div class="mkt-trade-section" style="margin-top:8px;">
+                  <div class="mkt-trade-label">Cairkan Sebagian / Penuh (${rp(row.val)})</div>
+                  <div class="mkt-btn-grid-3">
+                    <button type="button" class="btn-sec mkt-action-btn" data-inv="${row.id}" data-amt="-${r25}" ${locked ? 'disabled' : ''}>Cairkan 25%</button>
+                    <button type="button" class="btn-sec mkt-action-btn" data-inv="${row.id}" data-amt="-${r50}" ${locked ? 'disabled' : ''}>Cairkan 50%</button>
+                    <button type="button" class="btn-sec mkt-action-btn is-sell-all" data-inv="${row.id}" data-amt="-${r100}" ${locked ? 'disabled' : ''}>Cairkan 100%</button>
+                  </div>
+                  <div class="mkt-custom-row">
+                    <input type="number" class="mkt-input" data-inv-redeem-inp="${row.id}" min="5000" step="100000" max="${row.val}" placeholder="Cairkan nominal (Rp)" ${locked ? 'disabled' : ''} />
+                    <button type="button" class="btn-sec mkt-custom-btn is-sell-all" data-inv-redeem-btn="${row.id}" ${locked ? 'disabled' : ''}>Cairkan</button>
+                  </div>
+                </div>
+              ` : ''}
             </div>`;
         }).join('')}
       `;
     }
 
+    const ewBal = Math.max(0, Math.round(snap.eWalletBalance || 0));
+    const hasSmartphoneEw = isModernSmartphoneMeta(state.phone);
+    const invPayOptions = [];
+    if (hasRegBank) invPayOptions.push({ id: 'bank', label: `Rekening Bank · ${rp(bankBal)}` });
+    invPayOptions.push({ id: 'cash', label: `Kas Tunai · ${rp(fin.cash)}` });
+    if (hasRegBank) invPayOptions.push({ id: 'auto', label: `Otomatis (Kas + Bank · ${rp(liquidTotal)})` });
+    if (hasSmartphoneEw) invPayOptions.push({ id: 'ewallet', label: `E-Wallet · ${rp(ewBal)}` });
+    const defaultPayMethod = hasRegBank && bankBal > 0 ? 'bank' : (invPayOptions[0]?.id || 'cash');
+    const activePayMethod = invPayOptions.some((o) => o.id === modal._invPayMethod)
+      ? modal._invPayMethod
+      : defaultPayMethod;
+    modal._invPayMethod = activePayMethod;
+    const paidMethodLabels = {
+      bank: 'Rekening Bank',
+      cash: 'Kas Tunai',
+      ewallet: 'E-Wallet',
+      split_cash_bank: 'Kas + Rekening Bank'
+    };
+
     root.innerHTML = `
       <div class="modal-backdrop">
-        <div class="modal-box">
+        <div class="modal-box inv-modal-box">
           <div class="modal-head">
             <div class="modal-title">${pxIcon('chart', 15)} INVESTASI &amp; BURSA</div>
             <button class="bl-close-x" id="am-close" style="color:var(--text-main);border-color:var(--border);background:var(--bg-card-2);">×</button>
           </div>
-          <div class="panel-card" style="margin:0 0 8px;padding:8px 10px;font-size:11.5px;">
-            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span>Kas: <strong style="color:var(--mint);">${rp(fin.cash)}</strong></span>
-              <span>Bank: <strong style="color:${hasRegBank ? 'var(--mint)' : 'var(--text-muted)'};">${hasRegBank ? rp(bankBal) : (acc?.opened ? 'SimPel' : 'Belum Ada')}</strong></span>
-              <span>Total Investasi: <strong>${rp(snap.investmentsTotal + snap.goldValue)}</strong></span>
+          <div class="panel-card inv-top-summary">
+            <div class="inv-top-grid">
+              <div><span class="mkt-lbl">Kas Tunai</span><strong style="color:var(--mint);">${rp(fin.cash)}</strong></div>
+              <div><span class="mkt-lbl">Rekening Bank</span><strong style="color:${hasRegBank ? 'var(--mint)' : 'var(--text-muted)'};">${hasRegBank ? rp(bankBal) : (acc?.opened ? 'SimPel' : 'Belum Ada')}</strong></div>
+              <div><span class="mkt-lbl">Aset Investasi</span><strong>${rp(snap.investmentsTotal + snap.goldValue)}</strong></div>
             </div>
+            ${prereqOk ? `
+              <div class="inv-pay-row">
+                <label class="inv-pay-lbl" for="inv-pay-method">Sumber Dana Beli</label>
+                <select class="select-input inv-pay-select" id="inv-pay-method">
+                  ${invPayOptions.map((opt) => `<option value="${opt.id}" ${opt.id === activePayMethod ? 'selected' : ''}>${esc(opt.label)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
             ${age >= 18 ? `
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-                <span class="tag-pill ${hasKtp ? 'mint' : 'red'}">e-KTP: ${hasKtp ? 'Aktif' : 'Belum Ada'}</span>
-                <span class="tag-pill ${hasRegBank ? 'mint' : 'red'}">Bank Reguler: ${hasRegBank ? 'Aktif' : (acc?.opened ? 'Non-Reguler' : 'Belum Ada')}</span>
-                ${prereqOk ? `<span class="tag-pill cyan">Dana Cair: ${rp(liquidTotal)}</span>` : ''}
+              <div class="inv-status-row">
+                <span class="inv-status-chip ${hasKtp ? 'is-ok' : 'is-bad'}">e-KTP: ${hasKtp ? 'Aktif' : 'Belum Ada'}</span>
+                <span class="inv-status-chip ${hasRegBank ? 'is-ok' : 'is-bad'}">Bank Reguler: ${hasRegBank ? 'Aktif' : (acc?.opened ? 'Non-Reguler' : 'Belum Ada')}</span>
+                ${prereqOk ? `<span class="inv-status-chip is-info">Kas + Bank: ${rp(liquidTotal)}</span>` : ''}
               </div>
             ` : ''}
           </div>
@@ -984,8 +1158,11 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
         </div>
       </div>`;
 
+    const selectedInvPay = () => root.querySelector('#inv-pay-method')?.value || modal._invPayMethod || activePayMethod;
     const applyMarketRes = (res) => {
-      const msg = res.ok ? (res.msg || res.resultCard?.body || res.resultCard?.title || 'Berhasil.') : (res.msg || 'Gagal.');
+      const baseMsg = res.ok ? (res.msg || res.resultCard?.body || res.resultCard?.title || 'Berhasil.') : (res.msg || 'Gagal.');
+      const viaLbl = res.ok && res.paidMethod ? paidMethodLabels[res.paidMethod] : '';
+      const msg = viaLbl && !baseMsg.toLowerCase().includes('via ') ? `${baseMsg} (via ${viaLbl})` : baseMsg;
       modal._invStatus = { ok: Boolean(res.ok), msg };
       ctx.toast(res.ok ? (res.resultCard?.title || msg) : msg, { inline: Boolean(res.ok) });
       ctx.save();
@@ -993,6 +1170,9 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
     };
 
     root.querySelector('#am-close')?.addEventListener('click', closeTemp);
+    root.querySelector('#inv-pay-method')?.addEventListener('change', (e) => {
+      modal._invPayMethod = e.target.value;
+    });
     root.querySelector('#btn-inv-quick-bank')?.addEventListener('click', () => {
       const res = ensureRegularBankForInvest(state);
       applyMarketRes(res);
@@ -1017,32 +1197,56 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
       ctx.refresh();
     }));
     root.querySelectorAll('[data-buy-stock]').forEach((b) => b.addEventListener('click', () => {
-      applyMarketRes(buyStock(state, b.dataset.buyStock, Number(b.dataset.amt)));
+      applyMarketRes(buyStock(state, b.dataset.buyStock, Number(b.dataset.amt), { paymentMethod: selectedInvPay() }));
     }));
     root.querySelector('#btn-buy-stock-custom')?.addEventListener('click', () => {
       const inp = root.querySelector('#mkt-stock-custom');
       const val = Number(inp?.value || 0);
-      applyMarketRes(buyStock(state, root.querySelector('#btn-buy-stock-custom').dataset.code, val));
+      applyMarketRes(buyStock(state, root.querySelector('#btn-buy-stock-custom').dataset.code, val, { paymentMethod: selectedInvPay() }));
     });
     root.querySelectorAll('[data-sell-stock]').forEach((b) => b.addEventListener('click', () => {
       applyMarketRes(sellStock(state, b.dataset.sellStock, { fraction: Number(b.dataset.frac) }));
     }));
     root.querySelectorAll('[data-buy-crypto]').forEach((b) => b.addEventListener('click', () => {
-      applyMarketRes(buyCrypto(state, b.dataset.buyCrypto, Number(b.dataset.amt)));
+      applyMarketRes(buyCrypto(state, b.dataset.buyCrypto, Number(b.dataset.amt), { paymentMethod: selectedInvPay() }));
     }));
     root.querySelector('#btn-buy-crypto-custom')?.addEventListener('click', () => {
       const inp = root.querySelector('#mkt-crypto-custom');
       const val = Number(inp?.value || 0);
-      applyMarketRes(buyCrypto(state, root.querySelector('#btn-buy-crypto-custom').dataset.code, val));
+      applyMarketRes(buyCrypto(state, root.querySelector('#btn-buy-crypto-custom').dataset.code, val, { paymentMethod: selectedInvPay() }));
     });
     root.querySelectorAll('[data-sell-crypto]').forEach((b) => b.addEventListener('click', () => {
       applyMarketRes(sellCrypto(state, b.dataset.sellCrypto, { fraction: Number(b.dataset.frac) }));
     }));
     root.querySelectorAll('[data-gold]').forEach((b) => b.addEventListener('click', () => {
-      applyMarketRes(tradeGold(state, Number(b.dataset.gold)));
+      const g = Number(b.dataset.gold);
+      applyMarketRes(g > 0 ? tradeGold(state, g, { paymentMethod: selectedInvPay() }) : tradeGold(state, g));
     }));
+    root.querySelector('#btn-buy-gold-custom')?.addEventListener('click', () => {
+      const inp = root.querySelector('#mkt-gold-custom');
+      const g = Number(inp?.value || 0);
+      applyMarketRes(tradeGold(state, g, { paymentMethod: selectedInvPay() }));
+    });
+    root.querySelector('#btn-sell-gold-custom')?.addEventListener('click', () => {
+      const inp = root.querySelector('#mkt-gold-sell-custom');
+      const g = Number(inp?.value || 0);
+      applyMarketRes(tradeGold(state, g > 0 ? -g : 0));
+    });
     root.querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => {
-      applyMarketRes(investMoney(state, b.dataset.inv, Number(b.dataset.amt)));
+      const amt = Number(b.dataset.amt);
+      applyMarketRes(amt > 0 ? investMoney(state, b.dataset.inv, amt, { paymentMethod: selectedInvPay() }) : investMoney(state, b.dataset.inv, amt));
+    }));
+    root.querySelectorAll('[data-inv-custom-btn]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.invCustomBtn;
+      const inp = root.querySelector(`[data-inv-custom-inp="${id}"]`);
+      const amt = Number(inp?.value || 0);
+      applyMarketRes(investMoney(state, id, amt, { paymentMethod: selectedInvPay() }));
+    }));
+    root.querySelectorAll('[data-inv-redeem-btn]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.invRedeemBtn;
+      const inp = root.querySelector(`[data-inv-redeem-inp="${id}"]`);
+      const amt = Number(inp?.value || 0);
+      applyMarketRes(investMoney(state, id, amt > 0 ? -amt : 0));
     }));
     return true;
   }
@@ -1244,12 +1448,13 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
               <div class="section-bar"><span class="section-title">Isi Tas & Koleksi</span></div>
               <div class="menu-list">
                 ${fin.possessions.map((it) => `
-                  <button class="menu-row assets-row" data-open-pos="${it.id}">
-                    <div class="menu-left">
+                  <button class="menu-row assets-row" data-open-pos="${esc(it.id)}">
+                    <div class="menu-left" style="flex:1;min-width:0;">
                       <span class="menu-ico">${pxIcon(it.ico || 'diamond', 16)}</span>
-                      <div class="assets-row-text">
-                        <div class="menu-label">${it.name}</div>
+                      <div class="assets-row-text" style="flex:1;min-width:0;">
+                        <div class="menu-label">${esc(it.name)}</div>
                         <div class="assets-row-sub">Nilai ${rp(it.value)} · Kondisi ${it.condition ?? 95}%</div>
+                        ${renderItemEffectBadgesHtml(it, { itemType: 'possession', max: 3 })}
                       </div>
                     </div>
                     <span class="chev">${pxIcon('chev', 12)}</span>
@@ -1307,29 +1512,39 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
               <div class="menu-list" style="margin-bottom:10px;">
                 ${fin.properties.map((p) => {
                   const upgCount = Array.isArray(p.upgrades) ? p.upgrades.length : 0;
+                  const linkedLoan = fin.loans.find((l) => l.linkedAssetId === p.id && (l.amount || 0) > 0);
+                  const remainingKpr = linkedLoan ? Math.round(linkedLoan.amount || 0) : 0;
+                  const netEquity = Math.round((p.value || 0) - remainingKpr);
+                  const propLoc = p.location || (p.isInternational ? 'Luar Negeri' : 'Indonesia');
                   const badges = [];
-                  if (p.isPrimaryHome) badges.push('<span class="assets-loan-flag ok">Rumah Utama</span>');
+                  badges.push(`<span class="eff-badge is-cyan">📍 ${esc(propLoc)}</span>`);
+                  if (p.isPrimaryHome) badges.push('<span class="assets-loan-flag ok">Hunian Utama</span>');
+                  else if (p.rented && !p.isProductiveLand && !p.isLand) badges.push('<span class="assets-loan-flag ok">Disewakan</span>');
                   if (p.haunted) badges.push('<span class="assets-loan-flag bad">Angker</span>');
                   if (p.isProductiveLand) badges.push('<span class="assets-loan-flag ok">Lahan Produktif</span>');
                   if (p.insured) badges.push('<span class="assets-loan-flag ok">Asuransi</span>');
                   if ((p.tenantArrears || 0) > 0) badges.push('<span class="assets-loan-flag bad">Tunggakan Sewa</span>');
                   if ((p.pbbArrears || 0) > 0) badges.push('<span class="assets-loan-flag bad">Tunggakan PBB</span>');
-                  const propLoc = p.location || 'Indonesia';
-                  if (p.isInternational) badges.push('<span class="assets-loan-flag ok">Luar Negeri</span>');
+                  if (p.isInternational) badges.push('<span class="eff-badge is-violet">Luar Negeri</span>');
                   const statusSub = p.isProductiveLand
                     ? `${p.harvestLabel || 'Panen'} ±${rp((p.monthlyRent || 0) * 12)}/th`
                     : p.isLand
                       ? 'Lahan kosong · bisa dibangun'
                       : p.rented
-                        ? `Disewakan ${rp(p.monthlyRent || 0)} per bulan`
+                        ? `Disewakan ${rp(p.monthlyRent || 0)}/bln`
                         : 'Ditempati sendiri';
                   return `
-                    <button class="menu-row assets-row" data-open-prop="${p.id}">
+                    <button class="menu-row assets-row" data-open-prop="${esc(p.id)}">
                       <div class="menu-left" style="flex:1;min-width:0;">
                         <span class="menu-ico">${propertyIcon(p, 18)}</span>
                         <div class="assets-row-text" style="flex:1;min-width:0;">
-                          <div class="menu-label">${esc(p.name)} ${badges.join(' ')}</div>
-                          <div class="assets-row-sub">📍 ${esc(propLoc)} · Nilai ${rp(p.value)} · ${statusSub} · Kondisi ${p.condition ?? 95}%${upgCount ? ` · ${upgCount} fasilitas` : ''}</div>
+                          <div class="menu-label">${esc(p.name)}</div>
+                          <div class="item-effect-badges">${badges.join('')}</div>
+                          <div class="assets-row-sub">Nilai ${rp(p.value)} · ${statusSub} · Kondisi ${p.condition ?? 95}%${upgCount ? ` · ${upgCount} fasilitas` : ''}</div>
+                          <div class="prop-equity-line">
+                            <span>Ekuitas Bersih: <strong class="${netEquity < 0 ? 'mkt-down' : 'mkt-up'}">${rp(netEquity)}</strong></span>
+                            ${linkedLoan ? `<span class="prop-kpr-tag">Sisa KPR ${rp(remainingKpr)}</span>` : '<span class="prop-paid-tag">Lunas</span>'}
+                          </div>
                         </div>
                       </div>
                       <span class="chev">${pxIcon('chev', 12)}</span>
@@ -1419,17 +1634,18 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
               <div class="fin-row"><span>Lokasi</span><strong>📍 ${esc(p.location || 'Indonesia')}${p.isInternational ? ' · Internasional' : ''}</strong></div>
               <div class="fin-row"><span>Segmen Aset</span><strong>${segLabel === 'Hunian' && p.segment === 'internasional' ? 'Investasi Internasional' : segLabel}</strong></div>
               <div class="fin-row"><span>Nilai Pasar</span><strong>${rp(p.value)}</strong></div>
+              ${linkedLoan ? `<div class="fin-row"><span>Ekuitas Bersih</span><strong class="${(p.value - linkedLoan.amount) < 0 ? 'mkt-down' : 'mkt-up'}">${rp(Math.round((p.value || 0) - linkedLoan.amount))}</strong></div>` : ''}
               <div class="fin-row"><span>Kondisi ${p.isProductiveLand ? 'Lahan' : 'Bangunan'}</span><strong style="color:${condColor(cond)};">${cond}%</strong></div>
               <div class="fin-row"><span>Perawatan Tahunan</span><strong>${rp(effUpkeep)}${hasSolar ? ' (hemat 35%)' : ''}</strong></div>
               ${p.isProductiveLand
                 ? `<div class="fin-row"><span>Estimasi Hasil</span><strong style="color:var(--mint);">${p.harvestLabel || 'Panen'} ±${rp((p.monthlyRent || 0) * 12)}/th</strong></div>`
                 : (!p.isLand
-                  ? `<div class="fin-row"><span>Status Hunian</span><strong>${p.isPrimaryHome ? 'Rumah Utama' : p.rented ? `Disewakan (${rp(Math.round((p.monthlyRent || 0) * activeStrat.rentMult))} per bulan)` : 'Dipakai Sendiri'}</strong></div>`
+                  ? `<div class="fin-row"><span>Status Hunian</span><strong>${p.isPrimaryHome ? 'Hunian Utama' : p.rented ? `Disewakan (${rp(Math.round((p.monthlyRent || 0) * activeStrat.rentMult))} per bulan)` : 'Dipakai Sendiri'}</strong></div>`
                   : '<div class="fin-row"><span>Tipe Aset</span><strong>Lahan Kosong Siap Bangun</strong></div>')}
               ${!p.isLand && !p.isProductiveLand ? `<div class="fin-row"><span>Asuransi Bangunan</span><strong style="color:${p.insured ? 'var(--mint)' : 'var(--text-muted)'};">${p.insured ? 'Aktif · Proteksi 80%' : 'Belum Aktif'}</strong></div>` : ''}
               ${(p.tenantArrears || 0) > 0 ? `<div class="fin-row"><span>Tunggakan Penyewa</span><strong style="color:var(--danger);">${rp(p.tenantArrears)}</strong></div>` : ''}
               ${(p.pbbArrears || 0) > 0 ? `<div class="fin-row"><span>Tunggakan PBB</span><strong style="color:var(--danger);">${rp(p.pbbArrears)}</strong></div>` : ''}
-              ${linkedLoan ? `<div class="fin-row"><span>Pinjaman Terikat</span><strong style="color:var(--danger);">${linkedLoan.label} · ${rp(linkedLoan.amount)}</strong></div>` : ''}
+              ${linkedLoan ? `<div class="fin-row"><span>Pinjaman Terikat</span><strong style="color:var(--danger);">${esc(linkedLoan.label)} · ${rp(linkedLoan.amount)}</strong></div>` : ''}
               ${installedUpgradeNames.length ? `<div style="margin-top:6px;font-size:11.5px;color:var(--mint);"><strong>Fasilitas Terpasang:</strong> ${installedUpgradeNames.join(' · ')}</div>` : ''}
             </div>
 
@@ -1510,7 +1726,18 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
               ${!linkedLoan && age >= 18 ? `
                 <button class="choice-btn" id="prop-shm-loan">Agunan SHM Kredit Multiguna (Cair ${rp(estShmPrincipal)})</button>
               ` : ''}
-              <button class="btn-danger" id="prop-sell">${isBoomNow ? 'Jual Properti (Bonus Boom +22%!)' : 'Jual Properti'}</button>
+              ${(() => {
+                const condFactor = 0.72 + 0.23 * ((p.condition ?? 90) / 100);
+                const estSale = Math.round((p.value || 0) * condFactor * (isBoomNow ? 1.22 : 1.0));
+                if (linkedLoan) {
+                  const estNet = estSale - Math.round(linkedLoan.amount || 0);
+                  const sellLabel = estNet >= 0
+                    ? `Jual & Lunasi KPR (Sisa Bersih ~${rp(estNet)})`
+                    : `Jual & Tutup KPR (Kurang ~${rp(Math.abs(estNet))})`;
+                  return `<button class="btn-danger" id="prop-sell">${sellLabel}${isBoomNow ? ' · Boom +22%' : ''}</button>`;
+                }
+                return `<button class="btn-danger" id="prop-sell">${isBoomNow ? `Jual Properti (Bonus Boom +22% · ~${rp(estSale)})` : `Jual Properti (~${rp(estSale)})`}</button>`;
+              })()}
             </div>
           </div>
         </div>
@@ -1559,7 +1786,7 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <button class="bl-close-x" id="am-close">×</button>
           </div>
           <div class="bl-body" style="text-align:left;">
-            <div class="bl-item-head" style="justify-content:flex-start;">${vehicleIcon(v.vehicleClass || v.type, 20)}<span>${v.name}</span></div>
+            <div class="bl-item-head" style="justify-content:flex-start;">${vehicleIcon(v.vehicleClass || v.type, 20)}<span>${esc(v.name)}</span></div>
             <div class="bl-cost-box">
               <div class="fin-row"><span>Nilai Pasar</span><strong>${rp(v.value)}</strong></div>
               <div class="fin-row"><span>Kondisi</span><strong style="color:${condColor(cond)};">${cond}%</strong></div>
@@ -1602,8 +1829,9 @@ export function renderAssetsModal(root, modal, state, ctx, nav) {
             <button class="bl-close-x" id="am-close">×</button>
           </div>
           <div class="bl-body" style="text-align:left;">
-            <div class="bl-item-head" style="justify-content:flex-start;">${pxIcon(item.ico || 'diamond', 20)}<span>${item.name}${isActivePhone ? ' <span class="assets-loan-flag ok">HP Aktif</span>' : ''}</span></div>
-            ${item.desc ? `<div class="bl-prompt" style="text-align:left;margin-bottom:8px;">${item.desc}</div>` : ''}
+            <div class="bl-item-head" style="justify-content:flex-start;">${pxIcon(item.ico || 'diamond', 20)}<span>${esc(item.name)}${isActivePhone ? ' <span class="assets-loan-flag ok">HP Aktif</span>' : ''}</span></div>
+            ${renderItemEffectBadgesHtml(item, { itemType: 'possession', max: 5 })}
+            ${item.desc ? `<div class="bl-prompt" style="text-align:left;margin:6px 0 8px;">${esc(item.desc)}</div>` : ''}
             <div class="bl-cost-box">
               <div class="fin-row"><span>Nilai Taksiran</span><strong>${rp(item.value)}</strong></div>
               <div class="fin-row"><span>Kondisi</span><strong style="color:${condColor(cond)};">${cond}%</strong></div>

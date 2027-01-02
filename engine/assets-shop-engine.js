@@ -510,30 +510,88 @@ export function sellPropertyItem(state, propId) {
   const idx = fin.properties.findIndex((p) => p.id === propId);
   if (idx < 0) return { ok: false, msg: 'Properti tidak ditemukan.' };
   const targetProp = fin.properties[idx];
-  const linkedLoan = fin.loans.find((l) => l.linkedAssetId === propId);
-  if (linkedLoan && linkedLoan.amount > 0) {
-    return { ok: false, msg: `Properti ini masih dalam jaminan ${linkedLoan.label} (sisa ${rp(linkedLoan.amount)}). Lunasi KPR terlebih dahulu.` };
-  }
   if ((targetProp.pbbArrears || 0) > 0) {
     return { ok: false, msg: `Tidak bisa menjual ${targetProp.name} karena masih ada tunggakan PBB sebesar ${rp(targetProp.pbbArrears)}. Lunasi PBB terlebih dahulu.` };
   }
-  const p = fin.properties.splice(idx, 1)[0];
-  const condFactor = 0.72 + 0.23 * ((p.condition ?? 90) / 100);
+
+  const condFactor = 0.72 + 0.23 * ((targetProp.condition ?? 90) / 100);
   const isBoom = state.meta?.lastMacroCondition === 'boom' || state.meta?.macroCondition === 'boom';
   const boomMult = isBoom ? 1.22 : 1.0;
-  const sellVal = Math.round((p.value || 0) * condFactor * boomMult);
-  addIncome(state, 'Jual Aset', isBoom ? `Jual properti ${p.name} (Bonus Boom +22%)` : `Jual properti ${p.name}`, sellVal);
+  const saleProceeds = Math.round((targetProp.value || 0) * condFactor * boomMult);
+
+  const loanIdx = fin.loans.findIndex((l) => l.linkedAssetId === propId && (l.amount || 0) > 0);
+  const linkedLoan = loanIdx >= 0 ? fin.loans[loanIdx] : null;
+  const remainingKpr = linkedLoan ? Math.round(linkedLoan.amount || 0) : 0;
+
+  if (linkedLoan && saleProceeds < remainingKpr) {
+    const shortfall = remainingKpr - saleProceeds;
+    const liquid = getLiquidFunds(state).total;
+    if (liquid < shortfall) {
+      return {
+        ok: false,
+        shortfall,
+        msg: `Hasil jual ${targetProp.name} (${rp(saleProceeds)}) lebih kecil dari sisa KPR (${rp(remainingKpr)}). Kekurangan ${rp(shortfall)} tidak mencukupi dari dana likuidmu (${rp(liquid)}).`
+      };
+    }
+    const payShort = spendLiquidMoney(state, 'Lainnya', `Tutup selisih pelunasan KPR ${targetProp.name}`, shortfall, { mandatory: false });
+    if (!payShort?.ok) return payShort;
+    const p = fin.properties.splice(idx, 1)[0];
+    fin.loans.splice(loanIdx, 1);
+    addLog(state, `Menjual ${p.name} seharga ${rp(saleProceeds)}, menutup selisih kekurangan KPR sebesar ${rp(shortfall)} dari dana likuid hingga KPR lunas.`, { tone: 'warn' });
+    return {
+      ok: true,
+      sellVal: saleProceeds,
+      netProceeds: -shortfall,
+      kprPaidOff: remainingKpr,
+      boomBonus: isBoom,
+      resultCard: {
+        title: 'Properti Terjual & KPR Lunas',
+        body: `${p.name} terjual ${rp(saleProceeds)}. Sisa KPR ${rp(remainingKpr)} dilunasi penuh (selisih ${rp(shortfall)} dipotong dari dana likuidmu).`,
+        barLabel: 'Stres',
+        barValue: state.char.hidden.stres
+      }
+    };
+  }
+
+  const p = fin.properties.splice(idx, 1)[0];
+  let netProceeds = saleProceeds;
+  if (linkedLoan) {
+    fin.loans.splice(loanIdx, 1);
+    netProceeds = saleProceeds - remainingKpr;
+    if (netProceeds > 0) {
+      addIncome(state, 'Jual Aset', `Jual properti ${p.name} (bersih setelah pelunasan KPR)`, netProceeds);
+    }
+    addLog(state, `Menjual ${p.name} seharga ${rp(saleProceeds)}, otomatis melunasi sisa KPR ${rp(remainingKpr)}, sisa bersih ${rp(netProceeds)} masuk kas.`, { tone: 'good' });
+    return {
+      ok: true,
+      sellVal: saleProceeds,
+      netProceeds,
+      kprPaidOff: remainingKpr,
+      boomBonus: isBoom,
+      resultCard: {
+        title: isBoom ? 'Terjual Mahal & KPR Lunas!' : 'Properti Terjual & KPR Lunas!',
+        ribbonTone: 'mint',
+        body: `${p.name} terjual ${rp(saleProceeds)}. Sisa KPR ${rp(remainingKpr)} otomatis lunas, sisa bersih ${rp(netProceeds)} masuk ke kas.`,
+        barLabel: 'Kebahagiaan',
+        barValue: state.char.stats.kebahagiaan
+      }
+    };
+  }
+
+  addIncome(state, 'Jual Aset', isBoom ? `Jual properti ${p.name} (Bonus Boom +22%)` : `Jual properti ${p.name}`, saleProceeds);
   addLog(state, isBoom
-    ? `Momentum Ekonomi Boom! Aku menjual ${p.name} di harga premium (+22%) dan menerima ${rp(sellVal)}.`
-    : `Aku menjual ${p.name} dan menerima dana ${rp(sellVal)}.`, { tone: 'good' });
+    ? `Momentum Ekonomi Boom! Aku menjual ${p.name} di harga premium (+22%) dan menerima ${rp(saleProceeds)}.`
+    : `Aku menjual ${p.name} dan menerima dana ${rp(saleProceeds)}.`, { tone: 'good' });
   return {
     ok: true,
-    sellVal,
+    sellVal: saleProceeds,
+    netProceeds: saleProceeds,
+    kprPaidOff: 0,
     boomBonus: isBoom,
     resultCard: {
       title: isBoom ? 'Terjual Mahal (Boom +22%)!' : 'Properti Terjual!',
       ribbonTone: isBoom ? 'mint' : undefined,
-      body: `Hasil penjualan ${p.name} sebesar ${rp(sellVal)} masuk ke kas.${isBoom ? ' Pasar properti sedang booming!' : ''}`,
+      body: `Hasil penjualan ${p.name} sebesar ${rp(saleProceeds)} masuk ke kas.${isBoom ? ' Pasar properti sedang booming!' : ''}`,
       barLabel: 'Kebahagiaan',
       barValue: state.char.stats.kebahagiaan
     }

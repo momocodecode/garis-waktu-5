@@ -614,18 +614,18 @@ export function renderWorkModal(root, modal, state, ctx, { closeTemp, closeTempA
     if (!sit) { closeTemp(); return true; }
     root.innerHTML = `
       <div class="modal-backdrop">
-        <div class="modal-sheet">
+        <div class="modal-box work-modal-box">
           <div class="modal-head">
-            <div>
+            <div class="work-modal-head-text">
               <div class="modal-kicker">SITUASI LAPANGAN</div>
               <h3 class="modal-title">${escapeHtml(sit.title)}</h3>
             </div>
-            <button class="icon-close" id="ws-close" aria-label="Tutup">×</button>
+            <button type="button" class="icon-close" id="ws-close" aria-label="Tutup">×</button>
           </div>
-          <p style="font-size:13px;line-height:1.55;margin:8px 0 12px;">${escapeHtml(sit.body)}</p>
+          <p class="work-modal-body">${escapeHtml(sit.body)}</p>
           <div class="choice-stack">
             ${sit.choices.map((ch) => `
-              <button class="choice-btn" data-ws-pick="${ch.idx}">${escapeHtml(ch.label)}</button>
+              <button type="button" class="choice-btn" data-ws-pick="${ch.idx}">${escapeHtml(ch.label)}</button>
             `).join('')}
           </div>
         </div>
@@ -651,13 +651,13 @@ export function renderWorkModal(root, modal, state, ctx, { closeTemp, closeTempA
 
     root.innerHTML = `
       <div class="modal-backdrop">
-        <div class="modal-sheet">
+        <div class="modal-box work-modal-box">
           <div class="modal-head">
-            <div>
+            <div class="work-modal-head-text">
               <div class="modal-kicker">TANTANGAN UTAMA · 3 TAHAP</div>
               <h3 class="modal-title">${escapeHtml(view.title)}</h3>
             </div>
-            <button class="icon-close" id="wc-close" aria-label="Tutup">×</button>
+            <button type="button" class="icon-close" id="wc-close" aria-label="Tutup">×</button>
           </div>
           <div class="panel-card" style="padding:9px 10px;margin:8px 0 10px;">
             <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px;">
@@ -713,13 +713,13 @@ export function renderWorkModal(root, modal, state, ctx, { closeTemp, closeTempA
     if (!c?.jobId) { closeTemp(); return true; }
     root.innerHTML = `
       <div class="modal-backdrop">
-        <div class="modal-sheet">
+        <div class="modal-box work-modal-box">
           <div class="modal-head">
-            <div>
+            <div class="work-modal-head-text">
               <div class="modal-kicker">TINJAU KOMPENSASI</div>
               <h3 class="modal-title">Ajukan Kenaikan Gaji</h3>
             </div>
-            <button class="icon-close" id="wcr-close" aria-label="Tutup">×</button>
+            <button type="button" class="icon-close" id="wcr-close" aria-label="Tutup">×</button>
           </div>
           <p style="font-size:12.5px;color:var(--text-muted);margin:6px 0 12px;line-height:1.5;">
             Gaji saat ini <strong>${rp(c.salary)}</strong> per bulan. Pilih tingkat kenaikan yang ingin kamu ajukan (maks 1 kali per tahun).
@@ -754,13 +754,13 @@ export function renderWorkModal(root, modal, state, ctx, { closeTemp, closeTempA
     if (!offer) { closeTemp(); return true; }
     root.innerHTML = `
       <div class="modal-backdrop">
-        <div class="modal-sheet">
+        <div class="modal-box work-modal-box">
           <div class="modal-head">
-            <div>
+            <div class="work-modal-head-text">
               <div class="modal-kicker">BAJAK TALENTA</div>
               <h3 class="modal-title">Tawaran dari ${escapeHtml(offer.company)}</h3>
             </div>
-            <button class="icon-close" id="wpo-close" aria-label="Tutup">×</button>
+            <button type="button" class="icon-close" id="wpo-close" aria-label="Tutup">×</button>
           </div>
           <p style="font-size:12.5px;line-height:1.5;margin:6px 0 10px;">
             Rekam jejak dan Portofolio Industri kamu menarik perhatian <strong>${escapeHtml(offer.company)}</strong>.

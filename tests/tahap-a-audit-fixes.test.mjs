@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createNewGame, createLegacyChildState, createNpc } from '../engine/state.js?v=v45';
 import { advanceTurn } from '../engine/time-loop.js?v=v45';
@@ -268,7 +269,7 @@ test('Tahap A.5: Abroad guards di Jepang, sinkronisasi livingWithParents, dan pr
 });
 
 test('Tahap A.6: Audit sanitasi esc() minor & penghapusan kunci mati minYear', () => {
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const assetsModals = fs.readFileSync(path.join(root, 'ui/assets-modals.js'), 'utf8');
   const lesTab = fs.readFileSync(path.join(root, 'ui/screens/les-tab.js'), 'utf8');
 

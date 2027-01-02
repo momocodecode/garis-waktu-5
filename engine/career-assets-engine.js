@@ -15,7 +15,7 @@ import {
   applyPrisonConsequences
 } from './rules.js?v=v45';
 import { processPayment } from './funding.js?v=v45';
-import { addIncome, spendMoney, spendLiquidMoney, getLiquidFunds, openBankAccount, depositToBank, ensureMarketState, getMarketPortfolioSummary, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
+import { addIncome, spendMoney, spendLiquidMoney, getLiquidFunds, openBankAccount, depositToBank, ensureMarketState, getMarketPortfolioSummary, getGoldUnitPrice, coverShortfallFromAdultBank } from './finance-engine.js?v=v45';
 import { IDX_STOCKS_CATALOG, CRYPTO_COINS_CATALOG, MARKET_NEWS_TEMPLATES } from '../data/finance-data.js?v=v45';
 import { hasSim, getSimMeta, checkSkckEligibility } from './license-engine.js?v=v45';
 import { markActivityDone } from './lifestyle-decay.js?v=v45';
@@ -2542,7 +2542,7 @@ export function ensureRegularBankForInvest(state, bankName = 'Bank Nusantara') {
   return { ok: true, inline: true, bankAccount: res.bankAccount, msg: `Rekening ${bankName} aktif (${rp(minInit)})! Sekarang bisa langsung transaksi emas & investasi.` };
 }
 
-export function tradeGold(state, grams) {
+export function tradeGold(state, grams, opts = {}) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa bertransaksi emas saat menjalani masa tahanan.' };
   if (state.char.age < 18) return { ok: false, msg: 'Investasi emas terbuka usia 18+.' };
   if (!state.char.licenses?.ktp) return { ok: false, msg: 'Wajib memiliki e-KTP terlebih dahulu untuk transaksi emas resmi.' };
@@ -2551,25 +2551,62 @@ export function tradeGold(state, grams) {
   }
   const gNum = Number(grams);
   if (!Number.isFinite(gNum) || gNum === 0) return { ok: false, msg: 'Jumlah gram emas tidak valid.' };
-  const pricePerGram = eraCost(1450000, currentYear(state));
+  ensureMarketState(state);
+  const pricePerGram = getGoldUnitPrice(state);
+  const fin = state.finance;
+  if (typeof fin.goldAvgBuyPrice !== 'number' || Number.isNaN(fin.goldAvgBuyPrice) || fin.goldAvgBuyPrice < 0) fin.goldAvgBuyPrice = 0;
+
   if (gNum > 0) {
-    const cost = pricePerGram * gNum;
-    const spGold = spendLiquidMoney(state, 'Lainnya', `Beli ${gNum}g emas batangan`, cost, { mandatory: false });
+    const cost = Math.round(pricePerGram * gNum);
+    const spGold = spendLiquidMoney(state, 'Lainnya', `Beli ${gNum}g emas batangan`, cost, {
+      mandatory: false,
+      ...(opts?.paymentMethod ? { paymentMethod: opts.paymentMethod } : {})
+    });
     if (!spGold.ok) return spGold;
-    state.finance.goldGrams += gNum;
-    addLog(state, `Aku membeli ${gNum} gram emas batangan (${rp(cost)}).`, { tone: 'good' });
-    return { ok: true, resultCard: { title: 'Beli Emas', body: `Total simpanan emasmu sekarang ${state.finance.goldGrams} gram.`, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin } };
+    const prevG = Math.max(0, Number(fin.goldGrams) || 0);
+    const prevAvg = Math.max(0, Number(fin.goldAvgBuyPrice) || 0);
+    const nextG = Number((prevG + gNum).toFixed(4));
+    fin.goldAvgBuyPrice = nextG > 0 ? Math.round(((prevG * prevAvg) + cost) / nextG) : pricePerGram;
+    fin.goldGrams = nextG;
+    addLog(state, `Aku membeli ${gNum} gram emas batangan (${rp(cost)} @ ${rp(pricePerGram)}/g).`, { tone: 'good' });
+    return {
+      ok: true,
+      pricePerGram,
+      goldGrams: fin.goldGrams,
+      goldAvgBuyPrice: fin.goldAvgBuyPrice,
+      paidMethod: spGold.method || opts?.paymentMethod || 'auto',
+      paidCash: spGold.paidCash || 0,
+      paidBank: spGold.paidBank || 0,
+      paidEwallet: spGold.paidEwallet || 0,
+      resultCard: { title: 'Beli Emas', body: `Total simpanan emasmu sekarang ${fin.goldGrams} gram (rata-rata beli ${rp(fin.goldAvgBuyPrice)}/g).`, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin }
+    };
   }
-  const sellG = Math.min(state.finance.goldGrams, Math.abs(gNum));
+  const prevG = Math.max(0, Number(fin.goldGrams) || 0);
+  const sellG = Math.min(prevG, Math.abs(gNum));
   if (sellG <= 0) return { ok: false, msg: 'Tidak punya emas.' };
   const gain = Math.round(pricePerGram * sellG * 0.96);
-  state.finance.goldGrams -= sellG;
+  const avgBasis = fin.goldAvgBuyPrice > 0 ? fin.goldAvgBuyPrice : pricePerGram;
+  const realizedPnl = Math.round(gain - (avgBasis * sellG));
+  const remG = Math.max(0, Number((prevG - sellG).toFixed(4)));
+  fin.goldGrams = remG;
+  if (remG <= 0.0001) {
+    fin.goldGrams = 0;
+    fin.goldAvgBuyPrice = 0;
+  }
   addIncome(state, 'Jual Aset', `Jual ${sellG}g emas batangan`, gain);
-  addLog(state, `Aku menjual ${sellG} gram emas dan mencairkan ${rp(gain)}.`);
-  return { ok: true, resultCard: { title: 'Jual Emas', body: `Dana ${rp(gain)} masuk ke kas pribadimu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  const pnlTxt = realizedPnl >= 0 ? `untung +${rp(realizedPnl)}` : `rugi −${rp(Math.abs(realizedPnl))}`;
+  addLog(state, `Aku menjual ${sellG} gram emas (@ ${rp(pricePerGram)}/g) dan mencairkan ${rp(gain)} (${pnlTxt}).`, { tone: realizedPnl >= 0 ? 'good' : 'warn' });
+  return {
+    ok: true,
+    pricePerGram,
+    proceeds: gain,
+    realizedPnl,
+    goldGrams: fin.goldGrams,
+    resultCard: { title: 'Jual Emas', body: `Dana ${rp(gain)} (${pnlTxt}) masuk ke kas pribadimu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan }
+  };
 }
 
-export function investMoney(state, type, amount) {
+export function investMoney(state, type, amount, opts = {}) {
   if (isInPrison(state)) return { ok: false, msg: 'Tidak bisa bertransaksi investasi saat menjalani masa tahanan.' };
   if (state.char.age < 18) return { ok: false, msg: 'Investasi terbuka usia 18+.' };
   if (!state.char.licenses?.ktp) return { ok: false, msg: 'Wajib memiliki e-KTP terlebih dahulu untuk membuka investasi resmi.' };
@@ -2585,18 +2622,41 @@ export function investMoney(state, type, amount) {
   const lbl = labels[type];
   if (numAmount > 0) {
     const amt = eraCost(numAmount, year);
-    const spInv = spendLiquidMoney(state, 'Lainnya', `Setor investasi ${lbl}`, amt, { mandatory: false });
+    const spInv = spendLiquidMoney(state, 'Lainnya', `Setor investasi ${lbl}`, amt, {
+      mandatory: false,
+      ...(opts?.paymentMethod ? { paymentMethod: opts.paymentMethod } : {})
+    });
     if (!spInv.ok) return spInv;
     state.finance.investments[type] = (state.finance.investments[type] || 0) + amt;
     addLog(state, `Aku menempatkan dana ${rp(amt)} ke instrumen ${lbl}.`, { tone: 'good' });
-    return { ok: true, resultCard: { title: `Setor ${lbl}`, body: `Saldo ${lbl} bertambah menjadi ${rp(state.finance.investments[type])}.`, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin } };
+    return {
+      ok: true,
+      paidMethod: spInv.method || opts?.paymentMethod || 'auto',
+      paidCash: spInv.paidCash || 0,
+      paidBank: spInv.paidBank || 0,
+      paidEwallet: spInv.paidEwallet || 0,
+      resultCard: { title: `Setor ${lbl}`, body: `Saldo ${lbl} bertambah menjadi ${rp(state.finance.investments[type])}.`, barLabel: 'Disiplin', barValue: state.char.hidden.disiplin }
+    };
   }
-  const have = state.finance.investments[type] || 0;
+  const have = Math.max(0, Math.round(state.finance.investments[type] || 0));
   if (have <= 0) return { ok: false, msg: `Saldo ${lbl} kosong.` };
-  state.finance.investments[type] = 0;
-  addIncome(state, 'Jual Aset', `Cairkan investasi ${lbl}`, have);
-  addLog(state, `Aku mencairkan seluruh saldo ${lbl} sebesar ${rp(have)}.`);
-  return { ok: true, resultCard: { title: `Cairkan ${lbl}`, body: `Dana ${rp(have)} masuk ke kas pribadimu.`, barLabel: 'Kebahagiaan', barValue: state.char.stats.kebahagiaan } };
+  const redeemAmt = Math.min(have, Math.round(Math.abs(numAmount)));
+  const remaining = Math.max(0, have - redeemAmt);
+  state.finance.investments[type] = remaining;
+  const isFull = remaining === 0;
+  addIncome(state, 'Jual Aset', `Cairkan ${isFull ? 'seluruh ' : ''}investasi ${lbl}`, redeemAmt);
+  addLog(state, `Aku mencairkan ${isFull ? 'seluruh' : 'sebagian'} saldo ${lbl} sebesar ${rp(redeemAmt)}${isFull ? '.' : ` (sisa ${rp(remaining)}).`}`);
+  return {
+    ok: true,
+    redeemed: redeemAmt,
+    remaining,
+    resultCard: {
+      title: `Cairkan ${lbl}`,
+      body: `Dana ${rp(redeemAmt)} masuk ke kas pribadimu.${isFull ? '' : ` Sisa saldo ${lbl}: ${rp(remaining)}.`}`,
+      barLabel: 'Kebahagiaan',
+      barValue: state.char.stats.kebahagiaan
+    }
+  };
 }
 
 export function takeLoan(state, kind) {
@@ -2626,7 +2686,7 @@ function syncMarketTotalsToInvestments(state) {
   return sum;
 }
 
-export function buyStock(state, code, rawAmount) {
+export function buyStock(state, code, rawAmount, opts = {}) {
   const gate = checkMarketTradingPrereqs(state, 'membeli saham');
   if (!gate.ok) return gate;
   ensureCreditState(state);
@@ -2639,7 +2699,10 @@ export function buyStock(state, code, rawAmount) {
   if (!Number.isFinite(amt) || amt <= 0) {
     return { ok: false, msg: 'Nominal pembelian saham tidak valid.' };
   }
-  const sp = spendLiquidMoney(state, 'Lainnya', `Beli saham ${stock.code} (${stock.name})`, amt, { mandatory: false });
+  const sp = spendLiquidMoney(state, 'Lainnya', `Beli saham ${stock.code} (${stock.name})`, amt, {
+    mandatory: false,
+    ...(opts?.paymentMethod ? { paymentMethod: opts.paymentMethod } : {})
+  });
   if (!sp.ok) return sp;
 
   const addedShares = amt / stock.price;
@@ -2657,6 +2720,10 @@ export function buyStock(state, code, rawAmount) {
     code: stock.code,
     sharesAdded: Math.round(addedShares * 10000) / 10000,
     totalShares: stock.ownedShares,
+    paidMethod: sp.method || opts?.paymentMethod || 'auto',
+    paidCash: sp.paidCash || 0,
+    paidBank: sp.paidBank || 0,
+    paidEwallet: sp.paidEwallet || 0,
     msg: `Beli ${stock.code} ${rp(amt)} berhasil! Posisi: ${rp(Math.round(stock.ownedShares * stock.price))}.`,
     resultCard: {
       title: `Beli Saham ${stock.code}`,
@@ -2679,12 +2746,19 @@ export function sellStock(state, code, opts = {}) {
 
   const curVal = Math.round(owned * stock.price);
   let sellShares = 0;
-  if (opts.fraction !== undefined && opts.fraction !== null) {
+  if (typeof opts === 'number' || (opts && typeof opts === 'object' && opts.pct !== undefined && opts.pct !== null)) {
+    const rawPct = typeof opts === 'number' ? opts : Number(opts.pct);
+    if (!Number.isFinite(rawPct) || rawPct <= 0 || rawPct > 100) {
+      return { ok: false, msg: 'Persentase penjualan harus antara 1% hingga 100%.' };
+    }
+    const frac = rawPct / 100;
+    sellShares = frac >= 0.999 ? owned : (owned * frac);
+  } else if (opts?.fraction !== undefined && opts?.fraction !== null) {
     const rawFrac = Number(opts.fraction);
-    if (!Number.isFinite(rawFrac) || rawFrac <= 0) return { ok: false, msg: 'Porsi jual saham tidak valid.' };
+    if (!Number.isFinite(rawFrac) || rawFrac <= 0 || rawFrac > 1) return { ok: false, msg: 'Persentase penjualan harus antara 1% hingga 100%.' };
     const frac = clampFloat(rawFrac, 0.01, 1);
     sellShares = frac >= 0.999 ? owned : (owned * frac);
-  } else if (opts.amount !== undefined && opts.amount !== null) {
+  } else if (opts?.amount !== undefined && opts?.amount !== null) {
     const amt = Number(opts.amount);
     if (!Number.isFinite(amt) || amt <= 0) return { ok: false, msg: 'Nominal jual saham tidak valid.' };
     sellShares = Math.min(owned, amt / stock.price);
@@ -2723,7 +2797,7 @@ export function sellStock(state, code, opts = {}) {
   };
 }
 
-export function buyCrypto(state, code, rawAmount) {
+export function buyCrypto(state, code, rawAmount, opts = {}) {
   const gate = checkMarketTradingPrereqs(state, 'membeli kripto');
   if (!gate.ok) return gate;
   ensureCreditState(state);
@@ -2736,7 +2810,10 @@ export function buyCrypto(state, code, rawAmount) {
   if (!Number.isFinite(amt) || amt <= 0) {
     return { ok: false, msg: 'Nominal pembelian kripto tidak valid.' };
   }
-  const sp = spendLiquidMoney(state, 'Lainnya', `Beli kripto ${coin.code} (${coin.name})`, amt, { mandatory: false });
+  const sp = spendLiquidMoney(state, 'Lainnya', `Beli kripto ${coin.code} (${coin.name})`, amt, {
+    mandatory: false,
+    ...(opts?.paymentMethod ? { paymentMethod: opts.paymentMethod } : {})
+  });
   if (!sp.ok) return sp;
 
   const addedUnits = amt / coin.price;
@@ -2753,6 +2830,10 @@ export function buyCrypto(state, code, rawAmount) {
     inline: true,
     code: coin.code,
     totalUnits: coin.ownedUnits,
+    paidMethod: sp.method || opts?.paymentMethod || 'auto',
+    paidCash: sp.paidCash || 0,
+    paidBank: sp.paidBank || 0,
+    paidEwallet: sp.paidEwallet || 0,
     msg: `Beli ${coin.name} ${rp(amt)} berhasil!`,
     resultCard: {
       title: `Beli ${coin.name} (${coin.code})`,
@@ -2775,12 +2856,19 @@ export function sellCrypto(state, code, opts = {}) {
 
   const curVal = Math.round(owned * coin.price);
   let sellUnits = 0;
-  if (opts.fraction !== undefined && opts.fraction !== null) {
+  if (typeof opts === 'number' || (opts && typeof opts === 'object' && opts.pct !== undefined && opts.pct !== null)) {
+    const rawPct = typeof opts === 'number' ? opts : Number(opts.pct);
+    if (!Number.isFinite(rawPct) || rawPct <= 0 || rawPct > 100) {
+      return { ok: false, msg: 'Persentase penjualan harus antara 1% hingga 100%.' };
+    }
+    const frac = rawPct / 100;
+    sellUnits = frac >= 0.999 ? owned : (owned * frac);
+  } else if (opts?.fraction !== undefined && opts?.fraction !== null) {
     const rawFrac = Number(opts.fraction);
-    if (!Number.isFinite(rawFrac) || rawFrac <= 0) return { ok: false, msg: 'Porsi jual kripto tidak valid.' };
+    if (!Number.isFinite(rawFrac) || rawFrac <= 0 || rawFrac > 1) return { ok: false, msg: 'Persentase penjualan harus antara 1% hingga 100%.' };
     const frac = clampFloat(rawFrac, 0.01, 1);
     sellUnits = frac >= 0.999 ? owned : (owned * frac);
-  } else if (opts.amount !== undefined && opts.amount !== null) {
+  } else if (opts?.amount !== undefined && opts?.amount !== null) {
     const amt = Number(opts.amount);
     if (!Number.isFinite(amt) || amt <= 0) return { ok: false, msg: 'Nominal jual kripto tidak valid.' };
     sellUnits = Math.min(owned, amt / coin.price);
@@ -2924,6 +3012,26 @@ export function processAnnualMarketTurn(state, closedYear, macroCondition = 'nor
     coin.history.push(nextPrice);
     if (coin.history.length > 40) coin.history = coin.history.slice(-40);
   }
+
+  // 2b. Update dynamic gold price (safe haven rises strongly during recession)
+  const prevGoldPrice = getGoldUnitPrice(state, year);
+  let goldPctDelta;
+  if (macroCondition === 'recession') {
+    goldPctDelta = 0.07 + rng.next() * 0.09; // +7% to +16%
+  } else if (macroCondition === 'boom') {
+    goldPctDelta = -0.04 + rng.next() * 0.08; // -4% to +4%
+  } else {
+    goldPctDelta = rng.chance(0.18)
+      ? -(rng.next() * 0.02) // occasional thin -2% correction
+      : (0.02 + rng.next() * 0.06); // +2% to +8%
+  }
+  const nextGoldPrice = Math.max(50000, Math.round(prevGoldPrice * (1 + goldPctDelta)));
+  m.goldPrevPrice = prevGoldPrice;
+  m.goldPrice = nextGoldPrice;
+  m.goldLastChangePct = Math.round(((nextGoldPrice - prevGoldPrice) / Math.max(1, prevGoldPrice)) * 1000) / 10;
+  if (!Array.isArray(m.goldHistory) || m.goldHistory.length === 0) m.goldHistory = [prevGoldPrice];
+  m.goldHistory.push(nextGoldPrice);
+  if (m.goldHistory.length > 40) m.goldHistory = m.goldHistory.slice(-40);
 
   // 3. Sync live portfolio values into finance.investments (only overwrite `saham` if player holds stock shares, preserving legacy lump-sum test compatibility)
   const summary = getMarketPortfolioSummary(state);

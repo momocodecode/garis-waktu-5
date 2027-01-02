@@ -4,7 +4,7 @@ import {
 } from '../data/finance-data.js?v=v45';
 import { rp, eraCost, getSeason } from '../data/eras.js?v=v45';
 import { getAbroadEconomyProfile } from '../data/abroad-jobs-data.js?v=v45';
-import { currentYear, applyStatDelta, getParents } from './rules.js?v=v45';
+import { currentYear, applyStatDelta, getParents, isInPrison } from './rules.js?v=v45';
 import { addLog } from './journal.js?v=v45';
 import { isPhonePossession, resolvePhoneMeta, isModernSmartphoneMeta } from '../data/assets-shop-data.js?v=v45';
 
@@ -90,6 +90,7 @@ export function ensureFinanceState(state, targetYear = null) {
   if (typeof fin.investments.reksadana !== 'number' || Number.isNaN(fin.investments.reksadana)) fin.investments.reksadana = 0;
   if (typeof fin.investments.saham !== 'number' || Number.isNaN(fin.investments.saham)) fin.investments.saham = 0;
   if (typeof fin.goldGrams !== 'number' || Number.isNaN(fin.goldGrams)) fin.goldGrams = 0;
+  if (typeof fin.goldAvgBuyPrice !== 'number' || Number.isNaN(fin.goldAvgBuyPrice) || fin.goldAvgBuyPrice < 0) fin.goldAvgBuyPrice = 0;
 
   ensureYearLedger(state, year);
   return fin;
@@ -523,7 +524,7 @@ export function spendLiquidMoney(state, category, desc, amount, opts = {}) {
   const cashShortfall = Math.max(0, rawAmount - cash);
   if (cashShortfall > 0 && bank > 0) {
     const pull = Math.min(bank, cashShortfall);
-    const wd = withdrawFromBank(state, pull, { year, desc: `Tarik otomatis rekening untuk ${desc}` });
+    const wd = withdrawFromBank(state, pull, { year, desc: `Tarik otomatis rekening untuk ${desc}`, systemAuto: true });
     if (wd.ok) {
       paidBank = pull;
       recordBankTx(state, { channel: state?.phone?.owned ? 'mbanking' : 'bank', kind: 'payment', desc, amount: pull, dir: 'out', year });
@@ -537,14 +538,18 @@ export function spendLiquidMoney(state, category, desc, amount, opts = {}) {
 export function payAutoDebt(state) {
   const fin = ensureFinanceState(state);
   if (fin.debt <= 0) return { ok: false, msg: 'Tidak memiliki Utang.' };
-  if (fin.cash <= 0) return { ok: false, msg: 'Kas masih kosong untuk membayar Utang.' };
-  const pay = Math.min(fin.cash, fin.debt);
-  const res = spendMoney(state, 'Lainnya', 'Pembayaran Utang manual', pay, { mandatory: false, isManualDebtRepay: true });
+  const liquid = getLiquidFunds(state).total;
+  if (liquid <= 0) return { ok: false, msg: 'Dana likuid (kas & rekening) masih kosong untuk membayar Utang.' };
+  const pay = Math.min(liquid, fin.debt);
+  const res = spendLiquidMoney(state, 'Lainnya', 'Pembayaran Utang manual', pay, { mandatory: false, isManualDebtRepay: true });
   if (!res.ok) return res;
-  fin.debt -= pay;
-  addLog(state, `Aku membayar Utang sebesar ${rp(pay)}${fin.debt === 0 ? ' hingga LUNAS!' : ` (sisa Utang ${rp(fin.debt)})`}.`, { tone: 'good' });
+  fin.debt = Math.max(0, Math.round(fin.debt - pay));
+  const viaBank = (res.paidBank || 0) > 0;
+  addLog(state, `Aku membayar Utang sebesar ${rp(pay)}${viaBank ? ' (termasuk penarikan otomatis rekening bank)' : ''}${fin.debt === 0 ? ' hingga LUNAS!' : ` (sisa Utang ${rp(fin.debt)})`}.`, { tone: 'good' });
   return {
     ok: true,
+    paid: pay,
+    paidBank: res.paidBank || 0,
     msg: fin.debt === 0 ? 'Utang LUNAS!' : `Membayar Utang ${rp(pay)}.`,
     resultCard: {
       title: fin.debt === 0 ? 'Utang Lunas!' : 'Cicilan Utang Dibayar',
@@ -738,6 +743,22 @@ export function ensureMarketState(state, { migrateLegacySaham = false } = {}) {
   if (!Array.isArray(m.pendingSignals)) m.pendingSignals = [];
   if (!['bull', 'normal', 'bear'].includes(m.cryptoSentiment)) m.cryptoSentiment = 'normal';
 
+  // Dynamic gold price (safe-haven asset) with annual history capped at 40 points
+  const goldBase = Math.max(50000, Math.round(eraCost(1450000, year)));
+  if (!Number.isFinite(m.goldPrice) || m.goldPrice < 10000) {
+    const seedFactors = [0.86, 0.89, 0.91, 0.95, 0.97, 1.0];
+    m.goldHistory = seedFactors.map((f) => Math.max(50000, Math.round(goldBase * f)));
+    m.goldPrice = m.goldHistory[m.goldHistory.length - 1];
+    m.goldPrevPrice = m.goldHistory[m.goldHistory.length - 2];
+    m.goldLastChangePct = Math.round(((m.goldPrice - m.goldPrevPrice) / Math.max(1, m.goldPrevPrice)) * 1000) / 10;
+  } else {
+    m.goldPrice = Math.round(m.goldPrice);
+    if (!Number.isFinite(m.goldPrevPrice) || m.goldPrevPrice < 10000) m.goldPrevPrice = m.goldPrice;
+    if (!Number.isFinite(m.goldLastChangePct)) m.goldLastChangePct = 0;
+    if (!Array.isArray(m.goldHistory) || m.goldHistory.length === 0) m.goldHistory = [m.goldPrice];
+    if (m.goldHistory.length > 40) m.goldHistory = m.goldHistory.slice(-40);
+  }
+
   // Seed deterministic initial 6-point price history so SVG chart looks rich right away
   for (const tpl of IDX_STOCKS_CATALOG) {
     const existing = m.stocks[tpl.code];
@@ -872,10 +893,18 @@ export function getMarketPortfolioSummary(state) {
   };
 }
 
+export function getGoldUnitPrice(state, targetYear = null) {
+  const fin = state?.finance;
+  const live = Number(fin?.market?.goldPrice);
+  if (Number.isFinite(live) && live >= 10000) return Math.round(live);
+  const year = targetYear ?? currentYear(state);
+  return Math.max(50000, Math.round(eraCost(1450000, year)));
+}
+
 export function getFinanceSnapshot(state) {
   const fin = ensureFinanceState(state);
   const year = currentYear(state);
-  const goldUnitPrice = eraCost(1450000, year);
+  const goldUnitPrice = getGoldUnitPrice(state, year);
 
   const cash = Math.round(fin.cash || 0);
   const bankBalance = Math.round(fin.bankAccount?.balance || 0);
@@ -936,6 +965,8 @@ export function getFinanceSnapshot(state) {
     premiumAssetsTotal,
     goldGrams: fin.goldGrams || 0,
     goldUnitPrice,
+    goldAvgBuyPrice: Math.round(fin.goldAvgBuyPrice || 0),
+    goldHistory: Array.isArray(fin.market?.goldHistory) && fin.market.goldHistory.length ? fin.market.goldHistory : [goldUnitPrice],
     goldValue,
     investments: { deposito, reksadana, saham, sbn, kripto },
     investmentsTotal,
@@ -1033,6 +1064,9 @@ export function openBankAccount(state, { bankName = 'Bank Nusantara', initialDep
 }
 
 export function depositToBank(state, amount, opts = {}) {
+  if (!opts?.systemAuto && isInPrison(state)) {
+    return { ok: false, msg: 'Tidak dapat melakukan transaksi rekening bank selama menjalani masa tahanan.' };
+  }
   const fin = ensureFinanceState(state);
   if (!fin.bankAccount.opened) return { ok: false, msg: 'Kamu belum memiliki rekening bank.' };
   const amt = Math.round(Number(amount) || 0);
@@ -1046,6 +1080,9 @@ export function depositToBank(state, amount, opts = {}) {
 }
 
 export function withdrawFromBank(state, amount, opts = {}) {
+  if (!opts?.systemAuto && isInPrison(state)) {
+    return { ok: false, msg: 'Tidak dapat melakukan transaksi rekening bank selama menjalani masa tahanan.' };
+  }
   const fin = ensureFinanceState(state);
   if (!fin.bankAccount.opened) return { ok: false, msg: 'Kamu belum memiliki rekening bank.' };
   const amt = Math.round(Number(amount) || 0);

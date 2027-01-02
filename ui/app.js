@@ -511,18 +511,30 @@ function render() {
             </div>
           </button>
           <div class="album-header-actions">
-            <button class="album-macro-pill is-${esc(newsDigest.macroCondition)}" id="btn-macro-news" title="Buka Kabar Nasional Tahun Ini" aria-label="Ekonomi ${esc(newsDigest.macroLabel)}">
-              <span>📰</span>
-              <span>Ekonomi: <strong>${esc(newsDigest.macroLabel)}</strong></span>
-            </button>
-            <button class="album-cash-btn album-cash-dual" id="btn-cash-pill" title="Kas Tunai ${rp(finSnap.cash)} · Total Kekayaan ${rp(finSnap.netWorth)} · Bank ${rp(finSnap.bankBalance)}" aria-label="Kas Tunai ${rp(finSnap.cash)}, Total Kekayaan ${rp(finSnap.netWorth)}">
-              <span class="cash-dual-row"><span class="cash-dual-lbl">Kas</span><strong id="btn-cash-val">${rp(finSnap.cash)}</strong></span>
-              <span class="cash-dual-row is-nw"><span class="cash-dual-lbl">Aset</span><strong>${rp(finSnap.netWorth)}</strong></span>
-            </button>
-            ${unlocks.phoneAndChat ? `<button class="album-icon-btn phone-hdr-btn" id="btn-phone" aria-label="Menu HP" title="Menu HP">${doodleIcon('chat', 19)}${(() => { const b = getPhoneBadgeCount(s); return b > 0 ? `<span class="phone-hdr-badge">${b > 9 ? '9+' : b}</span>` : ''; })()}</button>` : ''}
-            ${getOwnedLaptopInfo(s).owned && !c.inPrison ? `<button class="album-icon-btn laptop-hdr-btn" id="btn-laptop" aria-label="Buka Laptop OS" title="Buka Laptop OS">💻</button>` : ''}
-            <button class="album-icon-btn" id="btn-theme" aria-label="${isNight ? 'Ganti ke Buku Terang' : 'Ganti ke Mode Malam'}" title="${isNight ? 'Mode Terang' : 'Mode Malam'}">${doodleIcon(isNight ? 'sun' : 'moon', 20)}</button>
-            <button class="album-icon-btn" id="btn-menu" aria-label="Pengaturan dan Menu" title="Pengaturan &amp; Menu">${doodleIcon('menu', 20)}</button>
+            <div class="album-hdr-tools">
+              ${unlocks.phoneAndChat ? `<button class="album-icon-btn phone-hdr-btn" id="btn-phone" aria-label="Menu HP" title="Menu HP">${doodleIcon('chat', 19)}${(() => { const b = getPhoneBadgeCount(s); return b > 0 ? `<span class="phone-hdr-badge">${b > 9 ? '9+' : b}</span>` : ''; })()}</button>` : ''}
+              ${getOwnedLaptopInfo(s).owned && !c.inPrison ? `<button class="album-icon-btn laptop-hdr-btn" id="btn-laptop" aria-label="Buka Laptop OS" title="Buka Laptop OS">💻</button>` : ''}
+              <button class="album-icon-btn" id="btn-theme" aria-label="${isNight ? 'Ganti ke Buku Terang' : 'Ganti ke Mode Malam'}" title="${isNight ? 'Mode Terang' : 'Mode Malam'}">${doodleIcon(isNight ? 'sun' : 'moon', 20)}</button>
+              <button class="album-icon-btn" id="btn-menu" aria-label="Pengaturan dan Menu" title="Pengaturan &amp; Menu">${doodleIcon('menu', 20)}</button>
+            </div>
+            <div class="album-hdr-meta">
+              ${(() => {
+                const bankHdr = Math.max(0, Math.round(finSnap.bankBalance || 0));
+                const showBankHdr = Boolean(finSnap.bankAccount?.opened || bankHdr > 0);
+                const assetNonLiquidHdr = Math.max(0, Math.round((finSnap.totalAssets || 0) - (finSnap.cash || 0) - bankHdr - (finSnap.eWalletBalance || 0)));
+                return `
+                  <button class="album-cash-btn album-cash-dual" id="btn-cash-pill" title="Kas Tunai ${rp(finSnap.cash)} · Rekening Bank ${rp(bankHdr)} · Nilai Aset ${rp(assetNonLiquidHdr)} · Kekayaan Bersih ${rp(finSnap.netWorth)}" aria-label="Kas Tunai ${rp(finSnap.cash)}, Rekening Bank ${rp(bankHdr)}, Nilai Aset ${rp(assetNonLiquidHdr)}">
+                    <span class="cash-dual-row"><span class="cash-dual-lbl">Kas</span><strong id="btn-cash-val">${rp(finSnap.cash)}</strong></span>
+                    ${showBankHdr ? `<span class="cash-dual-row is-bank"><span class="cash-dual-lbl">Bank</span><strong>${rp(bankHdr)}</strong></span>` : ''}
+                    <span class="cash-dual-row is-nw"><span class="cash-dual-lbl">Aset</span><strong>${rp(assetNonLiquidHdr)}</strong></span>
+                  </button>
+                `;
+              })()}
+              <button class="album-macro-pill is-${esc(newsDigest.macroCondition)}" id="btn-macro-news" title="Buka Kabar Nasional Tahun Ini" aria-label="Ekonomi ${esc(newsDigest.macroLabel)}">
+                <span>📰</span>
+                <span>Ekonomi: <strong>${esc(newsDigest.macroLabel)}</strong></span>
+              </button>
+            </div>
           </div>
         </header>
 

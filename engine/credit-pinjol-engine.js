@@ -660,7 +660,7 @@ export function processAnnualAutoDebt(state, closedYear = currentYear(state)) {
   if (age >= 17 && acc?.opened && acc.type === 'reguler' && !acc.dormant && (acc.balance || 0) > 0) {
     const pull = Math.min(Math.round(acc.balance), Math.round(fin.debt));
     if (pull > 0) {
-      const wd = withdrawFromBank(state, pull, { desc: 'Autodebet pelunasan Utang berjalan', year: closedYear });
+      const wd = withdrawFromBank(state, pull, { desc: 'Autodebet pelunasan Utang berjalan', year: closedYear, systemAuto: true });
       if (wd.ok) {
         const sp = spendMoney(state, 'Lainnya', 'Pelunasan otomatis Utang berjalan dari rekening', pull, {
           mandatory: false,
